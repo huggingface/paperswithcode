@@ -2491,6 +2491,33 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         workflow_freshness_required=False,
     ),
     CronJobDefinition(
+        id="merge_duplicate_authors",
+        scheduler="systemd",
+        schedule_policies=(SchedulePolicy.daily(6, 5),),
+        schedule_grace_minutes=60,
+        systemd_timer="pwc-cron-merge-duplicate-authors.timer",
+        systemd_service="pwc-cron-merge-duplicate-authors.service",
+        systemd_extra_units=(),
+        output_evaluator="generic",
+        display_name="Merge Duplicate Authors",
+        category="daily",
+        schedule="5 6 * * * (daily)",
+        script_path="backend/scripts/merge_duplicate_authors.py",
+        log_name="merge_duplicate_authors",
+        process_patterns=("backend.scripts.merge_duplicate_authors",),
+        lock_file=(
+            "/var/lib/paperswithcode/production/cron-locks/merge_duplicate_authors.lock"
+        ),
+        expected_runtime_minutes=15,
+        stale_after_minutes=1800,
+        critical=False,
+        healthy_no_work_allowed=True,
+        db_freshness_query="""
+            SELECT count(*) AS merged_author_aliases FROM author_aliases
+        """,
+        workflow_freshness_required=False,
+    ),
+    CronJobDefinition(
         id="link_google_scholar_profiles",
         scheduler="systemd",
         schedule_policies=(SchedulePolicy.weekly(2, 5, 20),),
