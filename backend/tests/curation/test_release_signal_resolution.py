@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from jsonschema import Draft202012Validator
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine
 from sqlalchemy.orm import Session
 
@@ -886,3 +889,16 @@ def test_report_pdf_in_the_repository_is_a_technical_report(db, fake_external):
 )
 def test_is_repository_landing_page(url, expected):
     assert signals.is_repository_landing_page(url) is expected
+
+
+def test_remote_proposal_schema_accepts_radar_external_paper_substance():
+    schema = json.loads(Path("jobs/schemas/curation_proposal.schema.json").read_text())
+    mutation = _accept("https://www.kimi.com/blog/kimi-k3-1-pro")
+    proposal = {
+        "evaluations": [],
+        "evaluation_removals": [],
+        "benchmark_gaps": [],
+        "validation_evidence": [],
+        "resolve_model_paper": mutation.model_dump(mode="json"),
+    }
+    assert list(Draft202012Validator(schema).iter_errors(proposal)) == []
