@@ -438,6 +438,8 @@ export default function ApiDocsView() {
           <a href="#getting-started">Getting started</a>
           <a href="#overview">Catalog overview</a>
           <a href="#limits">Traffic limits</a>
+          <a href="#caching">Caching & smaller responses</a>
+          <a href="#search">Search</a>
           <a href="#pagination">Pagination & identifiers</a>
           <a href="#benchmarks">Reading leaderboards</a>
           <a href="#errors">Errors</a>
@@ -497,6 +499,10 @@ export default function ApiDocsView() {
               Download the public OpenAPI specification
             </a>{" "}
             · <a href="/docs/api.md">Read this guide as Markdown</a> ·{" "}
+            <a href="https://github.com/huggingface/pwc-cli">
+              Use the command-line client
+            </a>{" "}
+            · <a href="/health">Check service health</a> ·{" "}
             <a href={FEEDBACK}>Report a bug or request a feature</a>
           </p>
           <h2>Your first request</h2>
@@ -555,9 +561,14 @@ export default function ApiDocsView() {
           <p>
             Successful responses carry a <code>RateLimit-Policy</code> header
             naming the allowances that apply, for example{" "}
-            <code>"catalog";q=120;w=60, "list";q=60;w=60</code>. Remaining
-            counts are not reported, because the limits are enforced at the
-            edge.
+            <code>"catalog";q=120;w=60, "list";q=60;w=60</code>, and a{" "}
+            <code>RateLimit</code> header with the state of each allowance
+            after the request, for example{" "}
+            <code>"catalog";r=58;t=2, "list";r=18;t=3</code>. <code>r</code> is
+            how many more requests you can send right away and <code>t</code>{" "}
+            the seconds until the full burst is available again.{" "}
+            <code>r</code> is capped at the burst size (60 or 20), not at the
+            per-minute rate <code>q</code>.
           </p>
           <p>
             Website browsing and scripts on the same network share these limits.
@@ -565,6 +576,45 @@ export default function ApiDocsView() {
             crawls. On HTTP 429, wait at least the <code>Retry-After</code>{" "}
             duration, then retry with increasing delays and jitter. Browser
             preflight requests do not consume this allowance.
+          </p>
+        </section>
+        <section id="caching">
+          <h2>Caching & smaller responses</h2>
+          <p>
+            Catalog reads, including paper detail, send{" "}
+            <code>Cache-Control: public, max-age=60</code> and a weak{" "}
+            <code>ETag</code>. Reuse a response for up to 60 seconds, then
+            revalidate it by sending the <code>ETag</code> back in{" "}
+            <code>If-None-Match</code>: an unchanged record returns{" "}
+            <code>304 Not Modified</code> with no body. Revalidations still
+            count toward the traffic limits, but transfer almost nothing. Every{" "}
+            <code>GET</code> endpoint also answers <code>HEAD</code>.
+          </p>
+          <p>
+            Pass <code>fields</code> to <code>/papers/</code> or{" "}
+            <code>/papers/search</code> to return only some fields of each
+            result, for example <code>fields=id,title</code>. Page metadata is
+            always kept, and unknown names return 422 with the allowed fields.
+          </p>
+        </section>
+        <section id="search">
+          <h2>Search</h2>
+          <p>
+            Paper search matches titles, abstracts, and arXiv IDs. When no
+            paper matches a keyword query, it falls back to similarly spelled
+            titles, so <code>attenton is all you need</code> still finds the
+            paper. Results include external entries such as model cards and
+            blog posts (<code>source: "external"</code>); pass{" "}
+            <code>source=arxiv</code> or <code>source=external</code> to keep
+            one kind.
+          </p>
+          <p>
+            An author name finds only some of their papers. To list all of
+            them, use <code>/papers/?author=…&order_by=date_published</code>.
+            When a name belongs to more than one author record, the request
+            returns 409 <code>ambiguous_author</code> with the candidates;
+            repeat it with a candidate&apos;s numeric ID or <code>@</code>{" "}
+            Hugging Face username.
           </p>
         </section>
         <section id="pagination">
@@ -588,9 +638,13 @@ export default function ApiDocsView() {
           </p>
           <p>
             The default <code>order_by=trending</code> lists only papers with a
-            recent trending score when no search, date, or catalog filter is
-            set. With a filter it covers the whole catalog and unscored papers
-            sort last.
+            recent trending score when no search, date, source, or catalog
+            filter is set. With a filter it covers the whole catalog and
+            unscored papers sort last. The <code>has_code</code>,{" "}
+            <code>has_official_implementation</code>, and{" "}
+            <code>has_hf_artifacts</code> flags narrow the trending list
+            without widening it: to list every paper with code, add{" "}
+            <code>order_by=date_published</code>.
           </p>
           <p>
             Use identifiers returned by lookups. Paper endpoints, including full
@@ -672,7 +726,36 @@ export default function ApiDocsView() {
         </section>
         <section id="changelog">
           <h2>Changelog</h2>
+          <p>
+            Planned breaking changes are announced here at least 14 days before
+            they take effect. Until then, affected operations send{" "}
+            <code>Deprecation</code> and <code>Sunset</code> headers and are
+            marked <code>deprecated</code> in the OpenAPI description.{" "}
+            <a href="/docs/api/changelog.atom">Follow the Atom feed</a>. Urgent
+            security and service-restoration fixes may take effect immediately.
+            This beta has no uptime or support-response guarantee.
+          </p>
+          <h3>November 29, 2026</h3>
+          <p>
+            Catalog reads, including paper detail, send <code>ETag</code> and{" "}
+            <code>Cache-Control: public, max-age=60</code>, and answer{" "}
+            <code>If-None-Match</code> with 304. Every <code>GET</code> endpoint
+            answers <code>HEAD</code>. <code>/papers/</code> and{" "}
+            <code>/papers/search</code> gain <code>fields</code> and{" "}
+            <code>source</code>, and keyword search falls back to similarly
+            spelled titles when nothing matches. OpenAPI operations get short{" "}
+            <code>operationId</code>s such as <code>listPapers</code>, so
+            regenerated clients get new method names; tags and all response
+            fields are described.
+          </p>
           <h3>November 26, 2026</h3>
+          <p>
+            Successful responses gain a <code>RateLimit</code> header with the
+            remaining burst and seconds until it refills. Unknown{" "}
+            <code>/api/v1/</code> paths return errors with a top-level{" "}
+            <code>code</code>, and <code>/api/v1</code> redirects to this
+            guide.
+          </p>
           <p>
             Errors gain a top-level <code>code</code>. <code>/papers/</code>{" "}
             gains <code>cursor</code> and <code>next_cursor</code>. Trending
@@ -687,10 +770,7 @@ export default function ApiDocsView() {
           <h3>Initial experimental beta</h3>
           <p>
             Core catalog reads, keyword search, public schemas, and anonymous
-            browser access. Planned breaking changes will be announced here at
-            least 14 days before they take effect. Urgent security and
-            service-restoration fixes may take effect immediately. This beta has
-            no uptime or support-response guarantee.
+            browser access.
           </p>
         </section>
         {isPending && <p role="status">Loading endpoint reference…</p>}

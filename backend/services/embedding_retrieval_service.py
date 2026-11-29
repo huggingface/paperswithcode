@@ -98,6 +98,7 @@ class EmbeddingRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[RankedCandidate]:
         rows = self.db.execute(
             text(
@@ -136,6 +137,7 @@ class EmbeddingRetrievalService:
                     )
                   )
                   AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
+                  AND (CAST(:source AS text) IS NULL OR p.source = :source)
                 ORDER BY e.embedding::halfvec({generation.dimensions}) <=>
                          CAST(:vector AS halfvec({generation.dimensions}))
                 LIMIT :limit
@@ -150,6 +152,7 @@ class EmbeddingRetrievalService:
                 "has_official_implementation": has_official_implementation,
                 "has_code": has_code,
                 "has_hf_artifacts": has_hf_artifacts,
+                "source": source,
             },
         ).all()
         return [
@@ -323,6 +326,7 @@ class EmbeddingRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[RankedCandidate]:
         return self.semantic_search(
             self.encode_query(query, generation, client),
@@ -333,4 +337,5 @@ class EmbeddingRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )

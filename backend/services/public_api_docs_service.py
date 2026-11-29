@@ -6,7 +6,10 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from backend.services.discovery_text_service import markdown_inline_html
+from backend.services.discovery_text_service import (
+    markdown_inline_html,
+    markdown_plain_text,
+)
 from backend.services.spa_shell_service import (
     inject_root_document,
     replace_document_head,
@@ -20,6 +23,8 @@ DESCRIPTION = (
     "and leaderboard results."
 )
 _ORDERED_ITEM = re.compile(r"\d+\. ")
+_CHANGELOG_ENTRY = re.compile(r"- (\d{4}-\d{2}-\d{2}): (.*)")
+CHANGELOG_FEED_URL = f"{ORIGIN}/docs/api/changelog.atom"
 
 
 @lru_cache(maxsize=1)
@@ -149,12 +154,54 @@ def markdown_to_html(markdown: str) -> str:
     return "".join(html)
 
 
+def changelog_entries() -> list[tuple[str, str]]:
+    section = _guide().split("\n## Changelog\n", 1)[1].split("\n## ", 1)[0]
+    entries: list[tuple[str, list[str]]] = []
+    for line in section.splitlines():
+        if match := _CHANGELOG_ENTRY.fullmatch(line.strip()):
+            entries.append((match[1], [match[2]]))
+        elif line.startswith("- "):
+            entries.append(("", []))
+        elif line.startswith("  ") and entries and entries[-1][0]:
+            entries[-1][1].append(line.strip())
+    return [(day, " ".join(text)) for day, text in entries if day]
+
+
+def changelog_atom() -> str:
+    entries = changelog_entries()
+    items = []
+    for position, (day, text) in enumerate(entries):
+        same_day = sum(1 for other, _ in entries[position + 1 :] if other == day)
+        items.append(
+            "<entry>"
+            f"<id>{ORIGIN}/docs/api#changelog-{day}-{same_day + 1}</id>"
+            f"<title>{escape(markdown_plain_text(text).split('. ')[0].rstrip('.'))}</title>"
+            f"<updated>{day}T00:00:00Z</updated>"
+            f'<link href="{ORIGIN}/docs/api#changelog"/>'
+            f'<content type="html">{escape(markdown_inline_html(text))}</content>'
+            "</entry>"
+        )
+    updated = entries[0][0] if entries else "2026-11-01"
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        f"<id>{CHANGELOG_FEED_URL}</id>"
+        "<title>Papers with Code API changelog</title>"
+        f"<updated>{updated}T00:00:00Z</updated>"
+        "<author><name>Papers with Code</name></author>"
+        f'<link rel="self" href="{CHANGELOG_FEED_URL}"/>'
+        f'<link href="{ORIGIN}/docs/api#changelog"/>' + "".join(items) + "</feed>"
+    )
+
+
 def public_api_shell(shell: str, schema: dict) -> str:
     head = (
         f"<title>{escape(TITLE)}</title>"
         f'<meta name="description" content="{escape(DESCRIPTION, quote=True)}">'
         f'<link rel="canonical" href="{ORIGIN}/docs/api">'
         f'<link rel="alternate" type="text/markdown" href="{ORIGIN}/docs/api.md">'
+        f'<link rel="alternate" type="application/atom+xml" '
+        f'title="API changelog" href="{CHANGELOG_FEED_URL}">'
     )
     document = (
         '<main hidden data-pwc-initial-document="api-docs">'

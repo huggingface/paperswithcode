@@ -8,6 +8,11 @@ is free, anonymous, and read-only.
 - [OpenAPI description](https://paperswithcode.co/api/v1/openapi.json)
 - [Interactive documentation](https://paperswithcode.co/docs/api)
 - [Remote MCP server](https://paperswithcode.co/mcp)
+- [Command-line client, MCP server and agent skill](https://github.com/huggingface/pwc-cli),
+  which handles pagination and retries for you
+- [Changelog feed (Atom)](https://paperswithcode.co/docs/api/changelog.atom)
+- [Service health](https://paperswithcode.co/health): if it does not answer
+  `"status":"healthy"`, the service is having trouble
 - [Feedback and bug reports](https://github.com/huggingface/paperswithcode/issues)
 
 ## Your first request
@@ -44,12 +49,31 @@ the request, for example `"catalog";q=120;w=60, "list";q=60;w=60`, and a
 `RateLimit` header with the state of each allowance after the request, for
 example `"catalog";r=58;t=2, "list";r=18;t=3`. `r` is how many more requests
 you can send right away, and `t` is the number of seconds until the full burst
-is available again. Both headers are readable from browser scripts.
+is available again. `r` is capped at the burst size (60 or 20), not at the
+per-minute rate `q`. Both headers are readable from browser scripts.
 
 Website browsing and scripts on the same network share these limits. Send
 requests sequentially, cache results, and avoid parallel crawls. On HTTP 429,
 wait at least the `Retry-After` duration, then retry with increasing delays and
 jitter. Browser preflight requests do not consume this allowance.
+
+## Caching and conditional requests
+
+- Catalog reads, including paper detail, send `Cache-Control: public,
+  max-age=60` and a weak `ETag`. Reuse a response for up to 60 seconds, then
+  revalidate it by sending the `ETag` back in `If-None-Match`: an unchanged
+  record returns `304 Not Modified` with no body. Revalidations still count
+  toward the traffic limits, but they transfer almost nothing.
+- Every `GET` endpoint also answers `HEAD` with the same status and headers and
+  no body, so link checkers can test whether a record exists.
+
+## Smaller responses
+
+Pass `fields` to `/papers/` or `/papers/search` to return only some fields of
+each result, for example `fields=id,title`. Page metadata such as `next_page`
+is always kept, and unknown field names return 422 (`invalid_fields`) with the
+allowed names. Paper search results are already a compact summary; `/papers/`
+results carry the full paper record, about 6 KB each.
 
 ## Pagination
 
@@ -71,9 +95,28 @@ jitter. Browser preflight requests do not consume this allowance.
 
 The default `order_by=trending` on `/papers/` ranks papers by recent GitHub and
 Hugging Face activity. Without a search, date, conference, task, method,
-organization, author, framework, or repository filter, it lists only papers
-with a trending score from the last 24 hours. With any of those filters it
-covers the whole catalog, and papers without a recent score sort last.
+organization, author, framework, repository, or source filter, it lists only
+papers with a trending score from the last 24 hours. With any of those filters it
+covers the whole catalog, and papers without a recent score sort last. The
+`has_code`, `has_official_implementation`, and `has_hf_artifacts` flags narrow
+the trending list without widening it: for example, to list every paper with
+code, add `order_by=date_published`.
+
+## Search
+
+- `/papers/search` matches titles, abstracts and arXiv IDs. When no paper
+  matches a keyword query, it falls back to titles that are spelled similarly,
+  so a query with a typo such as `attenton is all you need` still finds the
+  paper.
+- Results include papers from arXiv and external entries such as model cards,
+  technical reports and blog posts (`source: "external"`). Pass `source=arxiv`
+  or `source=external` to `/papers/search` or `/papers/` to keep only one kind.
+- Search ranks title and abstract matches first, so an author name finds only
+  some of their papers. To list all of an author's papers, use
+  `/papers/?author=Ashish%20Vaswani&order_by=date_published`. When a name
+  belongs to more than one author record, the request returns 409
+  `ambiguous_author` with the candidates; repeat it with the candidate's numeric
+  ID or `@` Hugging Face username.
 
 ## Identifiers
 
@@ -143,8 +186,22 @@ below has a top-level `code` string, stable and machine-readable, and a
 ## Changelog
 
 Planned breaking changes will be announced here at least 14 days before they
-take effect. Urgent security and service-restoration fixes may take effect
-immediately. This beta has no uptime or support-response guarantee.
+take effect. From the announcement until the change, affected operations send a
+`Deprecation` header with the announcement time and a `Sunset` header with the
+date the change takes effect, and are marked `deprecated` in the OpenAPI
+description. Follow the
+[Atom feed](https://paperswithcode.co/docs/api/changelog.atom) to be notified.
+Urgent security and service-restoration fixes may take effect immediately.
+This beta has no uptime or support-response guarantee.
+
+- 2026-11-29: Catalog reads, including paper detail, send `ETag` and
+  `Cache-Control: public, max-age=60`, and answer `If-None-Match` with 304.
+  Every `GET` endpoint answers `HEAD`. `/papers/` and `/papers/search` gain
+  `fields` and `source`, and keyword search falls back to similarly spelled
+  titles when nothing matches. OpenAPI operations get short `operationId`s
+  such as `listPapers` and `searchPapers` (code generated from the old
+  description keeps working, but regenerated clients get new method names),
+  tags have descriptions, and every response field is described.
 
 - 2026-11-26: Successful responses gain a `RateLimit` header with the remaining
   burst and seconds until it refills. Unknown `/api/v1/` paths return errors

@@ -114,7 +114,7 @@ export class PapersApi {
 
   get(id: string, includeResources = true): Promise<Paper> {
     const query = includeResources ? "?include_resources=true" : "";
-    return this.request<Paper>(`/papers/${id}${query}`);
+    return this.request<Paper>(`/papers/${id}${query}`, { cache: "no-cache" });
   }
 
   getByArxivId(arxivId: string, includeResources = true): Promise<Paper> {
