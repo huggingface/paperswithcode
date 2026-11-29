@@ -9,8 +9,9 @@ gets the usual enrich-paper -> add-evals workflow.
 
 The backend, not the curator, enforces the guardrails: an external paper's
 source must be the publisher's own site or Hub/GitHub organization, never the
-news page that surfaced it, and it must not duplicate an indexed paper or
-model release.
+news page that surfaced it, it must not duplicate an indexed paper or model
+release, and it must cite a first-party technical report or the publisher's
+own evaluation results.
 """
 
 from __future__ import annotations
@@ -65,6 +66,7 @@ _BRAND_TLDS = frozenset(
 )
 _HUB_HOSTS = frozenset({"huggingface.co", "hf.co", "modelscope.cn"})
 _HUB_ARTICLE_PREFIXES = frozenset({"blog"})
+_REPOSITORY_FILE_SEGMENTS = frozenset({"blob", "resolve", "raw"})
 _REPO_ID_TITLE = re.compile(r"[\w.-]+/[\w.-]+")
 _ORGANIZATION_PATH_PREFIXES = frozenset(
     {"models", "datasets", "spaces", "collections", "organizations", "blog"}
@@ -369,6 +371,18 @@ def is_hub_repository_page(url: str) -> bool:
     return not segments or segments[0] not in _HUB_ARTICLE_PREFIXES
 
 
+def is_repository_landing_page(url: str) -> bool:
+    """Whether ``url`` is a Hub, ModelScope, or GitHub page rather than a file or post."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").casefold().removeprefix("www.")
+    if host not in _HUB_HOSTS | _ORGANIZATION_HOSTS:
+        return False
+    segments = [segment for segment in parts.path.split("/") if segment]
+    if segments and segments[0] in _HUB_ARTICLE_PREFIXES:
+        return False
+    return not _REPOSITORY_FILE_SEGMENTS.intersection(segments)
+
+
 class ReleaseSignalResolutionService:
     """Apply one validated radar-signal resolution transaction."""
 
@@ -551,6 +565,7 @@ class ReleaseSignalResolutionService:
                 "blog post, tech report, project page, or code repository, and "
                 "include that page in evidence_urls"
             )
+        self._check_substance(mutation, publisher_names, lead_url)
         result = ExternalResourceService(self.db).add_external_resource(
             ExternalResourceInput(
                 source_url=external.source_url,
@@ -565,6 +580,40 @@ class ReleaseSignalResolutionService:
         if paper is None:
             raise RuntimeError("External paper ingestion returned no database row")
         return paper
+
+    @staticmethod
+    def _check_substance(
+        mutation: ResolveModelPaperMutation,
+        publisher_names: list[str],
+        lead_url: str | None,
+    ) -> None:
+        substance = mutation.external_paper_substance
+        if substance is None:
+            raise ValueError(
+                "A release-radar external paper requires external_paper_substance: "
+                "a first-party page with the publisher's own evaluation results or "
+                "a dedicated technical report; reject releases that have neither"
+            )
+        if substance.url.rstrip("/") not in {
+            url.rstrip("/") for url in mutation.evidence_urls
+        }:
+            raise ValueError("external_paper_substance.url must be in evidence_urls")
+        if not is_first_party_source(
+            substance.url, publisher_names=publisher_names, lead_url=lead_url
+        ):
+            raise ValueError(
+                "external_paper_substance.url must be the publisher's own page, "
+                "not a news page, leaderboard, or third-party ranking"
+            )
+        if substance.kind == "technical_report" and is_repository_landing_page(
+            substance.url
+        ):
+            raise ValueError(
+                "A technical report is a dedicated document such as a report "
+                "page or PDF, not a model card or repository landing page; cite "
+                "the report itself or, if it has the publisher's own benchmark "
+                "results, use kind 'evaluations'"
+            )
 
     @staticmethod
     def _check_release_version(

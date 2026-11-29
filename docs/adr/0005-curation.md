@@ -312,6 +312,12 @@ RESOLVE_MODEL_PAPER is scoped to trending-model candidates and release-radar sig
 
 Code: `backend/services/autonomous_capabilities.py::CAPABILITY_RESOURCE_KINDS`
 
+## Release-radar external papers need evaluations or a technical report
+
+An external paper for a release that only announces weights (a model card plus a repository README, such as Ming-Image-0.2-Design, paper 134052) has nothing a reader can compare and adds noise to trending and search. A radar resolution that creates an external paper must therefore name `external_paper_substance`: a first-party page that prints the publisher's own benchmark scores (`evaluations`) or a dedicated report document (`technical_report`). The backend checks only that the page is first-party, cited as evidence, and, for a report, not a model card or repository landing page; whether the page really carries scores or a report is the curator's judgement under the resolve-model-paper skill. The rule applies to new resolutions only; existing radar papers are not retroactively removed.
+
+Code: `backend/services/model_release_signal_service.py::ReleaseSignalResolutionService._check_substance`
+
 ## New-benchmark re-checks are capped per benchmark
 
 Benchmark-promotion re-checks enqueue add-evals jobs in the admin lane, which dispatches ahead of daily curation. MAX_PER_BENCHMARK (5) caps jobs per new benchmark across runs, and MAX_PER_RUN caps each run, so one popular benchmark cannot starve daily curation; the dispatcher separately caps this lane's active jobs.
