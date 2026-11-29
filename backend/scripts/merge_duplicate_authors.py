@@ -15,6 +15,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
 
 from backend.database.connection import db_manager
 from backend.services.author_dedup_service import (
@@ -26,7 +29,23 @@ from backend.services.author_dedup_service import (
     plan_checked_merges,
 )
 
-logger = logging.getLogger("merge_duplicate_authors")
+JOB_NAME = "merge_duplicate_authors"
+logger = logging.getLogger(JOB_NAME)
+
+
+def add_cron_log_file() -> None:
+    log_dir = os.environ.get("PWC_CRON_LOG_DIR")
+    if not log_dir:
+        return
+    path = Path(log_dir)
+    path.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(
+        path / f"{JOB_NAME}_{datetime.now(timezone.utc):%Y%m%d}.log"
+    )
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    )
+    logger.addHandler(handler)
 
 
 def main() -> int:
@@ -42,6 +61,7 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    add_cron_log_file()
 
     hf = HfPaperAuthors(max_requests=args.max_hf_requests)
     with db_manager.session_local() as db:
@@ -70,7 +90,9 @@ def main() -> int:
             db.commit()
             stats["merged"] += 1
             logger.info("merge %s", json.dumps(change, default=str))
-    print(json.dumps({"dry_run": args.dry_run, **stats}, sort_keys=True))
+    summary = json.dumps({"dry_run": args.dry_run, **stats}, sort_keys=True)
+    logger.info("summary %s", summary)
+    print(summary)
     return 0
 
 
