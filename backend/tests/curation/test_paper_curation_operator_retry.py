@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -256,6 +258,7 @@ def test_daily_curation_cli_dispatches_one_explicit_canary_job(monkeypatch, caps
 def test_scheduled_daily_curation_reaps_ended_remote_jobs_first(
     monkeypatch, capsys, dry_run
 ):
+    monkeypatch.delenv("PWC_CRON_LOG_DIR", raising=False)
     calls = []
     db = object()
     settings = object()
@@ -522,3 +525,46 @@ def test_daily_curation_cli_reports_retry_workflow_conflict(monkeypatch, capsys)
         "job_id": str(job_id),
         "retry_conflict": True,
     }
+
+
+@pytest.mark.parametrize(
+    "result,expected_status",
+    [({"created": 0, "retried": 0}, "success_no_work"), ({"created": 3}, "success")],
+)
+def test_scheduled_daily_curation_writes_parseable_cron_log(
+    monkeypatch, tmp_path, result, expected_status
+):
+    workflows = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+    monkeypatch.syspath_prepend(str(workflows))
+    from scripts.utils.cron_helpers import get_cron_job_status
+
+    def session():
+        yield object()
+
+    class Jobs:
+        def reconcile(self, _db, _settings):
+            pass
+
+    class Service:
+        def __init__(self, _db, service_settings):
+            self.settings = service_settings
+            self.job_service = Jobs()
+
+        def reconcile(self, **_kwargs):
+            return result
+
+    monkeypatch.setenv("PWC_CRON_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(curation_cli, "get_database_session", session)
+    monkeypatch.setattr(curation_cli, "get_settings", object)
+    monkeypatch.setattr(curation_cli, "HFDailyCurationService", Service)
+    monkeypatch.setattr(sys, "argv", ["enqueue_hf_daily_paper_curation"])
+
+    assert curation_cli.main() == 0
+    for handler in logging.getLogger(f"cron.{curation_cli.JOB_NAME}").handlers:
+        handler.flush()
+    status = get_cron_job_status(
+        curation_cli.JOB_NAME,
+        datetime.now(UTC).strftime("%Y%m%d"),
+        logs_dir=tmp_path,
+    )
+    assert status["status"] == expected_status
