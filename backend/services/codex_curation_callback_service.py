@@ -1807,44 +1807,50 @@ class CodexCurationCallbackService:
                 Method.id.in_(method_ids)
             ).count() != len(method_ids):
                 raise ValueError("Unknown method ID in enrichment proposal")
-            current_tasks = (
-                self.db.query(PaperTask)
-                .filter(PaperTask.paper_id == row.paper_id)
-                .all()
-            )
-            protected_tasks = {
-                item.task_id for item in current_tasks if item.source != "auto"
-            }
-            if not protected_tasks <= task_ids:
-                raise ValueError("Scheduled enrichment cannot remove manual task links")
-            removed_auto_tasks = {
-                item.task_id for item in current_tasks if item.source == "auto"
-            } - task_ids
-            if removed_auto_tasks - set(mutation.task_removal_reasons):
-                raise ValueError("Every automated task removal requires a reason")
-            evidence = (
-                self.db.query(PaperMethodEvidence)
-                .filter(PaperMethodEvidence.paper_id == row.paper_id)
-                .all()
-            )
-            protected_methods = {
-                item.method_id
-                for item in evidence
-                if item.evidence_type in {"manual", "source", "legacy_unknown"}
-            }
-            if not protected_methods <= method_ids:
-                raise ValueError(
-                    "Scheduled enrichment cannot remove protected method links"
+            removed_auto_tasks: set[int] = set()
+            removed_methods: set[int] = set()
+            if mutation.task_ids is not None:
+                current_tasks = (
+                    self.db.query(PaperTask)
+                    .filter(PaperTask.paper_id == row.paper_id)
+                    .all()
                 )
-            current_methods = {
-                item.method_id
-                for item in self.db.query(PaperMethod).filter(
-                    PaperMethod.paper_id == row.paper_id
+                protected_tasks = {
+                    item.task_id for item in current_tasks if item.source != "auto"
+                }
+                if not protected_tasks <= task_ids:
+                    raise ValueError(
+                        "Scheduled enrichment cannot remove manual task links"
+                    )
+                removed_auto_tasks = {
+                    item.task_id for item in current_tasks if item.source == "auto"
+                } - task_ids
+                if removed_auto_tasks - set(mutation.task_removal_reasons):
+                    raise ValueError("Every automated task removal requires a reason")
+            if mutation.method_ids is not None:
+                evidence = (
+                    self.db.query(PaperMethodEvidence)
+                    .filter(PaperMethodEvidence.paper_id == row.paper_id)
+                    .all()
                 )
-            }
-            removed_methods = current_methods - method_ids
-            if removed_methods - set(mutation.method_removal_reasons):
-                raise ValueError("Every automated method removal requires a reason")
+                protected_methods = {
+                    item.method_id
+                    for item in evidence
+                    if item.evidence_type in {"manual", "source", "legacy_unknown"}
+                }
+                if not protected_methods <= method_ids:
+                    raise ValueError(
+                        "Scheduled enrichment cannot remove protected method links"
+                    )
+                current_methods = {
+                    item.method_id
+                    for item in self.db.query(PaperMethod).filter(
+                        PaperMethod.paper_id == row.paper_id
+                    )
+                }
+                removed_methods = current_methods - method_ids
+                if removed_methods - set(mutation.method_removal_reasons):
+                    raise ValueError("Every automated method removal requires a reason")
             for link in mutation.repositories or []:
                 parsed = urlsplit(link.url)
                 if (

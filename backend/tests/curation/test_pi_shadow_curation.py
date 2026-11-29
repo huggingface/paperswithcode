@@ -1158,3 +1158,18 @@ def test_runner_summary_splits_daily_outcomes_and_counts_unjudged_pairs():
         "failed_last_7_days": 0,
         "pairs_unjudged": 1,
     }
+
+
+def test_scheduled_enrichment_without_task_ids_keeps_manual_tasks():
+    row = _codex_row(trace_status="disabled", url_candidates={"complete": True})
+    body = ApplyMutationRequest(
+        enrich=EnrichPaperMutation(task_ids=None, method_ids=[12], urls_extracted=True)
+    )
+    row.proposal = body.model_dump(mode="json")
+    service = CodexCurationCallbackService(_LiveCatalog(), association_service=object())
+    policy = callback_module.CodexCurationCallbackService._validate_scheduled_policy
+
+    result = policy(service, row, body)
+
+    assert result["policy"] == "scheduled-enrich-v1"
+    assert result["removed_auto_tasks"] == []
