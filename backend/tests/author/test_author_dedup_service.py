@@ -17,6 +17,7 @@ from backend.services.author_dedup_service import (
     HfBudgetExhausted,
     HfPaperAuthors,
     Merge,
+    MergeConflict,
     NameFrequency,
     apply_merge,
     claimed_by_other_account,
@@ -24,7 +25,7 @@ from backend.services.author_dedup_service import (
     plan_merges,
 )
 
-FILLER = [AuthorRow(1000 + i, f"Filler{i} Person{i}", False) for i in range(400)]
+FILLER = [AuthorRow(1000 + i, f"Filler{i} Person{i}", False) for i in range(600)]
 
 
 def inputs(authors, papers, *, paper_authors=None, **kwargs):
@@ -118,6 +119,18 @@ def test_two_rows_on_one_paper_at_different_positions_are_two_people():
     assert stats["skip_two_people_on_one_paper"] == 1
     data.order[(2, 10)] = 1
     assert planned(data)[0] == {(2, 1, ("same_papers",))}
+
+
+def test_two_sources_on_one_paper_at_different_positions_merge_only_once():
+    rows = [
+        AuthorRow(1, "Rare Name", True, "rare"),
+        AuthorRow(2, "Rare Name", False),
+        AuthorRow(3, "Rare Name", False),
+    ]
+    data = inputs(rows, {1: {10}, 2: {20}, 3: {20}}, order={(2, 20): 1, (3, 20): 5})
+    merges, stats = planned(data)
+    assert merges == {(2, 1, ("distinctive_name",))}
+    assert stats["skip_two_people_on_one_paper"] == 1
 
 
 def test_attached_and_name_only_targets():
@@ -251,3 +264,40 @@ def test_apply_merge_moves_links_aliases_and_deletes_the_source(db):
         .all()
     )
     assert aliases == sorted([source_id, alias_id])
+
+
+def test_apply_merge_refuses_two_people_on_one_paper(db):
+    target = Author(name="Rare Conflict Name", hf_username="rare-conflict")
+    source = Author(name="Rare Conflict Name")
+    db.add_all([target, source])
+    db.flush()
+    paper = Paper(
+        title="Two namesakes",
+        abstract="",
+        arxiv_id="2699.00003",
+        version="v1",
+        is_latest_version=True,
+    )
+    db.add(paper)
+    db.flush()
+    db.add_all(
+        [
+            PaperAuthor(paper_id=paper.id, author_id=target.id, author_order=1),
+            PaperAuthor(paper_id=paper.id, author_id=source.id, author_order=4),
+        ]
+    )
+    db.flush()
+    merge = Merge(
+        AuthorRow(source.id, source.name, False),
+        AuthorRow(target.id, target.name, True, "rare-conflict"),
+        ("distinctive_name",),
+    )
+    with pytest.raises(MergeConflict):
+        apply_merge(db, merge)
+    assert (
+        db.execute(
+            text("SELECT count(*) FROM paper_authors WHERE paper_id = :p"),
+            {"p": paper.id},
+        ).scalar()
+        == 2
+    )

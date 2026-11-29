@@ -21,6 +21,7 @@ from backend.database.connection import db_manager
 from backend.services.author_dedup_service import (
     HfBudgetExhausted,
     HfPaperAuthors,
+    MergeConflict,
     apply_merge,
     claimed_by_other_account,
     load_inputs,
@@ -72,7 +73,13 @@ def main() -> int:
             if args.dry_run:
                 stats["would_merge"] += 1
                 continue
-            change = apply_merge(db, merge)
+            try:
+                change = apply_merge(db, merge)
+            except MergeConflict as error:
+                db.rollback()
+                stats["skip_two_people_on_one_paper"] += 1
+                logger.info("conflict %s", error)
+                continue
             db.commit()
             stats["merged"] += 1
             logger.info("merge %s", json.dumps(change, default=str))

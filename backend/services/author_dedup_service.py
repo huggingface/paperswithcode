@@ -128,6 +128,9 @@ def plan_merges(inputs: DedupInputs, stats: Counter[str] | None = None) -> list[
             repo for paper in anchors for repo in repositories[paper]
         }
         expected = frequency.expected_namesakes(key)
+        positions = {
+            paper: inputs.order.get((target.id, paper)) for paper in papers[target.id]
+        }
         for source in rows:
             if source is target:
                 continue
@@ -138,14 +141,14 @@ def plan_merges(inputs: DedupInputs, stats: Counter[str] | None = None) -> list[
             if not source_papers:
                 stats["skip_no_papers"] += 1
                 continue
-            shared_papers = source_papers & papers[target.id]
             if any(
-                inputs.order.get((source.id, paper))
-                != inputs.order.get((target.id, paper))
-                for paper in shared_papers
+                paper in positions
+                and positions[paper] != inputs.order.get((source.id, paper))
+                for paper in source_papers
             ):
                 stats["skip_two_people_on_one_paper"] += 1
                 continue
+            shared_papers = source_papers & papers[target.id]
             evidence = evidence_for(
                 source_papers,
                 shared_papers,
@@ -160,6 +163,8 @@ def plan_merges(inputs: DedupInputs, stats: Counter[str] | None = None) -> list[
                 continue
             stats["planned"] += 1
             merges.append(Merge(source, target, evidence))
+            for paper in source_papers:
+                positions[paper] = inputs.order.get((source.id, paper))
     return merges
 
 
@@ -322,8 +327,26 @@ def source_arxiv_ids(db: Session, merges: list[Merge]) -> dict[int, set[str]]:
     return result
 
 
+class MergeConflict(Exception):
+    """Source and target sit on one paper at different byline positions."""
+
+
 def apply_merge(db: Session, merge: Merge) -> dict:
     source, target = merge.source.id, merge.target.id
+    conflicts = (
+        db.execute(
+            text(
+                "SELECT s.paper_id FROM paper_authors s JOIN paper_authors t "
+                "ON t.paper_id = s.paper_id AND t.author_id = :t "
+                "WHERE s.author_id = :s AND t.author_order IS DISTINCT FROM s.author_order"
+            ),
+            {"s": source, "t": target},
+        )
+        .scalars()
+        .all()
+    )
+    if conflicts:
+        raise MergeConflict(f"authors {source} and {target} on papers {conflicts}")
     links = [
         dict(row._mapping)
         for row in db.execute(
