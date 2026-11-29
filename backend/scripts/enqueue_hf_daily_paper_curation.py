@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 import sys
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
+from pathlib import Path
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
@@ -20,6 +23,66 @@ from backend.services.hf_daily_curation_service import (
     CurationRetryConflict,
     HFDailyCurationService,
 )
+
+JOB_NAME = "enqueue_hf_daily_paper_curation"
+PROCESSED_KEYS = (
+    "created",
+    "retried",
+    "released_deferred",
+    "released_markdown_ready",
+    "released_admin_markdown_ready",
+)
+
+
+def cron_logger() -> logging.Logger | None:
+    log_dir = os.environ.get("PWC_CRON_LOG_DIR")
+    if not log_dir:
+        return None
+    path = Path(log_dir)
+    path.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(
+        path / f"{JOB_NAME}_{datetime.now(timezone.utc):%Y%m%d}.log"
+    )
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    )
+    logger = logging.getLogger(f"cron.{JOB_NAME}")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    for existing in logger.handlers[:]:
+        logger.removeHandler(existing)
+        existing.close()
+    logger.addHandler(handler)
+    return logger
+
+
+def reconcile_with_cron_log(service: HFDailyCurationService, db, args) -> dict:
+    logger = cron_logger()
+    if logger is None:
+        return run_reconcile(service, db, args)
+    logger.info("Starting cron job: %s", JOB_NAME)
+    try:
+        result = run_reconcile(service, db, args)
+    except Exception as error:
+        logger.error("Cron job failed: %s", JOB_NAME)
+        logger.error("Error: %s", error)
+        raise
+    logger.info(
+        "Papers processed: %d", sum(int(result.get(key) or 0) for key in PROCESSED_KEYS)
+    )
+    logger.info("Cron job completed successfully: %s", JOB_NAME)
+    return result
+
+
+def run_reconcile(service: HFDailyCurationService, db, args) -> dict:
+    if not args.dry_run:
+        service.job_service.reconcile(db, service.settings)
+    return service.reconcile(
+        today=args.date,
+        lookback_days=args.lookback_days,
+        paper_limit=args.limit,
+        dry_run=args.dry_run,
+    )
 
 
 def main() -> int:
@@ -95,15 +158,10 @@ def main() -> int:
             result = service.set_dispatch(True)
         elif args.disable_dispatch:
             result = service.set_dispatch(False, reason=args.reason)
+        elif args.dry_run:
+            result = run_reconcile(service, db, args)
         else:
-            if not args.dry_run:
-                service.job_service.reconcile(db, service.settings)
-            result = service.reconcile(
-                today=args.date,
-                lookback_days=args.lookback_days,
-                paper_limit=args.limit,
-                dry_run=args.dry_run,
-            )
+            result = reconcile_with_cron_log(service, db, args)
         summary = json.dumps(result, default=str, sort_keys=True)
         print(f"HF_DAILY_CURATION_SUMMARY {summary}", file=sys.stderr)
         print(summary)
