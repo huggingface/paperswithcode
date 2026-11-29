@@ -22,6 +22,7 @@ from backend.services.author_dedup_service import (
     apply_merge,
     claimed_by_other_account,
     load_inputs,
+    plan_checked_merges,
     plan_merges,
 )
 
@@ -182,6 +183,37 @@ def test_hf_claim_by_another_account_vetoes_the_merge():
     limited.authors("2601.00001")
     with pytest.raises(HfBudgetExhausted):
         limited.authors("2601.00002")
+
+
+def test_a_vetoed_source_does_not_block_its_namesake_on_the_same_paper():
+    rows = [
+        AuthorRow(1, "Rare Name", True, "rare"),
+        AuthorRow(2, "Rare Name", False),
+        AuthorRow(3, "Rare Name", False),
+    ]
+    data = inputs(rows, {1: {10}, 2: {20}, 3: {20}}, order={(2, 20): 1, (3, 20): 5})
+    payloads = {
+        "2601.00002": [{"name": "Rare Name", "user": {"user": "someone-else"}}],
+        "2601.00003": [{"name": "Rare Name"}],
+    }
+    hf = HfPaperAuthors(hf_client(payloads, []), sleep=lambda _s: None)
+    papers = {2: {"2601.00002"}, 3: {"2601.00003"}}
+    merges, stats = plan_checked_merges(data, papers.__getitem__, hf, limit=10)
+    assert [(m.source.id, m.target.id) for m in merges] == [(3, 1)]
+    assert data.vetoed == {2}
+    assert stats["vetoed_claimed_by_other_account"] == 1
+
+
+def test_hf_budget_defers_the_remaining_merges():
+    rows = [AuthorRow(1, "Rare Name", True, "rare")] + [
+        AuthorRow(i, "Rare Name", False) for i in (2, 3)
+    ]
+    data = inputs(rows, {1: {10}, 2: {20}, 3: {30}})
+    hf = HfPaperAuthors(hf_client({}, []), max_requests=1, sleep=lambda _s: None)
+    papers = {2: {"2601.00002"}, 3: {"2601.00003"}}
+    merges, stats = plan_checked_merges(data, papers.__getitem__, hf, limit=10)
+    assert [m.source.id for m in merges] == [2]
+    assert stats["deferred_hf_budget"] == 1
 
 
 @pytest.fixture

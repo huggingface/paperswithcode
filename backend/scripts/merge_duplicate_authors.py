@@ -15,18 +15,15 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from collections import Counter
 
 from backend.database.connection import db_manager
 from backend.services.author_dedup_service import (
-    HfBudgetExhausted,
     HfPaperAuthors,
     MergeConflict,
     apply_merge,
-    claimed_by_other_account,
+    arxiv_ids_by_author,
     load_inputs,
-    plan_merges,
-    source_arxiv_ids,
+    plan_checked_merges,
 )
 
 logger = logging.getLogger("merge_duplicate_authors")
@@ -46,30 +43,20 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
-    stats: Counter[str] = Counter()
     hf = HfPaperAuthors(max_requests=args.max_hf_requests)
     with db_manager.session_local() as db:
-        merges = plan_merges(load_inputs(db), stats)[: args.limit]
-        arxiv_ids = source_arxiv_ids(db, merges) if merges else {}
+        inputs = load_inputs(db)
+        arxiv_ids: dict[int, set[str]] = {}
+
+        def source_papers(author_id: int) -> set[str]:
+            if author_id not in arxiv_ids:
+                arxiv_ids.update(arxiv_ids_by_author(db, [author_id]))
+            return arxiv_ids[author_id]
+
+        merges, stats = plan_checked_merges(inputs, source_papers, hf, args.limit)
+        for source in sorted(inputs.vetoed):
+            logger.info("veto %s", json.dumps({"author_id": source}))
         for merge in merges:
-            try:
-                vetoed = claimed_by_other_account(merge, arxiv_ids[merge.source.id], hf)
-            except HfBudgetExhausted:
-                stats["deferred_hf_budget"] += len(merges) - stats["checked"]
-                break
-            stats["checked"] += 1
-            if vetoed:
-                stats["vetoed_claimed_by_other_account"] += 1
-                logger.info(
-                    "veto %s",
-                    json.dumps(
-                        {
-                            "author_id": merge.source.id,
-                            "into_author_id": merge.target.id,
-                        }
-                    ),
-                )
-                continue
             if args.dry_run:
                 stats["would_merge"] += 1
                 continue

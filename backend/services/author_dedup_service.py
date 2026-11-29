@@ -63,6 +63,7 @@ class DedupInputs:
     paper_authors: dict[int, set[int]] = field(default_factory=dict)
     repositories: dict[int, set[int]] = field(default_factory=dict)
     attached: set[int] = field(default_factory=set)
+    vetoed: set[int] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -135,6 +136,9 @@ def plan_merges(inputs: DedupInputs, stats: Counter[str] | None = None) -> list[
             if source is target:
                 continue
             source_papers = papers[source.id]
+            if source.id in inputs.vetoed:
+                stats["skip_vetoed"] += 1
+                continue
             if source.hf_linked or source.id in inputs.attached:
                 stats["skip_attached"] += 1
                 continue
@@ -313,15 +317,52 @@ def claimed_by_other_account(
     return False
 
 
-def source_arxiv_ids(db: Session, merges: list[Merge]) -> dict[int, set[str]]:
-    result: dict[int, set[str]] = defaultdict(set)
+def plan_checked_merges(
+    inputs: DedupInputs,
+    arxiv_ids: Callable[[int], Iterable[str]],
+    hf: HfPaperAuthors,
+    limit: int,
+) -> tuple[list[Merge], Counter[str]]:
+    """Plan, veto on HF claims, and replan without vetoed sources until stable.
+
+    A vetoed source must not keep its papers' byline positions on the target,
+    or a namesake it blocked could never merge.
+    """
+    verdicts: dict[int, bool] = {}
+    while True:
+        stats: Counter[str] = Counter()
+        merges = plan_merges(inputs, stats)[:limit]
+        accepted: list[Merge] = []
+        replan = False
+        for merge in merges:
+            source = merge.source.id
+            if source not in verdicts:
+                try:
+                    verdicts[source] = claimed_by_other_account(
+                        merge, arxiv_ids(source), hf
+                    )
+                except HfBudgetExhausted:
+                    stats["deferred_hf_budget"] = len(merges) - len(accepted)
+                    break
+            if verdicts[source]:
+                inputs.vetoed.add(source)
+                replan = True
+                break
+            accepted.append(merge)
+        if not replan:
+            stats["vetoed_claimed_by_other_account"] = len(inputs.vetoed)
+            return accepted, stats
+
+
+def arxiv_ids_by_author(db: Session, author_ids: list[int]) -> dict[int, set[str]]:
+    result: dict[int, set[str]] = {author_id: set() for author_id in author_ids}
     for author_id, arxiv_id in db.execute(
         text(
             "SELECT pa.author_id, p.arxiv_id FROM paper_authors pa "
             "JOIN papers p ON p.id = pa.paper_id "
             "WHERE pa.author_id = ANY(:ids) AND p.arxiv_id IS NOT NULL"
         ),
-        {"ids": [merge.source.id for merge in merges]},
+        {"ids": author_ids},
     ):
         result[author_id].add(arxiv_id)
     return result
