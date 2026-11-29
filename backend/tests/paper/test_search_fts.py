@@ -1210,6 +1210,71 @@ def test_fuzzy_title_repair_is_shared_by_every_search_mode(
         assert results[0].id == str(corrected.id)
 
 
+def test_keyword_search_falls_back_to_similar_titles_only_without_matches(
+    session_factory,
+):
+    with session_factory() as session:
+        target = add_paper(
+            session, title="Attention Is All You Need", citation_count=1000
+        )
+        add_paper(session, title="Graph Neural Networks for Molecules")
+        session.commit()
+
+        assert [paper.id for paper in search(session, "attenton is all you need")] == [
+            str(target.id)
+        ]
+        assert search(session, "xqzv blorf gramp") == []
+        assert [paper.id for paper in search(session, "attention")] == [str(target.id)]
+
+
+def test_search_and_list_filter_by_source(session_factory):
+    with session_factory() as session:
+        arxiv = add_paper(session, title="Sparse Attention Paper")
+        external = add_paper(
+            session,
+            title="Sparse Attention Model Card",
+            arxiv_id=None,
+            source="external",
+            source_url="https://example.com/model",
+        )
+        session.commit()
+
+        service = PaperService(session)
+        for source, expected in (("arxiv", arxiv), ("external", external)):
+            page = service.search_papers_page(
+                "sparse attention", mode="keyword", source=source
+            )
+            assert [paper.id for paper in page.results] == [str(expected.id)]
+            assert page.applied_filters == {"source": source}
+            listing = service.get_papers(source=source)
+            assert [paper.id for paper in listing.results] == [str(expected.id)]
+            assert listing.applied_filters["source"] == source
+        both = service.search_papers_page("sparse attention", mode="keyword")
+        assert len(both.results) == 2
+
+        client = TestClient(create_app())
+        client.app.dependency_overrides[get_database_session] = lambda: session
+        response = client.get(
+            "/api/v1/papers/search",
+            params={
+                "q": "sparse attention",
+                "mode": "keyword",
+                "source": "external",
+                "fields": "id,source",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["results"] == [
+            {"id": str(external.id), "source": "external"}
+        ]
+        invalid = client.get(
+            "/api/v1/papers/",
+            params={"fields": "id,nope", "order_by": "date_published"},
+        )
+        assert invalid.status_code == 422
+        assert invalid.json()["code"] == "invalid_fields"
+
+
 def test_search_endpoint_returns_paginated_summaries(session_factory):
     with session_factory() as session:
         paper = add_paper(

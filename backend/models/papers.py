@@ -357,13 +357,27 @@ class Paper(BaseModel):
 class PaperFeedScope(BaseModel):
     """Resolved repository/framework context for a scoped paper feed."""
 
-    kind: Literal["framework", "repository"]
-    repository: Optional[str] = None
-    framework_slug: Optional[str] = None
-    framework_name: Optional[str] = None
-    github_url: Optional[str] = None
-    num_stars: Optional[int] = None
-    introducing_paper_arxiv_id: Optional[str] = None
+    kind: Literal["framework", "repository"] = Field(
+        ..., description="Whether the feed is scoped to a framework or a repository"
+    )
+    repository: Optional[str] = Field(
+        None, description="GitHub owner/name of the scoping repository"
+    )
+    framework_slug: Optional[str] = Field(
+        None, description="Slug of the scoping framework"
+    )
+    framework_name: Optional[str] = Field(
+        None, description="Name of the scoping framework"
+    )
+    github_url: Optional[str] = Field(
+        None, description="GitHub URL of the scoping repository"
+    )
+    num_stars: Optional[int] = Field(
+        None, description="GitHub stars of the scoping repository"
+    )
+    introducing_paper_arxiv_id: Optional[str] = Field(
+        None, description="arXiv ID of the paper that introduced the framework"
+    )
     recommended_tasks: List["TaskSummary"] = Field(
         default_factory=list,
         description="Tasks that recommend this framework",
@@ -382,9 +396,11 @@ class PaperDateRange(BaseModel):
 class AppliedAuthorFilter(BaseModel):
     """Canonical author identity resolved for a paper feed filter."""
 
-    id: str
-    name: str
-    hf_username: str | None = None
+    id: str = Field(..., description="Catalog author ID")
+    name: str = Field(..., description="Author name")
+    hf_username: str | None = Field(
+        None, description="Linked Hugging Face username, if any"
+    )
 
 
 class Papers(BaseModel):
@@ -748,46 +764,71 @@ class RepositoryWithPaperCount(Repository):
 class RepositoryTrendingTask(BaseModel):
     """Task projection embedded in a repository-trending paper."""
 
-    name: str
-    slug: Optional[str]
+    name: str = Field(..., description="Task name")
+    slug: Optional[str] = Field(..., description="Task slug")
 
 
 class RepositoryTrendingRepository(BaseModel):
     """Repository projection embedded in a repository-trending paper."""
 
-    id: str
-    url: str
-    owner: Optional[str]
-    name: Optional[str]
-    num_stars: int
+    id: str = Field(..., description="Catalog repository ID")
+    url: str = Field(..., description="GitHub repository URL")
+    owner: Optional[str] = Field(..., description="GitHub owner")
+    name: Optional[str] = Field(..., description="GitHub repository name")
+    num_stars: int = Field(..., description="GitHub stars")
 
 
 class RepositoryTrendingScore(BaseModel):
     """GitHub activity metrics used by the repository-trending endpoint."""
 
-    velocity_24h: float
-    trending_score: float
-    stars_gained_24h: int
+    velocity_24h: float = Field(
+        ..., description="GitHub stars gained per hour over the last 24 hours"
+    )
+    trending_score: float = Field(
+        ..., description="EMA-smoothed star velocity used for ranking"
+    )
+    stars_gained_24h: int = Field(
+        ..., description="GitHub stars gained in the last 24 hours"
+    )
 
 
 class RepositoryTrendingPaper(BaseModel):
     """One row returned by the repository-velocity trending endpoint."""
 
-    paper_id: str
-    arxiv_id: Optional[str]
-    source: str
-    source_url: Optional[str]
-    title: str
-    abstract: Optional[str]
-    authors: List[str]
-    date_published: Optional[date]
-    thumbnail_url: Optional[str]
-    tasks: List[RepositoryTrendingTask]
-    repository: RepositoryTrendingRepository
-    trending: RepositoryTrendingScore
-    paper_age_days: float
-    has_official_implementation: bool
-    code_repository_count: int
+    paper_id: str = Field(..., description="Catalog paper ID")
+    arxiv_id: Optional[str] = Field(
+        ..., description="arXiv ID, or null for external papers"
+    )
+    source: str = Field(
+        ..., description="Origin of this paper row: 'arxiv' or 'external'"
+    )
+    source_url: Optional[str] = Field(
+        ..., description="Canonical URL of an external paper"
+    )
+    title: str = Field(..., description="Paper title")
+    abstract: Optional[str] = Field(..., description="Paper abstract")
+    authors: List[str] = Field(..., description="Author names in paper order")
+    date_published: Optional[date] = Field(..., description="Publication date")
+    thumbnail_url: Optional[str] = Field(
+        ..., description="Thumbnail path relative to https://paperswithcode.co"
+    )
+    tasks: List[RepositoryTrendingTask] = Field(
+        ..., description="Tasks the paper addresses"
+    )
+    repository: RepositoryTrendingRepository = Field(
+        ..., description="The trending GitHub repository"
+    )
+    trending: RepositoryTrendingScore = Field(
+        ..., description="GitHub activity behind the ranking"
+    )
+    paper_age_days: float = Field(..., description="Days since publication")
+    has_official_implementation: bool = Field(
+        ...,
+        description="Whether the paper has a catalog-linked official implementation",
+    )
+    code_repository_count: int = Field(
+        ..., description="Number of linked code repositories"
+    )
 
     @computed_field(description="Same as paper_id; the name other paper objects use")
     @property
@@ -834,9 +875,15 @@ class HfArtifactSummary(BaseModel):
 class LinkedHfArtifacts(BaseModel):
     """Stored Hugging Face artifact URLs for one paper, most popular first."""
 
-    models: List[str] = Field(default_factory=list)
-    datasets: List[str] = Field(default_factory=list)
-    spaces: List[str] = Field(default_factory=list)
+    models: List[str] = Field(
+        default_factory=list, description="Hugging Face model URLs"
+    )
+    datasets: List[str] = Field(
+        default_factory=list, description="Hugging Face dataset URLs"
+    )
+    spaces: List[str] = Field(
+        default_factory=list, description="Hugging Face Space URLs"
+    )
 
 
 class RepositoryStarHistory(BaseModel):
@@ -1142,11 +1189,13 @@ class MethodSummary(BaseModel):
 class AbstractMentionPreview(BaseModel):
     """Hover-card content, sent with the paper so cards open without a fetch."""
 
-    name: str
-    description: Optional[str] = None
-    image_url: Optional[str] = None
-    count: Optional[int] = None
-    detail: Optional[str] = None
+    name: str = Field(..., description="Display name")
+    description: Optional[str] = Field(None, description="Short description")
+    image_url: Optional[str] = Field(None, description="Preview image URL")
+    count: Optional[int] = Field(
+        None, description="Number of papers linked to the entity"
+    )
+    detail: Optional[str] = Field(None, description="Extra detail line for the preview")
 
 
 class AbstractMention(BaseModel):
@@ -1155,10 +1204,14 @@ class AbstractMention(BaseModel):
     start: int = Field(..., description="Character offset into the abstract")
     end: int = Field(..., description="Exclusive end offset")
     surface: str = Field(..., description="The abstract text at this span")
-    entity_type: Literal["method", "benchmark", "framework"]
-    slug: str
-    name: str
-    preview: Optional[AbstractMentionPreview] = None
+    entity_type: Literal["method", "benchmark", "framework"] = Field(
+        ..., description="Kind of catalog entity mentioned"
+    )
+    slug: str = Field(..., description="Catalog slug of the entity")
+    name: str = Field(..., description="Catalog name of the entity")
+    preview: Optional[AbstractMentionPreview] = Field(
+        None, description="Preview card content for the entity"
+    )
 
 
 class FrameworkSummary(BaseModel):
@@ -1166,9 +1219,9 @@ class FrameworkSummary(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    slug: str
-    name: str
+    id: str = Field(..., description="Catalog framework ID")
+    slug: str = Field(..., description="Framework slug")
+    name: str = Field(..., description="Framework name")
 
     @field_validator("id", mode="before")
     @classmethod

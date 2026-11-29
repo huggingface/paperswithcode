@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from backend.services.content_negotiation_service import prefers_markdown
 from backend.services.public_api_docs_service import (
+    changelog_atom,
     markdown_to_html,
     public_api_markdown,
     public_api_shell,
@@ -69,6 +70,18 @@ def api_documentation(request: Request) -> Response:
 def api_documentation_markdown(request: Request) -> Response:
     """Serve the API docs as one Markdown document for agents and scripts."""
     return _markdown_documentation(request)
+
+
+@router.api_route(
+    "/docs/api/changelog.atom", methods=["GET", "HEAD"], include_in_schema=False
+)
+def api_changelog_feed() -> Response:
+    """Serve the API changelog as an Atom feed."""
+    return Response(
+        changelog_atom(),
+        media_type="application/atom+xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=300, stale-while-revalidate=3600"},
+    )
 
 
 @router.api_route("/api", methods=["GET", "HEAD"], include_in_schema=False)

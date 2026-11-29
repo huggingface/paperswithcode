@@ -401,6 +401,23 @@ def get_papers(
     repository: Optional[str] = Query(
         None, description="Filter by GitHub owner/name or repository URL"
     ),
+    source: Optional[Literal["arxiv", "external"]] = Query(
+        None,
+        description=(
+            "Only include papers from this source: `arxiv` for arXiv papers, "
+            "`external` for non-arXiv entries such as model cards, technical "
+            "reports and blog posts"
+        ),
+    ),
+    fields: Optional[str] = Query(
+        None,
+        max_length=1000,
+        description=(
+            "Comma-separated result fields to return, for example `id,title`. "
+            "Other fields are left out of each result; page metadata is kept. "
+            "Unknown names return 422 with the allowed fields."
+        ),
+    ),
     date_range: PaperDateRange = Depends(get_paper_date_range),
     db: Session = Depends(get_database_session),
 ):
@@ -415,6 +432,7 @@ def get_papers(
     - Sorting options
     - Latest version filtering
     """
+    selected_fields = parse_result_fields(fields, Paper)
     if framework is not None and repository is not None:
         raise HTTPException(
             status_code=422,
@@ -462,6 +480,7 @@ def get_papers(
             has_hf_artifacts=has_hf_artifacts,
             framework=framework,
             repository=repository,
+            source=source,
             cursor=decoded_cursor,
             issue_cursors=True,
         )
@@ -483,7 +502,42 @@ def get_papers(
         ) from error
     except InvalidAuthorFilterError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    return _cap_next_page(response)
+    return select_result_fields(_cap_next_page(response), selected_fields)
+
+
+def parse_result_fields(
+    fields: Optional[str], model: type[BaseModel]
+) -> list[str] | None:
+    if fields is None:
+        return None
+    requested = list(
+        dict.fromkeys(name.strip() for name in fields.split(",") if name.strip())
+    )
+    unknown = [name for name in requested if name not in model.model_fields]
+    if not requested or unknown:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "invalid_fields",
+                "message": (
+                    f"Unknown fields: {', '.join(unknown)}"
+                    if unknown
+                    else "fields must name at least one field"
+                ),
+                "allowed": sorted(model.model_fields),
+            },
+        )
+    return requested
+
+
+def select_result_fields(response: BaseModel, fields: list[str] | None):
+    if fields is None:
+        return response
+    payload = response.model_dump(mode="json")
+    payload["results"] = [
+        {name: result[name] for name in fields} for result in payload["results"]
+    ]
+    return JSONResponse(payload)
 
 
 def _cap_next_page(response):
@@ -498,7 +552,16 @@ def _cap_next_page(response):
     summary="Search latest papers by title, abstract, or ArXiv ID",
 )
 def search_papers(
-    q: str = Query(..., min_length=1, max_length=300, description="Search query"),
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=300,
+        description=(
+            "Search query, matched against titles, abstracts and arXiv IDs. "
+            "To list an author's papers, use the `author` filter on "
+            "`/papers/` instead."
+        ),
+    ),
     page: int = Query(1, ge=1, le=MAX_PAGE, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Papers per page"),
     mode: Optional[Literal["keyword", "semantic", "hybrid"]] = Query(
@@ -516,6 +579,23 @@ def search_papers(
             "Only include papers with a catalog-linked official implementation"
         ),
     ),
+    source: Optional[Literal["arxiv", "external"]] = Query(
+        None,
+        description=(
+            "Only include papers from this source: `arxiv` for arXiv papers, "
+            "`external` for non-arXiv entries such as model cards, technical "
+            "reports and blog posts"
+        ),
+    ),
+    fields: Optional[str] = Query(
+        None,
+        max_length=1000,
+        description=(
+            "Comma-separated result fields to return, for example `id,title`. "
+            "Other fields are left out of each result; page metadata is kept. "
+            "Unknown names return 422 with the allowed fields."
+        ),
+    ),
     date_range: PaperDateRange = Depends(get_paper_date_range),
     db: Session = Depends(get_database_session),
 ):
@@ -525,17 +605,22 @@ def search_papers(
     Results stop at page 100 and the response has no `count`; follow
     `next_page` until it is null.
     """
+    selected_fields = parse_result_fields(fields, PaperSummary)
     service = PaperService(db)
-    return _cap_next_page(
-        service.search_papers_page(
-            q,
-            page,
-            page_size,
-            mode=mode,
-            start_date=date_range.start_date,
-            end_date=date_range.end_date,
-            has_official_implementation=has_official_implementation,
-        )
+    return select_result_fields(
+        _cap_next_page(
+            service.search_papers_page(
+                q,
+                page,
+                page_size,
+                mode=mode,
+                start_date=date_range.start_date,
+                end_date=date_range.end_date,
+                has_official_implementation=has_official_implementation,
+                source=source,
+            )
+        ),
+        selected_fields,
     )
 
 

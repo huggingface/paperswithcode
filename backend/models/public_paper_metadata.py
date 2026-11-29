@@ -37,19 +37,25 @@ class PublicPaperMetadata(BaseModel):
     )
     note: str = Field(..., description="Plain-language summary of the result")
     id: str = Field(..., description="arXiv ID, DOI, or catalog ID")
-    arxiv_id: Optional[str] = None
-    doi: Optional[str] = None
-    title: str
-    authors: List[str] = Field(default_factory=list)
-    abstract: Optional[str] = None
+    arxiv_id: Optional[str] = Field(None, description="arXiv ID, when known")
+    doi: Optional[str] = Field(None, description="DOI, when known")
+    title: str = Field(..., description="Paper title")
+    authors: List[str] = Field(
+        default_factory=list, description="Author names in paper order"
+    )
+    abstract: Optional[str] = Field(None, description="Paper abstract")
     published: Optional[str] = Field(
         None, description="Publication date (YYYY-MM-DD, or coarser for Crossref)"
     )
     url: Optional[str] = Field(None, description="Canonical abstract page")
-    pdf_url: Optional[str] = None
+    pdf_url: Optional[str] = Field(None, description="PDF URL, when known")
     hf_url: Optional[str] = Field(None, description="Hugging Face Papers page")
-    repositories: List[str] = Field(default_factory=list)
-    project_pages: List[str] = Field(default_factory=list)
+    repositories: List[str] = Field(
+        default_factory=list, description="Code repository URLs"
+    )
+    project_pages: List[str] = Field(
+        default_factory=list, description="Project page URLs"
+    )
     available_at: List[PublicPaperLink] = Field(
         default_factory=list,
         description="Labelled links where the paper can be read",

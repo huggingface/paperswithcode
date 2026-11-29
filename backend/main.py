@@ -28,6 +28,8 @@ from backend.services.deployment_lifecycle import (
 )
 from backend.routers.public_error_handlers import register_public_error_handlers
 from backend.routers.catalog_error_handlers import register_catalog_error_handlers
+from backend.routers.http_semantics import ConditionalGetMiddleware, HeadAsGetMiddleware
+from backend.services.public_api_schema import DEPRECATIONS
 from backend.services.runtime_validation import validate_runtime
 from backend.utils.cors import install_cors
 from backend.utils.forwarded_scheme import UnixSocketForwardedSchemeMiddleware
@@ -63,20 +65,6 @@ def _is_staging_catalog_mutation_path(path: str) -> bool:
     return not is_bucket_copy and any(
         path.startswith(prefix) for prefix in _STAGING_CATALOG_PREFIXES
     )
-
-
-def _is_mutable_paper_detail_path(path: str) -> bool:
-    if path.startswith("/api/v1/papers/arxiv/"):
-        return True
-
-    if not path.startswith("/api/v1/papers/"):
-        return False
-
-    suffix = path.removeprefix("/api/v1/papers/")
-    if suffix in {"search", "recent", "stats", "trending"}:
-        return False
-
-    return bool(suffix) and "/" not in suffix
 
 
 _PUBLIC_CACHEABLE_PREFIXES = (
@@ -474,11 +462,13 @@ def create_app() -> FastAPI:
         if request.method != "GET":
             return response
 
-        path = request.url.path
+        deprecation = DEPRECATIONS.get(
+            getattr(request.scope.get("route"), "path", None)
+        )
+        if deprecation is not None:
+            response.headers.update(deprecation.headers())
 
-        if _is_mutable_paper_detail_path(path):
-            response.headers["Cache-Control"] = "no-store"
-            return response
+        path = request.url.path
 
         if (
             any(path.startswith(prefix) for prefix in _PRIVATE_GET_PREFIXES)
@@ -690,12 +680,14 @@ def create_app() -> FastAPI:
     if settings.is_deployed:
         app.add_middleware(CatalogAdmissionMiddleware)
 
+    app.add_middleware(ConditionalGetMiddleware)
     app.add_middleware(
         public_api.PublicReadCorsMiddleware,
         allowed_origins=settings.cors_allowed_origins,
     )
     app.add_middleware(public_api.PublicRateLimitMiddleware)
     app.add_middleware(UnixSocketForwardedSchemeMiddleware)
+    app.add_middleware(HeadAsGetMiddleware)
 
     for route in app.routes:
         if isinstance(route, APIRoute):

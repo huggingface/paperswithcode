@@ -577,6 +577,7 @@ class PaperService:
         has_hf_artifacts: bool = False,
         framework: Optional[str] = None,
         repository: Optional[str] = None,
+        source: Optional[str] = None,
         cursor: Optional[PaperCursor] = None,
         issue_cursors: bool = False,
     ) -> Papers:
@@ -625,6 +626,7 @@ class PaperService:
                     "conference": conference,
                     "framework": framework,
                     "organization": organization,
+                    "source": source,
                     "start_date": start_date.isoformat()
                     if start_date is not None
                     else None,
@@ -694,6 +696,7 @@ class PaperService:
                 and not has_catalog_filter
                 and not search
                 and not conference
+                and source is None
                 and start_date is None
                 and end_date is None
             ):
@@ -729,6 +732,9 @@ class PaperService:
                     DBPaperRepository,
                     DBPaperRepository.paper_id == DBPaper.id,
                 ).filter(DBPaperRepository.repository_id == repository_id)
+
+            if source is not None:
+                query = query.filter(DBPaper.source == source)
 
             if task_id is not None:
                 query = query.filter(DBPaper.tasks.any(DBTask.id == task_id))
@@ -1639,6 +1645,7 @@ class PaperService:
         start_date: date | None = None,
         end_date: date | None = None,
         has_official_implementation: bool = False,
+        source: str | None = None,
     ) -> PaperSearchResults:
         return self._retrieval_service().search_papers_page(
             query,
@@ -1648,6 +1655,7 @@ class PaperService:
             start_date=start_date,
             end_date=end_date,
             has_official_implementation=has_official_implementation,
+            source=source,
         )
 
     def search_papers_feed(

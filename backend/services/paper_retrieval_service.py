@@ -54,6 +54,7 @@ _related_cache_lock = threading.Lock()
 _RELATED_CACHE_TTL_SECONDS = 300
 _INNER_PUNCTUATION = re.compile(r"(?<=[^\W_])[^\w\s]+(?=[^\W_])|_")
 _NEGATED_TERM = re.compile(r"(?:^|\s)-\S")
+TRIGRAM_FALLBACK_MIN_SIMILARITY = 0.45
 
 
 def _related_cache_get(key: tuple) -> list[RelatedPaperRecommendation] | None:
@@ -109,6 +110,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[DBPaper]:
         """
         Search latest papers using the configured rollout mode.
@@ -140,6 +142,7 @@ class PaperRetrievalService:
                     has_official_implementation=has_official_implementation,
                     has_code=has_code,
                     has_hf_artifacts=has_hf_artifacts,
+                    source=source,
                 )
             elif selected_mode == "semantic":
                 results = self._search_papers_semantic(
@@ -150,6 +153,7 @@ class PaperRetrievalService:
                     has_official_implementation=has_official_implementation,
                     has_code=has_code,
                     has_hf_artifacts=has_hf_artifacts,
+                    source=source,
                 )
             elif selected_mode == "hybrid":
                 results = self._search_papers_hybrid(
@@ -160,6 +164,7 @@ class PaperRetrievalService:
                     has_official_implementation=has_official_implementation,
                     has_code=has_code,
                     has_hf_artifacts=has_hf_artifacts,
+                    source=source,
                 )
             else:
                 raise ValueError(f"Unsupported paper search mode: {selected_mode}")
@@ -173,6 +178,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
             if start_date is not None:
                 results = [
@@ -203,6 +209,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> List[PaperSummary]:
         """Return the lightweight compatibility projection for search consumers."""
         papers = self.search_db_papers(
@@ -214,6 +221,7 @@ class PaperRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )
         return self._convert_db_papers_to_summaries(papers)
 
@@ -228,6 +236,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> PaperSearchResults:
         """Return a stable slice of the relevance ranking with page metadata."""
         end = page * page_size
@@ -240,17 +249,23 @@ class PaperRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )
         start = end - page_size
         return PaperSearchResults(
             next_page=page + 1 if len(ranked) > end else None,
             previous_page=page - 1 if page > 1 else None,
             results=ranked[start:end],
-            applied_filters=(
-                {"has_official_implementation": "true"}
-                if has_official_implementation
-                else {}
-            ),
+            applied_filters={
+                name: value
+                for name, value in {
+                    "has_official_implementation": (
+                        "true" if has_official_implementation else None
+                    ),
+                    "source": source,
+                }.items()
+                if value is not None
+            },
         )
 
     @staticmethod
@@ -443,12 +458,14 @@ class PaperRetrievalService:
 
     @staticmethod
     def _filter_query_by_search_artifacts(
-        query, has_code: bool, has_hf_artifacts: bool
+        query, has_code: bool, has_hf_artifacts: bool, source: str | None = None
     ):
         if has_code:
             query = query.filter(family_repository_exists_clause())
         if has_hf_artifacts:
             query = query.filter(hf_artifacts_exist_clause())
+        if source is not None:
+            query = query.filter(DBPaper.source == source)
         return query
 
     def _paper_has_official_implementation(self, paper: DBPaper) -> bool:
@@ -470,29 +487,31 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> tuple[DBPaper | None, str]:
         """Resolve a method's source paper or a citation-ranked fallback."""
         if method_row.source_paper_id is not None:
-            source = self.db.get(DBPaper, method_row.source_paper_id)
+            source_paper = self.db.get(DBPaper, method_row.source_paper_id)
             if (
-                source is not None
-                and source.is_latest_version
-                and self._paper_in_date_range(source, start_date, end_date)
+                source_paper is not None
+                and source_paper.is_latest_version
+                and self._paper_in_date_range(source_paper, start_date, end_date)
                 and (
                     not has_official_implementation
-                    or self._paper_has_official_implementation(source)
+                    or self._paper_has_official_implementation(source_paper)
                 )
                 and self._filter_query_by_search_artifacts(
-                    self.db.query(DBPaper.id).filter(DBPaper.id == source.id),
+                    self.db.query(DBPaper.id).filter(DBPaper.id == source_paper.id),
                     has_code,
                     has_hf_artifacts,
+                    source,
                 ).first()
                 is not None
             ):
-                return source, "source_paper"
-            if source is not None and source.arxiv_id:
+                return source_paper, "source_paper"
+            if source_paper is not None and source_paper.arxiv_id:
                 latest_query = self.db.query(DBPaper).filter(
-                    DBPaper.arxiv_id == source.arxiv_id,
+                    DBPaper.arxiv_id == source_paper.arxiv_id,
                     DBPaper.is_latest_version,
                 )
                 latest = (
@@ -505,6 +524,7 @@ class PaperRetrievalService:
                         ),
                         has_code,
                         has_hf_artifacts,
+                        source,
                     )
                     .order_by(DBPaper.version.desc(), DBPaper.id.desc())
                     .first()
@@ -530,6 +550,7 @@ class PaperRetrievalService:
                 ),
                 has_code,
                 has_hf_artifacts,
+                source,
             )
             .order_by(
                 DBPaper.citation_count.desc().nullslast(),
@@ -549,6 +570,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[DBPaper]:
         """Return popular papers that use a resolved method."""
         query = (
@@ -564,6 +586,7 @@ class PaperRetrievalService:
                 ),
                 has_code,
                 has_hf_artifacts,
+                source,
             )
             .order_by(
                 DBPaper.citation_count.desc().nullslast(),
@@ -583,6 +606,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[tuple[DBPaper, float]]:
         """Use trigram KNN to retrieve short incomplete or misspelled titles."""
         normalized = self._normalize_entity_search_text(query)
@@ -631,6 +655,7 @@ class PaperRetrievalService:
                         )
                       )
                       AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
+                      AND (CAST(:source AS text) IS NULL OR p.source = :source)
                     ORDER BY CAST(:query AS text) <<-> lower(p.title)
                     LIMIT :candidate_limit
                 )
@@ -646,6 +671,7 @@ class PaperRetrievalService:
                     "has_official_implementation": has_official_implementation,
                     "has_code": has_code,
                     "has_hf_artifacts": has_hf_artifacts,
+                    "source": source,
                 },
             )
             .mappings()
@@ -764,6 +790,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> list[DBPaper]:
         """Enrich short navigational searches with taxonomy and title signals.
 
@@ -800,6 +827,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
             method_candidates = self._method_paper_candidates(
                 method.id,
@@ -809,6 +837,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
 
         fuzzy_candidates = self._fuzzy_title_candidates(
@@ -819,6 +848,7 @@ class PaperRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )
         fuzzy_papers = [paper for paper, _score in fuzzy_candidates]
         fuzzy_top = (
@@ -883,6 +913,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> List[DBPaper]:
         """Weighted PostgreSQL FTS with deterministic identity overrides."""
         normalized_title = " ".join(query.lower().split())
@@ -911,6 +942,8 @@ class PaperRetrievalService:
             date_filters.append(family_repository_exists_clause())
         if has_hf_artifacts:
             date_filters.append(hf_artifacts_exist_clause())
+        if source is not None:
+            date_filters.append(DBPaper.source == source)
 
         identity_candidates = select(
             DBPaper.id.label("paper_id"),
@@ -986,7 +1019,7 @@ class PaperRetrievalService:
             .subquery()
         )
 
-        return (
+        papers = (
             self.db.query(DBPaper)
             .join(ranked_candidates, ranked_candidates.c.paper_id == DBPaper.id)
             .order_by(
@@ -994,6 +1027,35 @@ class PaperRetrievalService:
                 ranked_candidates.c.lexical_rank.desc(),
                 DBPaper.citation_count.desc(),
                 DBPaper.date_published.desc().nullslast(),
+                DBPaper.id.asc(),
+            )
+            .all()
+        )
+        if papers or normalized_arxiv_id:
+            return papers
+        return self._trigram_title_fallback(normalized_title, limit, date_filters)
+
+    def _trigram_title_fallback(
+        self, normalized_query: str, limit: int, filters: list
+    ) -> List[DBPaper]:
+        if len(normalized_query.replace(" ", "")) < 8:
+            return []
+        title = func.lower(DBPaper.title)
+        similarity = func.similarity(normalized_query, title)
+        nearest = (
+            select(DBPaper.id.label("paper_id"), similarity.label("similarity"))
+            .where(DBPaper.is_latest_version, *filters)
+            .order_by(title.op("<->")(normalized_query))
+            .limit(limit)
+            .subquery()
+        )
+        return (
+            self.db.query(DBPaper)
+            .join(nearest, nearest.c.paper_id == DBPaper.id)
+            .filter(nearest.c.similarity >= TRIGRAM_FALLBACK_MIN_SIMILARITY)
+            .order_by(
+                nearest.c.similarity.desc(),
+                DBPaper.citation_count.desc().nullslast(),
                 DBPaper.id.asc(),
             )
             .all()
@@ -1008,6 +1070,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> List[DBPaper]:
         """Fuse weighted FTS and pgvector ranks, falling back immediately to FTS."""
         candidate_limit = max(50, limit)
@@ -1019,6 +1082,7 @@ class PaperRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )
         lexical_candidates = [
             RankedCandidate(int(paper.id), rank)
@@ -1035,6 +1099,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
         except Exception as error:
             self.applied_mode = "keyword"
@@ -1103,6 +1168,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> tuple[ActiveGeneration, list[RankedCandidate]]:
         if self.settings.query_embedder != "hf_endpoint":
             raise QueryEmbeddingUnavailable("query_embedder_disabled")
@@ -1126,6 +1192,7 @@ class PaperRetrievalService:
             has_official_implementation=has_official_implementation,
             has_code=has_code,
             has_hf_artifacts=has_hf_artifacts,
+            source=source,
         )
 
     def _search_papers_semantic(
@@ -1137,6 +1204,7 @@ class PaperRetrievalService:
         has_official_implementation: bool = False,
         has_code: bool = False,
         has_hf_artifacts: bool = False,
+        source: str | None = None,
     ) -> List[DBPaper]:
         """Dense query-to-paper retrieval with exact-identity and keyword fallback."""
         fingerprint = hashlib.sha256(query.casefold().encode()).hexdigest()[:16]
@@ -1150,6 +1218,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
         except Exception as error:
             self.applied_mode = "keyword"
@@ -1166,6 +1235,7 @@ class PaperRetrievalService:
                 has_official_implementation=has_official_implementation,
                 has_code=has_code,
                 has_hf_artifacts=has_hf_artifacts,
+                source=source,
             )
 
         normalized_title = " ".join(query.lower().split())
@@ -1186,7 +1256,7 @@ class PaperRetrievalService:
                 family_repository_exists_clause(official_only=True)
             )
         identity_query = self._filter_query_by_search_artifacts(
-            identity_query, has_code, has_hf_artifacts
+            identity_query, has_code, has_hf_artifacts, source
         )
         identity_rows = identity_query.order_by(DBPaper.id).all()
         ordered_ids = [int(paper.id) for paper in identity_rows]
@@ -1206,7 +1276,7 @@ class PaperRetrievalService:
                 family_repository_exists_clause(official_only=True)
             )
         papers_query = self._filter_query_by_search_artifacts(
-            papers_query, has_code, has_hf_artifacts
+            papers_query, has_code, has_hf_artifacts, source
         )
         papers = papers_query.all()
         by_id = {int(paper.id): paper for paper in papers}
