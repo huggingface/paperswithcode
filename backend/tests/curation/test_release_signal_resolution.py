@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from jsonschema import Draft202012Validator
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine
 from sqlalchemy.orm import Session
 
@@ -156,8 +159,11 @@ def _accept(source_url, **overrides):
             "is_open": False,
             "aliases": ["kimi-k3.1-pro"],
         },
+        "external_paper_substance": {"kind": "evaluations", "url": source_url},
     }
     payload.update(overrides)
+    if payload["external_paper"] is None:
+        payload.pop("external_paper_substance")
     return ResolveModelPaperMutation.model_validate(payload)
 
 
@@ -779,3 +785,120 @@ def test_repository_id_title_is_refused(db, fake_external):
 )
 def test_is_hub_repository_page(url, expected):
     assert signals.is_hub_repository_page(url) is expected
+
+
+def test_external_paper_requires_substance(db, fake_external):
+    row = _signal_row(db)
+    mutation = _accept(
+        "https://www.kimi.com/blog/kimi-k3-1-pro", external_paper_substance=None
+    )
+    with pytest.raises(ValueError, match="requires external_paper_substance"):
+        signals.ReleaseSignalResolutionService(db).apply(row.id, mutation, commit=False)
+    assert fake_external.created == []
+
+
+def test_substance_requires_an_external_paper():
+    with pytest.raises(ValueError, match="substance requires external_paper"):
+        ResolveModelPaperMutation.model_validate(
+            {
+                "decision": "accept",
+                "reason": "Indexed paper documents the release.",
+                "novelty_kind": "new_release",
+                "evidence_urls": ["https://arxiv.org/abs/2607.24653"],
+                "arxiv_id": "2607.24653",
+                "external_paper_substance": {
+                    "kind": "evaluations",
+                    "url": "https://www.kimi.com/blog/kimi-k3-1-pro",
+                },
+                "model_release": {
+                    "canonical_name": "Kimi K3",
+                    "publisher": "Moonshot AI",
+                    "is_open": True,
+                },
+            }
+        )
+
+
+def test_substance_must_be_cited_evidence(db, fake_external):
+    row = _signal_row(db)
+    source = "https://www.kimi.com/blog/kimi-k3-1-pro"
+    mutation = _accept(
+        source,
+        external_paper_substance={
+            "kind": "evaluations",
+            "url": "https://www.kimi.com/blog/kimi-k3-1-pro-evals",
+        },
+    )
+    with pytest.raises(ValueError, match="must be in evidence_urls"):
+        signals.ReleaseSignalResolutionService(db).apply(row.id, mutation, commit=False)
+    assert fake_external.created == []
+
+
+def test_substance_from_a_third_party_ranking_is_refused(db, fake_external):
+    row = _signal_row(db)
+    source = "https://www.kimi.com/blog/kimi-k3-1-pro"
+    ranking = "https://artificialanalysis.ai/models/kimi-k3-1-pro"
+    mutation = _accept(
+        source,
+        evidence_urls=[source, ranking],
+        external_paper_substance={"kind": "evaluations", "url": ranking},
+    )
+    with pytest.raises(ValueError, match="publisher's own page"):
+        signals.ReleaseSignalResolutionService(db).apply(row.id, mutation, commit=False)
+    assert fake_external.created == []
+
+
+def test_repository_landing_page_is_not_a_technical_report(db, fake_external):
+    row = _signal_row(db, "owensong/Inflect-Mini-v3")
+    source = "https://huggingface.co/owensong/Inflect-Mini-v3"
+    repository = "https://github.com/owensong/inflect"
+    mutation = _hub_only_accept(source)
+    mutation.evidence_urls.append(repository)
+    mutation.external_paper_substance.kind = "technical_report"
+    mutation.external_paper_substance.url = repository
+    with pytest.raises(ValueError, match="not a model card or repository landing"):
+        signals.ReleaseSignalResolutionService(db).apply(row.id, mutation, commit=False)
+    assert fake_external.created == []
+
+
+def test_report_pdf_in_the_repository_is_a_technical_report(db, fake_external):
+    row = _signal_row(db, "owensong/Inflect-Mini-v3")
+    source = "https://huggingface.co/owensong/Inflect-Mini-v3"
+    report = "https://github.com/owensong/inflect/blob/main/report.pdf"
+    mutation = _hub_only_accept(source)
+    mutation.evidence_urls.append(report)
+    mutation.external_paper_substance.kind = "technical_report"
+    mutation.external_paper_substance.url = report
+    result = signals.ReleaseSignalResolutionService(db).apply(
+        row.id, mutation, commit=False
+    )
+    assert result["status"] == "resolved"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://huggingface.co/owensong/Inflect-Mini-v3", True),
+        ("https://github.com/owensong/inflect", True),
+        ("https://github.com/owensong/inflect/releases", True),
+        ("https://github.com/owensong/inflect/blob/main/report.pdf", False),
+        ("https://huggingface.co/owensong/Inflect-Mini-v3/resolve/main/r.pdf", False),
+        ("https://huggingface.co/blog/owensong/inflect", False),
+        ("https://www.kimi.com/blog/kimi-k3-1-pro", False),
+    ],
+)
+def test_is_repository_landing_page(url, expected):
+    assert signals.is_repository_landing_page(url) is expected
+
+
+def test_remote_proposal_schema_accepts_radar_external_paper_substance():
+    schema = json.loads(Path("jobs/schemas/curation_proposal.schema.json").read_text())
+    mutation = _accept("https://www.kimi.com/blog/kimi-k3-1-pro")
+    proposal = {
+        "evaluations": [],
+        "evaluation_removals": [],
+        "benchmark_gaps": [],
+        "validation_evidence": [],
+        "resolve_model_paper": mutation.model_dump(mode="json"),
+    }
+    assert list(Draft202012Validator(schema).iter_errors(proposal)) == []

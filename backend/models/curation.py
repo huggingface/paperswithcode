@@ -77,6 +77,15 @@ class ExternalPaperProposal(BaseModel):
     )
 
 
+class ExternalPaperSubstance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["technical_report", "evaluations"]
+    url: str
+
+    _normalize_url = field_validator("url", mode="before")(normalize_public_url)
+
+
 class ModelReleaseProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -101,6 +110,7 @@ class ResolveModelPaperMutation(BaseModel):
     predecessor_paper_id: int | None = Field(default=None, gt=0)
     arxiv_id: str | None = Field(default=None, pattern=r"^\d{4}\.\d{4,5}(?:v\d+)?$")
     external_paper: ExternalPaperProposal | None = None
+    external_paper_substance: ExternalPaperSubstance | None = None
     model_release: ModelReleaseProposal | None = None
 
     @field_validator("evidence_urls", mode="before")
@@ -121,6 +131,7 @@ class ResolveModelPaperMutation(BaseModel):
         if self.decision == "reject":
             if (
                 identities
+                or self.external_paper_substance is not None
                 or self.predecessor_paper_id is not None
                 or self.model_release is not None
             ):
@@ -130,6 +141,8 @@ class ResolveModelPaperMutation(BaseModel):
             raise ValueError("acceptance requires exactly one paper identity")
         if self.model_release is None:
             raise ValueError("acceptance requires model_release")
+        if self.external_paper is None and self.external_paper_substance is not None:
+            raise ValueError("external_paper_substance requires external_paper")
         if self.novelty_kind in {"repackaging", "uncertain"}:
             raise ValueError("accepted release must establish substantive novelty")
         return self
