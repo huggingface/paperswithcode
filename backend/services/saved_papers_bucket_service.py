@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Callable
 
+import httpx
 from huggingface_hub import HfApi
 from huggingface_hub.errors import HfHubHTTPError
 
@@ -15,6 +16,7 @@ from backend.services.paper_bucket_service import PaperBucketError, _hub_error
 BUCKET_NAME = "pwc-saved-papers"
 BOOKMARK_PREFIX = "papers"
 MIGRATION_MARKER = "paperswithcode.json"
+HUB_CLIENT_ERRORS = (RuntimeError, OSError, httpx.HTTPError)
 
 
 @dataclass(frozen=True)
@@ -110,7 +112,7 @@ class SavedPapersBucket:
             )
         except HfHubHTTPError as error:
             raise _hub_error(error) from error
-        except RuntimeError as error:
+        except HUB_CLIENT_ERRORS as error:
             raise PaperBucketError(
                 "Hugging Face could not write the saved-papers Bucket."
             ) from error
@@ -136,7 +138,7 @@ class SavedPapersBucket:
             return sorted(refs, key=lambda item: item.saved_at, reverse=True)
         except HfHubHTTPError as error:
             raise _hub_error(error) from error
-        except RuntimeError as error:
+        except HUB_CLIENT_ERRORS as error:
             raise PaperBucketError(
                 "Hugging Face could not read the saved-papers Bucket."
             ) from error
@@ -163,7 +165,7 @@ class SavedPapersBucket:
             )
         except HfHubHTTPError as error:
             raise _hub_error(error) from error
-        except RuntimeError as error:
+        except HUB_CLIENT_ERRORS as error:
             raise PaperBucketError(
                 "Hugging Face could not write the saved-papers Bucket."
             ) from error
@@ -173,7 +175,7 @@ class SavedPapersBucket:
             self.api.batch_bucket_files(self.bucket_id, delete=[self._path(paper_id)])
         except HfHubHTTPError as error:
             raise _hub_error(error) from error
-        except RuntimeError as error:
+        except HUB_CLIENT_ERRORS as error:
             raise PaperBucketError(
                 "Hugging Face could not update the saved-papers Bucket."
             ) from error
