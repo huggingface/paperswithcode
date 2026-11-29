@@ -232,6 +232,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "link_google_scholar_profiles": (
         "backend/services/google_scholar_link_service.py",
     ),
+    "merge_duplicate_authors": ("backend/services/author_dedup_service.py",),
     "calculate_organization_trending_scores": (
         "backend/services/organization_trending_service.py",
     ),
@@ -361,6 +362,7 @@ _FOCUSED_TESTS: Mapping[str, tuple[str, ...]] = {
     "link_google_scholar_profiles": (
         "backend/tests/author/test_google_scholar_link_service.py",
     ),
+    "merge_duplicate_authors": ("backend/tests/author/test_author_dedup_service.py",),
     "calculate_organization_trending_scores": (
         "backend/tests/test_organization_trending_service.py",
     ),

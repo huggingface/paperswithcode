@@ -827,6 +827,17 @@ COMMANDS: dict[str, Job] = {
             "at most one Hugging Face Job"
         ),
     ),
+    "merge_duplicate_authors": job(
+        "-m",
+        "backend.scripts.merge_duplicate_authors",
+        timeout="1h",
+        idempotency=(
+            "merge a name-only author into its namesake only on repository, "
+            "coauthor or distinctive-name evidence not contradicted by a Hugging "
+            "Face claim; each merge commits alone and aliases the old ID, and "
+            "a rerun finds nothing left to merge"
+        ),
+    ),
     "link_google_scholar_profiles": job(
         "-m",
         "backend.scripts.link_google_scholar_profiles",

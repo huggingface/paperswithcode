@@ -157,6 +157,11 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Research AI conference deadlines off-box weekly",
     ),
     TimerSpec(
+        job="merge_duplicate_authors",
+        on_calendar=("*-*-* 06:05:00",),
+        description="Merge duplicate author rows that provably name one person daily",
+    ),
+    TimerSpec(
         job="link_google_scholar_profiles",
         on_calendar=("Wed *-*-* 05:20:00",),
         description="Link authors to Scholar profiles confirmed by their papers weekly",
