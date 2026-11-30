@@ -154,6 +154,12 @@ The twice-daily `discover_x_threads` CRON was retired on 2026-11-30 because it w
 
 Code: `backend/scripts/discover_x_threads.py::main`
 
+## An outside search agent gets a public worklist of papers without threads
+
+Searching X moved to the user's Grok Bot, which has no access to the catalog database. `GET /api/v1/x-threads/wanted` lists the same papers discovery used to target: recent arXiv papers that trend or were featured on Hugging Face daily papers and have no linked thread. Each entry carries the search hints the old query used (arXiv ID, short method name, authors, organizations, project pages, official repositories). Grok writes the post URLs it finds into the "PwC X threads" sheet. The sheet import still reads each post through syndication and reviews it before linking, so the endpoint does not change what gets linked. It exposes only public catalog fields and is cached for ten minutes.
+
+Code: `backend/services/x_thread_worklist_service.py::wanted_papers`
+
 ## X thread discovery fails only when every search fails
 
 The X thread discovery job logs per-paper search errors but exits 0 when some searches succeed. It exits 1 only when the number of errors equals the number of papers scanned, because that pattern means the job is blind (bad token or exhausted quota) rather than hitting isolated failures. This keeps CRON health red for credential problems without flapping on transient per-paper errors.

@@ -404,7 +404,7 @@ def backfill_candidate_papers(
     )
 
 
-def _paper_links(db: Session, paper_id: int) -> tuple[list[str], list[str]]:
+def paper_links(db: Session, paper_id: int) -> tuple[list[str], list[str]]:
     project_urls = list(
         db.scalars(
             select(ProjectPage.url)
@@ -454,7 +454,7 @@ def discover_x_threads(
     for paper in papers:
         authors = [author.name for author in paper.authors]
         organizations = [organization.name for organization in paper.organizations]
-        project_urls, repo_urls = _paper_links(db, paper.id)
+        project_urls, repo_urls = paper_links(db, paper.id)
         query = build_query(paper.arxiv_id, paper.title, project_urls, repo_urls)
         result = PaperScanResult(paper.id, paper.arxiv_id, paper.title, query)
         report.papers.append(result)
