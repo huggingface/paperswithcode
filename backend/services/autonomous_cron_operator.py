@@ -207,7 +207,6 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/new_benchmark_recheck_service.py",
     ),
     "scan_model_releases": ("backend/services/model_release_radar_service.py",),
-    "discover_x_threads": ("backend/services/x_thread_discovery_service.py",),
     "refresh_x_post_likes": ("backend/services/x_post_likes_service.py",),
     "warm_paper_suggested_questions": (
         "backend/services/paper_suggested_questions_service.py",
@@ -338,7 +337,6 @@ _FOCUSED_TESTS: Mapping[str, tuple[str, ...]] = {
         "backend/tests/curation/test_new_benchmark_rechecks.py",
     ),
     "scan_model_releases": ("backend/tests/test_model_release_radar_service.py",),
-    "discover_x_threads": ("backend/tests/test_x_thread_discovery_service.py",),
     "refresh_x_post_likes": ("backend/tests/test_x_post_likes_service.py",),
     "warm_paper_suggested_questions": (
         "backend/tests/test_paper_suggested_questions_warm_service.py",

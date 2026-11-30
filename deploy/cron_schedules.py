@@ -172,11 +172,6 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Collect deadline research and check imminent deadlines daily",
     ),
     TimerSpec(
-        job="discover_x_threads",
-        on_calendar=("*-*-* 08,20:22:00",),
-        description="Discover author X threads for trending papers twice daily",
-    ),
-    TimerSpec(
         job="refresh_x_post_likes",
         on_calendar=("*-*-* *:35:00",),
         description="Refresh like counts of linked X posts in their first week",

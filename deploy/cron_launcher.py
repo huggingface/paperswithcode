@@ -735,16 +735,6 @@ COMMANDS: dict[str, Job] = {
             "release and queue at most 6 scoped resolution jobs per UTC day"
         ),
     ),
-    "discover_x_threads": job(
-        "-m",
-        "backend.scripts.discover_x_threads",
-        timeout="30m",
-        idempotency=(
-            "search X once per bounded candidate paper; link author posts only "
-            "when PWC_X_THREAD_DISCOVERY_APPLY=true, through the audited x_threads "
-            "section"
-        ),
-    ),
     "refresh_x_post_likes": job(
         "-m",
         "backend.scripts.refresh_x_post_likes",
