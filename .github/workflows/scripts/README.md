@@ -36,7 +36,6 @@ Generated from `deploy/cron_schedules.py`; update this table when you change it.
 | `pwc-cron-merge-duplicate-authors.timer` | `*-*-* 06:05:00` | `merge_duplicate_authors` | `backend/scripts/merge_duplicate_authors.py` |
 | `pwc-cron-link-google-scholar-profiles.timer` | `Wed *-*-* 05:20:00` | `link_google_scholar_profiles` | `backend/scripts/link_google_scholar_profiles.py` |
 | `pwc-cron-refresh-conference-deadlines.timer` | `*-*-* 07:40:00`<br>`*-*-* 19:40:00` | `refresh_conference_deadlines` | `backend/scripts/refresh_conference_deadlines.py` |
-| `pwc-cron-discover-x-threads.timer` | `*-*-* 08,20:22:00` | `discover_x_threads` | `backend/scripts/discover_x_threads.py` |
 | `pwc-cron-refresh-x-post-likes.timer` | `*-*-* *:35:00` | `refresh_x_post_likes` | `backend/scripts/refresh_x_post_likes.py` |
 | `pwc-cron-warm-paper-suggested-questions.timer` | `*-*-* *:33:00` | `warm_paper_suggested_questions` | `backend/scripts/warm_paper_suggested_questions.py` |
 | `pwc-cron-sync-3d-arena.timer` | `*-*-* *:05:00` | `sync_3d_arena` | `.github/workflows/scripts/hourly/sync_3d_arena.py` |
@@ -214,8 +213,10 @@ uv run --env-file backend/keys.env python -m backend.scripts.refresh_x_post_like
 ```
 
 `discover_x_threads.py` finds X posts in which authors introduce recent
-papers and links them to the paper page's "X threads" card. Twice a day it
-takes up to 40 arXiv papers from the last 10 days that are trending or featured
+papers and links them to the paper page's "X threads" card. It is no longer
+scheduled (retired 2026-11-30 because its searches used up the prepaid X API
+credits; see ADR 0013), so it runs only by hand, and every search is billed.
+Each run takes up to 40 arXiv papers from the last 10 days that are trending or featured
 on Hugging Face daily papers and have no X threads, and runs one X API v2
 recent search per paper over links to the paper (the arXiv ID in any URL,
 project page, official repositories), its short method name, and its title.
@@ -224,8 +225,7 @@ last name in the handle) or from a business-verified account of one of the
 paper's linked organizations are kept; outside accounts never are (at most two
 per paper, most liked first). Each paper is searched at most
 three times, at least 20 hours apart, tracked in `paper_x_thread_scans`. The
-job needs `X_API_BEARER_TOKEN` in `production-cron.env` and exits 0 without
-it. It is report-only, storing matches on the scan row, unless
+job needs `X_API_BEARER_TOKEN` and exits 0 without it. It is report-only, storing matches on the scan row, unless
 `PWC_X_THREAD_DISCOVERY_APPLY=true`, which links matches through the audited
 `x_threads` curation section as actor `x-thread-discovery`. Before linking,
 each match is reviewed by gpt-5.6-sol (`PWC_OPENAI_API_KEY`, from
@@ -247,7 +247,7 @@ publication. X allows 300 archive searches per 15 minutes, so run batches of
 at most 200 papers at least 15 minutes apart:
 
 ```bash
-sudo pwc-cron discover_x_threads --backfill-days 180 --max-papers 200
+uv run --env-file backend/keys.env python -m backend.scripts.discover_x_threads --backfill-days 180 --max-papers 200
 ```
 
 `--review-linked-since YYYY-MM-DD` re-reviews threads the job linked since that
@@ -255,7 +255,7 @@ date (hand-curated threads are never touched) and, in apply mode, unlinks the
 ones the reviewer rejects:
 
 ```bash
-sudo pwc-cron discover_x_threads --review-linked-since 2026-10-12
+uv run --env-file backend/keys.env python -m backend.scripts.discover_x_threads --review-linked-since 2026-10-12
 ```
 
 `enqueue_benchmark_gap_review.py` turns benchmark gaps that scheduled add-evals

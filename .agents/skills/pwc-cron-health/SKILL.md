@@ -219,7 +219,7 @@ Propose the smallest corrective or diagnostic action, ordered by impact. Do not 
 
 ## Known blind spots and gotchas
 
-- `scan_model_releases` and `discover_x_threads` show `unknown`: their output goes to a different journal unit than the dashboard reads. Check their own units with `journalctl -u` before calling them broken or healthy.
+- `scan_model_releases` shows `unknown`: its output goes to a different journal unit than the dashboard reads. Check its own unit with `journalctl -u` before calling them broken or healthy.
 - A red job whose only evidence is an old systemd failure with fresh data (for example `link_papers_by_task_keywords` after one failed weekly run) needs `reset-failed`, not a code fix. Propose it; do not run it.
 - `sync_artificial_analysis` and the model-release radar share one Artificial Analysis key limited to 100 requests/day (resets about 04:48 UTC). Nightly 429s mean the budget is exhausted, not that the sync is broken.
 - Timer changes ship via `sudo python3 deploy/install_deploy_tools.py <sha>` run from the git checkout, not the release directory (`python` is not on root's PATH).
