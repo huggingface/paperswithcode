@@ -4,7 +4,7 @@ description: "Papers With Code MCP tools for searching and reading AI/ML papers,
 compatibility: "Requires an MCP client connected to https://paperswithcode.co/mcp with the Papers With Code tools available."
 ---
 
-Generated for `pwc-mcp v0.2.7` and stock-client MCP protocol `2025-11-25`.
+Generated for `pwc-mcp v0.2.26` and stock-client MCP protocol `2025-11-25`.
 
 The tools query the public [Papers With Code](https://paperswithcode.co) catalog
 anonymously and are read-only. Every tool runs the matching `pwc` CLI research
@@ -12,9 +12,10 @@ command, and every research flag of that command is a tool parameter, so
 results match `pwc ... --json`. If live tool discovery and this skill disagree,
 the discovered tool schemas are authoritative.
 
-Every result carries `schema_version` and `data`, the complete CLI JSON payload
-for the call. Typed fields such as `items`, `paper`, `task`, `evaluations` are
-projections of `data`; read `data` when a projection lacks a detail. Use
+Every result carries `schema_version`. Listing tools and the taxonomy tools
+without a typed projection also carry `data`, the complete CLI JSON payload;
+typed fields such as `items` are projections of it, so read `data` when a
+projection lacks a detail. Detail tools (`get_paper_info`, `get_paper_evaluations`, `read_paper`, `get_paper_lineage`, `get_task`, `get_method`, `get_benchmark`) return typed fields only, with IDs as strings. Use
 structured output directly for filtering, joining, or other schema-dependent
 processing.
 
@@ -48,7 +49,7 @@ short name before a title's colon ("MuseTalk"). Title matching is
 case-insensitive but exact; ambiguous titles fail with their matching IDs. When
 a paper is not indexed on Papers With Code, `get_paper_info`, `read_paper`, and
 `get_related_papers` return public Hugging Face Papers, arXiv, or Crossref (for
-DOIs) metadata marked `in_catalog: false` with a `note` and `available_at`
+DOIs and exact titles) metadata marked `in_catalog: false` with a `note` and `available_at`
 links; say the paper is not indexed on Papers With Code and link to those
 sources, never to a Papers With Code paper page. Task, method, conference, organization, framework, and benchmark
 arguments take an exact name, slug, or ID.
@@ -64,9 +65,9 @@ arguments take an exact name, slug, or ID.
 - `list_trending_papers({"limit": LIMIT, "max_age_days": DAYS, "min_velocity": VELOCITY})` — list trending papers by repository velocity (`pwc paper trending`).
 - `get_related_papers({"paper": PAPER, "limit": LIMIT})` — list related papers (`pwc paper related`); `limit` is at most 20.
 - `get_paper_lineage({"paper": PAPER})` — list explicit predecessors and successors (`pwc paper lineage list`).
-- `get_task({"task": TASK})` — inspect one exact task, including its area, hierarchy, sister tasks, ranked benchmarks, common methods, recommended frameworks, and trending papers (`pwc task --name`).
+- `get_task({"task": TASK})` — inspect one task by name, slug, ID, or curated synonym (for example "lip reading"), including its area, hierarchy, sister tasks, ranked benchmarks, common methods, recommended frameworks, and trending papers (`pwc task --name`).
 - `list_tasks({"search": SEARCH, "area": AREA, "level": LEVEL, "visible_only": BOOLEAN, "group_by_area": BOOLEAN, "order_by": "name"|"created_at"|"level"|"paper_count", "order_direction": "asc"|"desc", "page": PAGE, "limit": LIMIT})` — search, list, and filter research tasks, or set `group_by_area: true` for the complete visible top-level taxonomy without pagination (`pwc task list`).
-- `get_method({"method": METHOD})` — inspect one exact method with its area (`pwc method --name`).
+- `get_method({"method": METHOD})` — inspect one exact method with its area (`pwc method --name`). Methods are general techniques; a miss lists papers matching the name (usually a specific model or system), so call `get_paper_info` with one of their IDs instead of retrying.
 - `list_methods({"search": SEARCH, "area": AREA, "introduced_year": YEAR, "order_by": "name"|"full_name"|"introduced_year"|"created_at"|"paper_count", "order_direction": "asc"|"desc", "page": PAGE, "limit": LIMIT})` — search, list, and filter research methods (`pwc method list`).
 - `get_conference({"conference": CONFERENCE})` — inspect one exact conference (`pwc conference --name`).
 - `list_conferences({"year": YEAR})` — list conferences with imported papers (`pwc conference list`).
