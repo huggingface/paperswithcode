@@ -375,9 +375,9 @@ For every managed leaderboard sync, fetch the current upstream source read-only 
 ## `preload_thumbnails`
 
 - **Effect:** Generates/caches valid paper images and uploads thumbnail objects for several candidate lanes.
-- **Independent proof:** Reconstruct each deployed candidate lane separately (visible, task/method, recent, external), derive expected filenames, and measure object coverage. Decode sampled images; verify dimensions/aspect, nonblank content, and current cohort identity.
+- **Independent proof:** Reconstruct each deployed candidate lane separately (visible, hourly trending top 50, task/method, recent, external), derive expected filenames, and measure object coverage. Decode sampled images; verify dimensions/aspect, nonblank content, and current cohort identity.
 - **Functional proof:** Sample `/api/thumbnails/{filename}` for status, MIME, decodability, and content. A global newest mtime does not prove lane coverage.
-- **Trap:** All five lanes share the launcher's `preload_thumbnails` lock, so a lane whose slot arrives while another lane runs exits 0 with "preload_thumbnails is already running" and does no work. The launcher records each as a `lock_skipped` event, and the dashboard degrades the job for any skip in 24 h; name the skipped lane from `journalctl -u 'pwc-cron-preload-thumbnails-*' --since '24 hours ago' | grep 'already running'`.
+- **Trap:** All six lanes share the launcher's `preload_thumbnails` lock, so a lane whose slot arrives while another lane runs exits 0 with "preload_thumbnails is already running" and does no work. The launcher records each as a `lock_skipped` event, and the dashboard degrades the job for any skip in 24 h; name the skipped lane from `journalctl -u 'pwc-cron-preload-thumbnails-*' --since '24 hours ago' | grep 'already running'`.
 
 ## `mirror_thumbnails_to_disk`
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Timer: Preload missing thumbnails for the top trending papers hourly
+
+[Timer]
+OnCalendar=*-*-* *:50:00
+RandomizedDelaySec=90
+AccuracySec=1m
+Persistent=true
+Unit=pwc-cron-preload-thumbnails-trending.service
+
+[Install]
+WantedBy=timers.target
