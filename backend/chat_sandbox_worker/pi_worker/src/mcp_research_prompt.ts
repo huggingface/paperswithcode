@@ -1,5 +1,5 @@
 // PWC_MCP_SKILL.md is vendored unchanged from huggingface/pwc-cli
-// mcp_server/SKILL.md at a2fc9d0c0a21 (main, squash of PR #28, pwc-mcp 0.2.7).
+// mcp_server/src/pwc_mcp/SKILL.md at cad1ce17cb2f (main, squash of PR #72, pwc-mcp 0.2.26).
 import { PWC_MCP_TOOLS } from "./pwc_mcp_tools.js";
 
 export interface McpResearchPromptOptions {
@@ -11,7 +11,7 @@ const TOOL_NAMES = PWC_MCP_TOOLS.map((name) => `pwc_${name}`);
 
 /** Render the research workflow for MCP without the conflicting PwC CLI guide. */
 const MCP_RESEARCH_USAGE = `<catalog_usage>
-Use the registered PwC MCP tools for all catalog research. They are the only route to the Papers With Code catalog in this chat: do not run the pwc CLI, do not look for a shell, and do not read CLI skill files. Each tool mirrors one pwc CLI command with every CLI flag as a parameter, and every result carries the complete catalog payload under data next to the typed fields.
+Use the registered PwC MCP tools for all catalog research. They are the only route to the Papers With Code catalog in this chat: do not run the pwc CLI, do not look for a shell, and do not read CLI skill files. Each tool mirrors one pwc CLI command with every CLI flag as a parameter, and results return typed fields; listing results also carry their rows under data, and list rows hold a one-sentence summary, so call the get_ tool for a full description.
 
 Ground research answers in the catalog. When a conversation opens without a paper in view, and whenever a turn asks for papers, recent or latest work, the state of the art, benchmarks, datasets, or models, call at least one catalog tool before answering, even when you could answer from general knowledge. Read a bare topic or short phrase (for example "agent", "t2v", "pore pressure") as a request for the key and recent papers on that topic: resolve a matching task from the index below and call pwc_get_task, or call pwc_search_papers. Answer without tools only when the evidence already gathered in this conversation or the paper in view covers the question, or when the request is not about research (a greeting, writing help, or a question about this chat).
 
