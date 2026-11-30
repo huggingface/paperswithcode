@@ -3068,6 +3068,10 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         systemd_service="pwc-cron-preload-thumbnails-visible.service",
         systemd_extra_units=(
             (
+                "pwc-cron-preload-thumbnails-trending.timer",
+                "pwc-cron-preload-thumbnails-trending.service",
+            ),
+            (
                 "pwc-cron-preload-thumbnails-task-top.timer",
                 "pwc-cron-preload-thumbnails-task-top.service",
             ),
@@ -3088,7 +3092,7 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         lock_skip_misses_work=True,
         display_name="Preload Thumbnails",
         category="daily",
-        schedule="0 */3 * * *; daily 04:00–04:45 UTC",
+        schedule="0 */3 * * *; 50 * * * * (trending top 50); daily 04:00–04:45 UTC",
         script_path="daily/preload_thumbnails.py",
         log_name="preload_thumbnails",
         process_patterns=("preload_thumbnails",),

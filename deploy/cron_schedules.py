@@ -479,7 +479,7 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Link papers by task keywords weekly",
         after=("pwc-cron-link-methods-by-references",),
     ),
-    # Thumbnail preload lanes (five schedules with distinct arguments).  Each
+    # Thumbnail preload lanes (six schedules with distinct arguments).  Each
     # --priority lane has its own launcher lock, so a long lane no longer
     # silently skips the others.  --max-runtime-seconds keeps every lane well
     # inside the 2h launcher timeout; missing-only lanes resume a backlog on
@@ -509,6 +509,25 @@ TIMERS: tuple[TimerSpec, ...] = (
             "--max-runtime-seconds",
             "6000",
         ),
+    ),
+    # Papers lifted onto the homepage between visible sweeps, such as the
+    # daily X-trending import, get a thumbnail right after the hourly rescore.
+    TimerSpec(
+        job="preload_thumbnails",
+        unit_name="pwc-cron-preload-thumbnails-trending",
+        on_calendar=("*-*-* *:50:00",),
+        description="Preload missing thumbnails for the top trending papers hourly",
+        args=(
+            "--priority",
+            "trending",
+            "--limit",
+            "50",
+            "--missing-only",
+            "--trust-local-cache",
+            "--max-runtime-seconds",
+            "1800",
+        ),
+        after=("pwc-cron-calculate-paper-trending-scores",),
     ),
     TimerSpec(
         job="preload_thumbnails",
