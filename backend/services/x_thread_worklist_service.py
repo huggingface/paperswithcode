@@ -18,6 +18,7 @@ from backend.utils.urls import get_paper_route_identifier
 
 SITE = "https://paperswithcode.co"
 MAX_AUTHORS = 12
+MAX_OFFSET = 100_000
 
 
 def wanted_papers(
@@ -53,7 +54,11 @@ def wanted_papers(
         since=since,
         sort=sort,
         offset=offset,
-        next_offset=offset + limit if len(papers) == limit else None,
+        next_offset=(
+            offset + limit
+            if len(papers) == limit and offset + limit <= MAX_OFFSET
+            else None
+        ),
         papers=[_wanted(db, paper) for paper in papers],
     )
 

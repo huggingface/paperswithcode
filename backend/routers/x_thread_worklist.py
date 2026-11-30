@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.database.connection import get_database_session
 from backend.models.x_thread_worklist import WorklistSort, XThreadWorklist
-from backend.services.x_thread_worklist_service import wanted_papers
+from backend.services.x_thread_worklist_service import MAX_OFFSET, wanted_papers
 
 router = APIRouter(prefix="/x-threads", tags=["papers"])
 
@@ -21,7 +21,7 @@ def get_wanted_papers(
     response: Response,
     days: int = Query(10, ge=1, le=3650),
     limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0, le=100_000),
+    offset: int = Query(0, ge=0, le=MAX_OFFSET),
     sort: WorklistSort = "trending",
     db: Session = Depends(get_database_session),
 ) -> XThreadWorklist:

@@ -82,3 +82,18 @@ def test_wanted_endpoint_is_public_bounded_and_cached(monkeypatch):
     assert client.get("/api/v1/x-threads/wanted?days=3651").status_code == 422
     assert client.get("/api/v1/x-threads/wanted?sort=stars").status_code == 422
     assert client.get("/api/v1/x-threads/wanted?offset=-1").status_code == 422
+
+
+def test_next_offset_stops_at_the_offset_cap(monkeypatch):
+    monkeypatch.setattr(service, "_wanted", lambda db, paper: None)
+    monkeypatch.setattr(service, "XThreadWorklist", lambda **fields: fields)
+    db = SimpleNamespace(scalars=lambda query: [object()] * 2)
+    today = date(2026, 11, 30)
+
+    middle = service.wanted_papers(db, today=today, days=30, limit=2, offset=10)
+    last = service.wanted_papers(
+        db, today=today, days=30, limit=2, offset=service.MAX_OFFSET - 1
+    )
+
+    assert middle["next_offset"] == 12
+    assert last["next_offset"] is None
