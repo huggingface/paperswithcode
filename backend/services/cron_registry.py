@@ -2515,6 +2515,7 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         db_freshness_query="""
             SELECT count(*) AS merged_author_aliases FROM author_aliases
         """,
+        db_freshness_reports_writes=False,
         workflow_freshness_required=False,
     ),
     CronJobDefinition(
