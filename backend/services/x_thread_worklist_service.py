@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from backend.models.database import Paper, PaperXThread
+from backend.models.database import Author, Paper, PaperAuthor, PaperXThread
 from backend.models.x_thread_worklist import XThreadWantedPaper, XThreadWorklist
 from backend.services.x_thread_discovery_service import paper_links, short_name
 from backend.utils.urls import get_paper_route_identifier
@@ -49,8 +49,20 @@ def _wanted(db: Session, paper: Paper) -> XThreadWantedPaper:
         published=paper.date_published,
         url=f"{SITE}/paper/{get_paper_route_identifier(paper.source, paper.arxiv_id, paper.id)}",
         arxiv_url=f"https://arxiv.org/abs/{paper.arxiv_id}" if paper.arxiv_id else None,
-        authors=[author.name for author in paper.authors][:MAX_AUTHORS],
+        authors=ordered_authors(db, paper.id),
         organizations=[organization.name for organization in paper.organizations],
         project_pages=project_pages,
         repositories=repositories,
+    )
+
+
+def ordered_authors(db: Session, paper_id: int) -> list[str]:
+    return list(
+        db.scalars(
+            select(Author.name)
+            .join(PaperAuthor, PaperAuthor.author_id == Author.id)
+            .where(PaperAuthor.paper_id == paper_id)
+            .order_by(PaperAuthor.author_order, PaperAuthor.author_id)
+            .limit(MAX_AUTHORS)
+        )
     )

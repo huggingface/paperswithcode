@@ -21,13 +21,15 @@ def test_wanted_paper_lists_search_hints(monkeypatch):
             ["https://github.com/a/b"],
         ),
     )
+    monkeypatch.setattr(
+        service, "ordered_authors", lambda db, paper_id: ["First Author", "Last Author"]
+    )
     paper = SimpleNamespace(
         id=7,
         source="arxiv",
         arxiv_id="2610.10515",
         title="RoboJEPA: Predictive Robot Learning",
         date_published=date(2026, 10, 12),
-        authors=[SimpleNamespace(name=f"Author {n}") for n in range(20)],
         organizations=[SimpleNamespace(name="Mila")],
     )
 
@@ -36,7 +38,7 @@ def test_wanted_paper_lists_search_hints(monkeypatch):
     assert wanted.short_name == "RoboJEPA"
     assert wanted.url == "https://paperswithcode.co/paper/2610.10515"
     assert wanted.arxiv_url == "https://arxiv.org/abs/2610.10515"
-    assert len(wanted.authors) == service.MAX_AUTHORS
+    assert wanted.authors == ["First Author", "Last Author"]
     assert wanted.organizations == ["Mila"]
     assert wanted.project_pages == ["https://robojepa.github.io/"]
     assert wanted.repositories == ["https://github.com/a/b"]
