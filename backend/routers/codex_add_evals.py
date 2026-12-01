@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -30,6 +30,7 @@ class StartCodexAddEvalsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     paper_id: int
+    shadow_model: str | None = Field(default=None, pattern=r"^gpt-[0-9][0-9a-z.-]*$")
 
 
 def _service(db: Session) -> CodexPaperJobAdminService:
@@ -54,6 +55,7 @@ async def start_job(
             paper_id=body.paper_id,
             requested_by=admin["username"],
             settings=settings,
+            shadow_model=body.shadow_model,
         )
     except (CodexPaperJobsDisabledError, CodexPaperNotFoundError) as error:
         raise _not_found(error) from error

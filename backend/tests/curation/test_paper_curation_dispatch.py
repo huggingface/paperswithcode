@@ -220,6 +220,7 @@ def test_dispatch_does_not_append_registry_tag_to_verified_space(monkeypatch):
         "_run_job_with_retry",
         lambda **values: launched.update(values) or SimpleNamespace(id="hf-job"),
     )
+    monkeypatch.setattr(service, "_model_shadows", lambda _db, _row: [])
     row = SimpleNamespace(
         id=uuid.uuid4(),
         kind="enrich-paper",

@@ -584,10 +584,10 @@ def test_pair_diff_is_stored_on_the_pi_job_once_both_are_terminal():
 def test_unpaired_codex_stages_skip_the_partner_lookup():
     class Database:
         def query(self, *_args):
-            pytest.fail("admin stages are never paired")
+            pytest.fail("trending stages are never paired")
 
     CodexPaperJobService._record_pair_diff(
-        Database(), _codex_row(trigger="admin", status="completed")
+        Database(), _codex_row(trigger="hf-trending-cron", status="completed")
     )
 
 
@@ -1140,6 +1140,13 @@ def test_runner_summary_splits_daily_outcomes_and_counts_unjudged_pairs():
                     "completed",
                     pair_diff={"status": "both"},
                     pair_judgment={"verdicts": []},
+                ),
+                job(
+                    "add-evals",
+                    PI_SHADOW_TRIGGER,
+                    "codex",
+                    "completed",
+                    pair_diff={"status": "both"},
                 ),
             ]
         )
