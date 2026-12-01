@@ -3,6 +3,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
+from cryptography.exceptions import InvalidTag
 from sqlalchemy.exc import OperationalError
 
 import backend.services.chat_admission_billing as billing
@@ -37,7 +38,11 @@ def _byok_raising(monkeypatch, error):
 
 @pytest.mark.parametrize(
     "error",
-    [OpenRouterCredentialUnavailable("could not decrypt"), _operational_error()],
+    [
+        OpenRouterCredentialUnavailable("could not decrypt"),
+        InvalidTag(),
+        _operational_error(),
+    ],
 )
 def test_byok_credential_faults_fall_back_to_no_credential(monkeypatch, error):
     _byok_raising(monkeypatch, error)

@@ -7,6 +7,7 @@ import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
 
+from cryptography.exceptions import InvalidTag
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -49,7 +50,7 @@ def _selected_byok(db: Session, settings: Settings, owner_id: str):
     try:
         with nested:
             return OpenRouterBYOKService(db, settings).selected(owner_id)
-    except (OpenRouterCredentialUnavailable, SQLAlchemyError) as error:
+    except (OpenRouterCredentialUnavailable, InvalidTag, SQLAlchemyError) as error:
         logger.error(
             "openrouter credential selection unavailable error=%s",
             type(error).__name__,
