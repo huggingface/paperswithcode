@@ -186,3 +186,16 @@ def test_model_shadow_does_not_fill_the_pi_pool(db, monkeypatch):
         .count()
     )
     assert active < settings.curation_pi_shadow_max_active
+
+
+def test_release_rebind_keeps_the_shadow_model(db, monkeypatch):
+    primary = _enqueue(db, monkeypatch)
+    shadow = _shadow(db, primary)
+    monkeypatch.setattr(jobs_module, "_git_revision", lambda: "e" * 40)
+
+    CodexPaperJobService._bind_active_release(db, shadow, _settings())
+    CodexPaperJobService._bind_active_release(db, primary, _settings())
+
+    assert shadow.repository_sha == "e" * 40
+    assert shadow.model == "gpt-6.2-sol"
+    assert primary.model == "gpt-6-luna"

@@ -1536,9 +1536,11 @@ class CodexPaperJobService:
         row.repository_sha = revision
         row.skill_sha256 = _curator_skill_digest(row.kind)
         row.bootstrap_bundle_sha256 = _store_bootstrap_bundle(db, revision)
-        for field, value in _runner_fields(
-            settings, getattr(row, "runner", "codex"), row.kind
-        ).items():
+        runner = getattr(row, "runner", "codex")
+        fields = _runner_fields(settings, runner, row.kind)
+        if is_pi_shadow(row) and runner == "codex":
+            fields.pop("model")
+        for field, value in fields.items():
             setattr(row, field, value)
         row.validator_version = "scheduled-policy-v1"
         logger.info(
