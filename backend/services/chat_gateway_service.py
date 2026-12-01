@@ -20,6 +20,7 @@ from backend.services.organization_service import OrganizationService
 from backend.services.paper_lineage_service import get_paper_lineage
 from backend.services.paper_markdown_service import read_paper_markdown_bounded
 from backend.services.paper_list_query import PaperListQuery
+from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_service import PaperService
 from backend.services.task_service import TaskService
 
@@ -104,7 +105,7 @@ class ChatGatewayService:
         if operation == "search":
             start_date, end_date = _paper_date_range(arguments)
             return _dump(
-                paper.search_papers_page(
+                PaperRetrievalService(self.db).search_papers_page(
                     str(arguments["query"])[:300],
                     max(1, min(int(arguments.get("page", 1)), 100)),
                     max(1, min(int(arguments.get("limit", 10)), 100)),
@@ -181,7 +182,7 @@ class ChatGatewayService:
             )
         if operation == "paper_related":
             return _dump(
-                paper.get_related_papers(
+                PaperRetrievalService(self.db).get_related_papers(
                     str(arguments["paper"])[:200],
                     max(1, min(int(arguments.get("limit", 4)), 20)),
                 )
