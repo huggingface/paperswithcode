@@ -2,41 +2,18 @@
 
 from __future__ import annotations
 
-import asyncio
 import html
 import math
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import Any
 
 from gradio_client import Client
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
-    PaperTask,
-)
-from backend.services.artificial_analysis_sync_service import (
-    ArtificialAnalysisDiscovery,
-    ArtificialAnalysisPaperDiscoveryService,
-    PaperIdentity,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-    MatchedModel,
-)
-from backend.services.leaderboard_sync_catalog import (
-    is_paper_backed as has_paper,
-)
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 SPACE_APP_URL = "https://hf-audio-open-tts-leaderboard.hf.space"
 SPACE_SOURCE_URL = "https://huggingface.co/spaces/hf-audio/open_tts_leaderboard"
@@ -87,7 +64,8 @@ WER_METRIC = "WER"
 RTFX_METRIC = "RTFx"
 ERROR_RATE_COLUMN = "Average ER ⬇️"
 RTFX_COLUMN = "Average RTFx ⬆️"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("Open TTS")
+HF_URL = "https://huggingface.co/"
+MIN_SELECTED = {DATASET_SLUG: 5}
 DATASET_LABEL = "Seed-TTS, CV3-Eval, and MiniMax Multilingual"
 
 
@@ -133,56 +111,38 @@ def display_model_name(model_name: str) -> str:
     return f"{head}{sep}{tail}"
 
 
-@dataclass(frozen=True)
-class ReviewedModel:
-    paper: PaperIdentity
-    display_name: str
-
-
-MODEL_CATALOG = {
-    "microsoft/VibeVoice-Realtime-0.5B": ReviewedModel(
-        PaperIdentity(arxiv_id="2508.19205", is_open=True),
-        "VibeVoice Realtime 0.5B",
+MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
+    "microsoft/VibeVoice-Realtime-0.5B": ModelIdentity(
+        "VibeVoice Realtime 0.5B", arxiv_id="2508.19205", is_open=True
     ),
-    "fishaudio/s2-pro": ReviewedModel(
-        PaperIdentity(arxiv_id="2603.08823", is_open=True), "Fish Audio S2 Pro"
+    "fishaudio/s2-pro": ModelIdentity(
+        "Fish Audio S2 Pro", arxiv_id="2603.08823", is_open=True
     ),
-    "k2-fsa/OmniVoice": ReviewedModel(
-        PaperIdentity(arxiv_id="2604.00688", is_open=True), "OmniVoice"
+    "k2-fsa/OmniVoice": ModelIdentity("OmniVoice", arxiv_id="2604.00688", is_open=True),
+    "kyutai/pocket-tts": ModelIdentity(
+        "Pocket TTS", arxiv_id="2509.06926", is_open=True
     ),
-    "kyutai/pocket-tts": ReviewedModel(
-        PaperIdentity(arxiv_id="2509.06926", is_open=True), "Pocket TTS"
+    "FunAudioLLM/Fun-CosyVoice3-0.5B-2512": ModelIdentity(
+        "CosyVoice 3 0.5B (RL)", arxiv_id="2505.17589", is_open=True
     ),
-    "FunAudioLLM/Fun-CosyVoice3-0.5B-2512": ReviewedModel(
-        PaperIdentity(arxiv_id="2505.17589", is_open=True),
-        "CosyVoice 3 0.5B (RL)",
+    "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice": ModelIdentity(
+        "Qwen3-TTS 1.7B (CustomVoice)", arxiv_id="2601.15621", is_open=True
     ),
-    "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice": ReviewedModel(
-        PaperIdentity(arxiv_id="2601.15621", is_open=True),
-        "Qwen3-TTS 1.7B (CustomVoice)",
+    "facebook/seamless-m4t-v2-large": ModelIdentity(
+        "SeamlessM4T v2 Large", arxiv_id="2312.05187", is_open=True
     ),
-    "facebook/seamless-m4t-v2-large": ReviewedModel(
-        PaperIdentity(arxiv_id="2312.05187", is_open=True),
-        "SeamlessM4T v2 Large",
+    "microsoft/speecht5_tts": ModelIdentity(
+        "SpeechT5", arxiv_id="2110.07205", is_open=True
     ),
-    "microsoft/speecht5_tts": ReviewedModel(
-        PaperIdentity(arxiv_id="2110.07205", is_open=True), "SpeechT5"
+    "OpenMOSS-Team/MOSS-TTS": ModelIdentity(
+        "MOSS-TTS", arxiv_id="2603.18090", is_open=True
     ),
-    "OpenMOSS-Team/MOSS-TTS": ReviewedModel(
-        PaperIdentity(arxiv_id="2603.18090", is_open=True), "MOSS-TTS"
+    "Qwen/Qwen3-Omni-30B-A3B-Instruct": ModelIdentity(
+        "Qwen3-Omni 30B-A3B", arxiv_id="2509.17765", is_open=True
     ),
-    "Qwen/Qwen3-Omni-30B-A3B-Instruct": ReviewedModel(
-        PaperIdentity(arxiv_id="2509.17765", is_open=True), "Qwen3-Omni 30B-A3B"
+    "mistralai/Voxtral-4B-TTS-2603": ModelIdentity(
+        "Voxtral 4B TTS", arxiv_id="2603.25551", is_open=True
     ),
-    "mistralai/Voxtral-4B-TTS-2603": ReviewedModel(
-        PaperIdentity(arxiv_id="2603.25551", is_open=True), "Voxtral 4B TTS"
-    ),
-}
-MODEL_PAPER_IDENTITIES = {
-    model_id: model.paper for model_id, model in MODEL_CATALOG.items()
-}
-MODEL_DISPLAY_NAMES = {
-    model_id: model.display_name for model_id, model in MODEL_CATALOG.items()
 }
 
 
@@ -194,22 +154,6 @@ class OpenTtsEntry:
     wer: float
     rtfx: float
     is_open: bool
-
-
-@dataclass
-class OpenTtsSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    excluded_models: list[str] = field(default_factory=list)
-    no_paper_models: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
 
 
 def _number(value: Any, *, field: str, model_id: str) -> float:
@@ -410,218 +354,62 @@ def fetch_open_tts_leaderboards(
     return leaderboards
 
 
-async def discover_open_tts_papers(
-    db: Session, *, persist: bool = True
-) -> ArtificialAnalysisDiscovery:
-    return await ArtificialAnalysisPaperDiscoveryService(db).discover(
-        persist=persist,
-        identities=MODEL_PAPER_IDENTITIES,
+def leaderboard_entries(entries: list[OpenTtsEntry]) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            name=(
+                MODEL_PAPER_IDENTITIES[entry.model_id].model_name
+                if entry.model_id in MODEL_PAPER_IDENTITIES
+                else display_model_name(entry.model_name)
+            ),
+            value=entry.wer,
+            detail=(
+                f"upstream rank {entry.rank}, {entry.wer:g} WER and RTFx {entry.rtfx:g}"
+            ),
+            lab=entry.model_id.split("/", 1)[0],
+            upstream_id=entry.model_id,
+            match_name=entry.model_name,
+            extra_metrics={RTFX_METRIC: entry.rtfx},
+            hf_model_url=f"{HF_URL}{entry.model_id}",
+        )
+        for entry in entries
+    ]
+
+
+def fetch_open_tts(
+    _client: Any = None, client_factory: Callable[..., Any] = Client
+) -> dict[str, list[LeaderboardEntry]]:
+    """Every Open TTS lane; the Space is read through Gradio, not ``_client``."""
+    return {
+        slug: leaderboard_entries(entries)
+        for slug, entries in fetch_open_tts_leaderboards(client_factory).items()
+    }
+
+
+def legacy_model_id(row: Evaluation) -> str | None:
+    hf_model_url = row.hf_model_url or ""
+    return (
+        hf_model_url.removeprefix(HF_URL) if hf_model_url.startswith(HF_URL) else None
     )
 
 
-def run_open_tts_discovery(
-    db: Session, *, persist: bool = True
-) -> ArtificialAnalysisDiscovery:
-    return asyncio.run(discover_open_tts_papers(db, persist=persist))
-
-
-class OpenTtsSyncService:
-    """Replace only evaluation rows owned by the Open TTS live sync."""
-
-    def __init__(self, db: Session):
-        self.db = db
-
-    def _sync_dataset(
-        self,
-        entries: list[OpenTtsEntry],
-        *,
-        dataset_slug: str,
-        discovery: ArtificialAnalysisDiscovery,
-        auto_matched: dict[str, MatchedModel],
-        now: datetime,
-    ) -> OpenTtsSyncStats:
-        stats = OpenTtsSyncStats(fetched=len(entries))
-        task, dataset = resolve_leaderboard(
-            self.db, "Open TTS", TASK_SLUG, dataset_slug, (WER_METRIC, RTFX_METRIC)
-        )
-        candidate_rows = (
-            self.db.query(Evaluation)
-            .filter(
-                Evaluation.task_id == task.id,
-                Evaluation.dataset_id == dataset.id,
-            )
-            .all()
-        )
-        managed_rows = [
-            row
-            for row in candidate_rows
-            if row.source_url == SPACE_SOURCE_URL
-            and (row.methodology or "").startswith(MANAGED_METHODOLOGY_PREFIX)
-        ]
-        model_url_prefix = "https://huggingface.co/"
-        managed_by_id = {
-            row.hf_model_url.removeprefix(model_url_prefix).casefold(): row
-            for row in managed_rows
-            if (row.hf_model_url or "").startswith(model_url_prefix)
-        }
-        selected_ids: set[str] = set()
-        reviewed_ids = {model_id.casefold() for model_id in MODEL_PAPER_IDENTITIES}
-        tagged_paper_ids = {
-            paper_id
-            for (paper_id,) in self.db.query(PaperTask.paper_id)
-            .filter(PaperTask.task_id == task.id)
-            .all()
-        }
-        for entry in entries:
-            key = entry.model_id.casefold()
-            if key in reviewed_ids:
-                paper_id = discovery.papers.get(entry.model_id)
-                if paper_id is None:
-                    stats.missing_papers.append(entry.model_id)
-                    continue
-            elif (match := auto_matched.get(entry.model_name)) is not None:
-                paper_id = match.paper_id
-                stats.auto_matched.append(entry.model_id)
-            else:
-                stats.excluded_models.append(entry.model_id)
-                continue
-            paper = self.db.get(Paper, paper_id)
-            if paper is None or not has_paper(paper):
-                stats.no_paper_models.append(entry.model_id)
-                continue
-            selected_ids.add(key)
-            row = managed_by_id.get(key)
-            if row is None:
-                row = Evaluation(
-                    paper_id=paper_id,
-                    task_id=task.id,
-                    dataset_id=dataset.id,
-                )
-                self.db.add(row)
-                stats.created += 1
-            else:
-                stats.updated += 1
-            row.paper_id = paper_id
-            row.model_name = MODEL_DISPLAY_NAMES.get(
-                entry.model_id, display_model_name(entry.model_name)
-            )
-            row.methodology = (
-                f"{MANAGED_METHODOLOGY_PREFIX} Upstream rank {entry.rank}; "
-                f"{METHODOLOGY_BY_DATASET[dataset_slug]}, without voice cloning; "
-                f"fetched {now.isoformat()}."
-            )
-            row.metrics = {WER_METRIC: entry.wer, RTFX_METRIC: entry.rtfx}
-            row.uses_additional_data = False
-            row.is_open = entry.is_open
-            row.best_metric = WER_METRIC
-            row.evaluated_on = now.date()
-            row.source_url = SPACE_SOURCE_URL
-            row.external = True
-            row.updated_at = now
-            row.hf_model_url = f"{model_url_prefix}{entry.model_id}"
-            if paper_id not in tagged_paper_ids:
-                self.db.add(
-                    PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                )
-                tagged_paper_ids.add(paper_id)
-            stats.matched += 1
-
-        for row in managed_rows:
-            model_id = (row.hf_model_url or "").removeprefix(model_url_prefix)
-            if not model_id or model_id.casefold() not in selected_ids:
-                self.db.delete(row)
-                stats.deleted += 1
-
-        self.db.flush()
-        EvaluationService(self.db).recalculate_ranks(
-            task.id, dataset.id, metric_name=WER_METRIC, commit=False
-        )
-        return stats
-
-    def _sync_benchmarks(
-        self,
-        leaderboards: dict[str, list[OpenTtsEntry]],
-        *,
-        discovery: ArtificialAnalysisDiscovery,
-        fetched_at: datetime | None,
-        commit: bool,
-    ) -> dict[str, OpenTtsSyncStats]:
-        if not leaderboards or any(not entries for entries in leaderboards.values()):
-            raise ValueError("Refusing to synchronize an empty Open TTS leaderboard")
-        if not set(leaderboards).issubset(METHODOLOGY_BY_DATASET):
-            raise ValueError("Open TTS leaderboard dataset is not supported")
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        try:
-            reviewed_ids = {model_id.casefold() for model_id in MODEL_PAPER_IDENTITIES}
-            unknown = list(
-                {
-                    entry.model_id.casefold(): LeaderboardModel(
-                        entry.model_name, entry.model_id.split("/", 1)[0]
-                    )
-                    for entries in leaderboards.values()
-                    for entry in entries
-                    if entry.model_id.casefold() not in reviewed_ids
-                }.values()
-            )
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="open-tts",
-                leaderboard_name="Open TTS",
-                leaderboard_url=SPACE_SOURCE_URL,
-            )
-            auto_matched = matcher.match(unknown)
-            stats = {
-                dataset_slug: self._sync_dataset(
-                    entries,
-                    dataset_slug=dataset_slug,
-                    discovery=discovery,
-                    auto_matched=auto_matched,
-                    now=now,
-                )
-                for dataset_slug, entries in leaderboards.items()
-            }
-            matcher.report_unmatched(
-                [model for model in unknown if model.name not in auto_matched]
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
-
-    def sync(
-        self,
-        entries: list[OpenTtsEntry],
-        *,
-        discovery: ArtificialAnalysisDiscovery,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> OpenTtsSyncStats:
-        return self._sync_benchmarks(
-            {DATASET_SLUG: entries},
-            discovery=discovery,
-            fetched_at=fetched_at,
-            commit=commit,
-        )[DATASET_SLUG]
-
-    def sync_benchmarks(
-        self,
-        leaderboards: dict[str, list[OpenTtsEntry]],
-        *,
-        discovery: ArtificialAnalysisDiscovery,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> dict[str, OpenTtsSyncStats]:
-        if not {DATASET_SLUG, ALL_LANGUAGE_DATASET_SLUG}.issubset(leaderboards):
-            raise ValueError("Both Open TTS average views are required")
-        return self._sync_benchmarks(
-            leaderboards,
-            discovery=discovery,
-            fetched_at=fetched_at,
-            commit=commit,
-        )
+BOARDS = tuple(
+    LiveLeaderboard(
+        source="Open TTS",
+        provider="open-tts",
+        url=SPACE_SOURCE_URL,
+        task_slug=TASK_SLUG,
+        dataset_slug=slug,
+        metric=WER_METRIC,
+        extra_metrics=(RTFX_METRIC,),
+        lower_is_better=True,
+        paper_backed_only=True,
+        identities=MODEL_PAPER_IDENTITIES,
+        min_selected=MIN_SELECTED.get(slug, 1),
+        adopt_unmanaged=False,
+        effort_in_model_name=True,
+        legacy_key=legacy_model_id,
+        protocol=f"{methodology}, without voice cloning.",
+    )
+    for slug, methodology in METHODOLOGY_BY_DATASET.items()
+)

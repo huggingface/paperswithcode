@@ -476,9 +476,9 @@ Code: `backend/services/open_tts_sync_service.py::LANGUAGE_BOARDS`
 
 ## Open TTS publishes only models with a dedicated arXiv paper
 
-The Open TTS model catalog was reviewed against the model cards linked from the default leaderboard on 2026-09-11. Only models with a dedicated arXiv paper are published as leaderboard rows; others are left to the shared matcher or release radar.
+The Open TTS model catalog was reviewed against the model cards linked from the default leaderboard on 2026-09-11. Only models with a dedicated arXiv paper are published as leaderboard rows; others are left to the shared matcher, which publishes them only when their paper is paper-backed (`paper_backed_only`), or to the release radar. Rows are keyed by Hub model id; pre-engine rows are adopted by the model id in their `hf_model_url`.
 
-Code: `backend/services/open_tts_sync_service.py::MODEL_CATALOG`
+Code: `backend/services/open_tts_sync_service.py::MODEL_PAPER_IDENTITIES`
 
 ## Open TTS setup treats the first BENCHMARKS entry as the parent board
 
@@ -683,6 +683,18 @@ Code: `backend/services/tabarena_sync_service.py::MODEL_IDENTITIES`
 Models outside the manifest go to the shared leaderboard model matcher under their bare name, without the TabArena variant, so all variants of a released model match it and the release radar gets one signal per model. A reviewed model whose paper is not indexed is reported as a missing paper rather than an unknown model.
 
 Code: `backend/services/tabarena_sync_service.py::leaderboard_entries`, `backend/services/live_leaderboard_sync.py::LeaderboardEntry.match_name`
+
+## One feed publishes several boards as lanes
+
+Some upstream feeds publish one board per subset, language or version. `LaneSync` fetches the feed once and returns each lane's entries keyed by dataset slug. The shared job then syncs every lane with its own `LiveLeaderboard` in turn. A feed that returns a different set of lanes fails the run before any lane is written. Each lane commits on its own, so one lane can be revised while a later lane fails. The job logs a single `Papers processed` total, because the CRON log parser keeps only the last such line. Open TTS publishes 23 lanes this way: English, the core-language average, and 21 single languages.
+
+Code: `backend/services/carbon_board_syncs.py::LaneSync`, `.github/workflows/scripts/utils/live_leaderboard_job.py`
+
+## Error-rate boards keep the lower value, and some publish only paper-backed matches
+
+`lower_is_better` marks a board's primary metric as an error rate (Open TTS WER), so when two entries resolve to one row the engine keeps the lower value. `paper_backed_only` publishes an auto-matched model only when its paper is on arXiv or is a technical report; model cards and release posts are not papers for the speech boards. Reviewed identities are trusted as they stand. An entry may carry its own Hub model link (`LeaderboardEntry.hf_model_url`), which a new row records ahead of the identity's link.
+
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboard`
 
 ## A live board ranks by one metric and publishes the rest beside it
 

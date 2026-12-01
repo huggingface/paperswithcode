@@ -23,7 +23,7 @@ class LiveLeaderboardJob(CronJobBase):
         """Return each board this job publishes with its upstream entries."""
         sync = BOARD_SYNCS[self.job_name]
         try:
-            entries = sync.fetch(None)
+            return sync.published(None)
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code not in sync.skip_statuses:
                 raise
@@ -33,27 +33,32 @@ class LiveLeaderboardJob(CronJobBase):
                 exc.response.status_code,
             )
             return []
-        return [(sync.board, entries)]
 
     def run(self):
         boards = self.fetch()
         if not boards:
             return
         session = db_manager.session_local()
+        processed = 0
         try:
             for board, entries in boards:
                 stats = LiveLeaderboardSyncService(session, board).sync(
                     entries, commit=not self.dry_run
                 )
                 self.logger.info(
-                    "%s %s %s", self.job_name, board.metric, stats.to_dict()
+                    "%s %s %s %s",
+                    self.job_name,
+                    board.dataset_slug,
+                    board.metric,
+                    stats.to_dict(),
                 )
-                self.logger.info("Papers processed: %s", stats.matched)
+                processed += stats.matched
                 # Scheduled jobs never create papers: unreviewed models become
                 # release-radar signals, and missing papers wait for a reviewer.
                 for name, values in (
                     ("unreviewed", stats.unreviewed),
                     ("missing_papers", stats.missing_papers),
+                    ("not_paper_backed", stats.not_paper_backed),
                     ("missing_upstream", stats.missing_upstream),
                     ("deleted", stats.deleted),
                 ):
@@ -61,6 +66,7 @@ class LiveLeaderboardJob(CronJobBase):
                         self.logger.warning(
                             "%s_%s models=%s", self.job_name, name, "|".join(values)
                         )
+            self.logger.info("Papers processed: %s", processed)
         finally:
             session.close()
 

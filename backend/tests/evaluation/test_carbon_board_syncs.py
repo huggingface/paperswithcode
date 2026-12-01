@@ -391,26 +391,13 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_deepswe",
         "sync_programbench",
         "sync_frontiercs_2",
+        "sync_open_tts",
     }
-    for job, sync in boards.BOARD_SYNCS.items():
-        assert len(sync.board.identities) >= sync.board.min_selected
-        if job not in (
-            "sync_vals_finance_agent",
-            "sync_surge_chartography",
-            "sync_swe_marathon",
-            "sync_jevbench",
-            "sync_rsi_exam",
-            "sync_frontier_rsi",
-            "sync_rsi_infra",
-            "sync_hfe",
-            "sync_coarena",
-            "sync_tabarena",
-            "sync_3d_arena",
-            "sync_deepswe",
-            "sync_programbench",
-            "sync_frontiercs_2",
-        ):
-            assert sync.board.identities is IDENTITIES[sync.board.dataset_slug]
+    for sync in boards.BOARD_SYNCS.values():
+        for board in sync.boards:
+            assert len(board.identities) >= board.min_selected
+            if board.dataset_slug in IDENTITIES:
+                assert board.identities is IDENTITIES[board.dataset_slug]
 
 
 TASK_ID = 15
@@ -647,7 +634,10 @@ def test_boards_that_trim_old_models_report_instead_of_deleting():
 
 def test_aa_boards_keep_models_they_stop_listing():
     assert {
-        job for job, sync in boards.BOARD_SYNCS.items() if not sync.board.retire_missing
+        job
+        for job, sync in boards.BOARD_SYNCS.items()
+        for board in sync.boards
+        if not board.retire_missing
     } == {"sync_critpt", "sync_critpt_v2", "sync_terminal_bench_science"}
 
 
