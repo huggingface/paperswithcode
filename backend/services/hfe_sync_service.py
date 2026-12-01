@@ -151,14 +151,17 @@ def parse_hfe(payload: dict[str, Any]) -> list[LeaderboardEntry]:
         tasks = {
             task.get("benchmarkTaskName"): task for task in row.get("taskResults") or []
         }
-        if set(tasks) != {OVERALL_TASK, SCORE_TASK}:
+        if SCORE_TASK not in tasks or not set(tasks) <= {OVERALL_TASK, SCORE_TASK}:
             raise ValueError(
                 f"HFE row {config!r} reports tasks {sorted(map(str, tasks))}"
             )
         value, interval, evaluated = _score(tasks[SCORE_TASK], config)
-        overall, _, _ = _score(tasks[OVERALL_TASK], config)
-        if abs(overall - value) > Decimal("0.0005"):
-            raise ValueError(f"HFE overall score differs from family pass^4: {config}")
+        if OVERALL_TASK in tasks:
+            overall, _, _ = _score(tasks[OVERALL_TASK], config)
+            if abs(overall - value) > Decimal("0.0005"):
+                raise ValueError(
+                    f"HFE overall score differs from family pass^4: {config}"
+                )
         percent = _percent(value)
         margin = "" if interval is None else f" (95% CI ±{_percent(interval)})"
         entries.append(
