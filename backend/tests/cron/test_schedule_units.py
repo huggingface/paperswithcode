@@ -13,7 +13,12 @@ from unittest.mock import patch
 import pytest
 
 from backend.services.cron_health import discover_scheduled_duties
-from backend.services.cron_registry import list_cron_jobs
+from backend.services.cron.job_model import CronJobDefinition, SchedulePolicy
+from backend.services.cron_registry import (
+    _attach_timer_schedules,
+    get_cron_job,
+    list_cron_jobs,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 UNIT_DIR = ROOT / "deploy" / "systemd" / "cron"
@@ -240,3 +245,92 @@ def test_trending_units_never_wait_on_the_hourly_stars_service(job_id):
     unit = "pwc-cron-" + job_id.replace("_", "-")
     source = (UNIT_DIR / f"{unit}.service").read_text()
     assert "pwc-cron-update-github-stars.service" not in source
+
+
+@pytest.mark.parametrize(
+    "calendar,policy",
+    [
+        ("*-*-* *:*:00", SchedulePolicy.fixed(1)),
+        ("*-*-* *:00/5:00", SchedulePolicy.fixed(5)),
+        ("*-*-* *:17:00", SchedulePolicy.fixed(60, offset_minutes=17)),
+        ("*-*-* 01/2:52:00", SchedulePolicy.fixed(120, offset_minutes=112)),
+        ("*-*-* 00/3:00:00", SchedulePolicy.fixed(180)),
+        ("*-*-* 04:15:00", SchedulePolicy.daily(4, 15)),
+        ("Sun *-*-* 02:35:00", SchedulePolicy.weekly(6, 2, 35)),
+    ],
+)
+def test_on_calendar_expressions_parse_into_schedule_policies(calendar, policy):
+    assert SchedulePolicy.from_on_calendar(calendar) == policy
+
+
+@pytest.mark.parametrize(
+    "calendar", ["*-*-01 04:00:00", "*-*-* 04:00:30", "*-*-* 00/5:00:00"]
+)
+def test_unsupported_on_calendar_expressions_are_rejected(calendar):
+    with pytest.raises(ValueError):
+        SchedulePolicy.from_on_calendar(calendar)
+
+
+def test_registry_takes_schedules_and_units_from_the_timer_table():
+    timer_jobs = {
+        invocation[0]
+        for spec in cron_schedules.TIMERS
+        for invocation in spec.invocations
+    }
+    for job_id in timer_jobs:
+        job = get_cron_job(job_id)
+        specs = [
+            spec
+            for spec in cron_schedules.TIMERS
+            if job_id in {invocation[0] for invocation in spec.invocations}
+        ]
+        calendars = {
+            SchedulePolicy.from_on_calendar(calendar)
+            for spec in specs
+            for calendar in spec.on_calendar
+        }
+        units = {(f"{spec.unit}.timer", f"{spec.unit}.service") for spec in specs}
+        assert set(job.systemd_unit_pairs) == units
+        if job_id == "preload_thumbnails":
+            assert set(job.schedule_policies) < calendars
+        else:
+            assert set(job.schedule_policies) == calendars
+
+
+def _declared(job_id: str, **fields) -> CronJobDefinition:
+    return CronJobDefinition(
+        id=job_id,
+        display_name=job_id,
+        category="hourly",
+        schedule="hourly",
+        script_path=f"hourly/{job_id}.py",
+        process_patterns=(job_id,),
+        expected_runtime_minutes=5,
+        stale_after_minutes=120,
+        critical=False,
+        healthy_no_work_allowed=True,
+        output_evaluator="generic",
+        **fields,
+    )
+
+
+def _timer(job: str, *calendars: str):
+    return cron_schedules.TimerSpec(job=job, on_calendar=calendars, description=job)
+
+
+def test_timer_derivation_rejects_drift():
+    with pytest.raises(ValueError, match="undeclared"):
+        _attach_timer_schedules((), (_timer("orphan", "*-*-* *:05:00"),))
+    with pytest.raises(ValueError, match="not timer calendars"):
+        _attach_timer_schedules(
+            (_declared("demo", schedule_policies=(SchedulePolicy.fixed(30),)),),
+            (_timer("demo", "*-*-* *:05:00"),),
+        )
+    (job,) = _attach_timer_schedules(
+        (_declared("demo"),), (_timer("demo", "*-*-* *:05:00", "*-*-* *:35:00"),)
+    )
+    assert job.schedule_policies == (
+        SchedulePolicy.fixed(60, offset_minutes=5),
+        SchedulePolicy.fixed(60, offset_minutes=35),
+    )
+    assert job.systemd_unit_pairs == (("pwc-cron-demo.timer", "pwc-cron-demo.service"),)

@@ -10,6 +10,7 @@ DEFAULT_LOCK_FILE = "/var/lib/paperswithcode/production/cron-locks/{id}.lock"
 DEFAULT_SYSTEMD_TIMER = "pwc-cron-{unit}.timer"
 DEFAULT_SYSTEMD_SERVICE = "pwc-cron-{unit}.service"
 SYSTEMD_UNIT_DEFAULTS = (DEFAULT_SYSTEMD_TIMER, DEFAULT_SYSTEMD_SERVICE)
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,37 @@ class SchedulePolicy:
     @classmethod
     def weekly(cls, weekday: int, hour: int, minute: int) -> "SchedulePolicy":
         return cls("weekly", minute_of_day=hour * 60 + minute, weekday=weekday)
+
+    @classmethod
+    def from_on_calendar(cls, calendar: str) -> "SchedulePolicy":
+        """Parse the restricted systemd OnCalendar grammar of deploy/cron_schedules.py."""
+
+        parts = calendar.split()
+        weekday = None
+        if len(parts) == 3:
+            weekday = WEEKDAYS.index(parts.pop(0))
+        if len(parts) != 2 or parts[0] != "*-*-*":
+            raise ValueError(f"unsupported OnCalendar expression {calendar!r}")
+        hour, minute, second = parts[1].split(":")
+        if second != "00":
+            raise ValueError(f"unsupported OnCalendar expression {calendar!r}")
+        if weekday is not None:
+            return cls.weekly(weekday, int(hour), int(minute))
+        if hour == "*" and minute == "*":
+            return cls.fixed(1)
+        if hour == "*" and "/" in minute:
+            start, step = minute.split("/")
+            return cls.fixed(int(step), offset_minutes=int(start))
+        if hour == "*":
+            return cls.fixed(60, offset_minutes=int(minute))
+        if "/" in hour:
+            start, step = hour.split("/")
+            if 24 % int(step):
+                raise ValueError(f"unsupported OnCalendar expression {calendar!r}")
+            return cls.fixed(
+                int(step) * 60, offset_minutes=int(start) * 60 + int(minute)
+            )
+        return cls.daily(int(hour), int(minute))
 
     def slots(self, now: datetime) -> tuple[datetime, datetime]:
         now = now.astimezone(timezone.utc)

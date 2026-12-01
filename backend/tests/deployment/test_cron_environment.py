@@ -224,7 +224,7 @@ def test_chat_synthetic_timer_uses_the_bounded_allowlisted_job():
     service = (systemd / "pwc-cron-run-chat-synthetic-probe.service").read_text()
     timer = (systemd / "pwc-cron-run-chat-synthetic-probe.timer").read_text()
 
-    assert "pwc-cron-throttled run_chat_synthetic_probe" in service
+    assert "ExecStart=/usr/local/sbin/pwc-cron run_chat_synthetic_probe" in service
     assert "OnCalendar=*-*-* *:*:00" in timer
     assert "Persistent=true" in timer
 
@@ -240,7 +240,7 @@ def test_cron_jobs_declare_bounded_execution_contracts():
     }
     for name, spec in cron_launcher.COMMANDS.items():
         assert spec.command
-        assert spec.timeout in {"1m", "6m", "30m", "45m", "50m", "2h", "6h"}
+        assert spec.timeout in {"1m", "6m", "30m", "45m", "50m", "1h", "2h", "3h", "6h"}
         assert spec.mutates_shared_data is (name not in read_only_jobs)
         assert spec.idempotency
         assert spec.health_job

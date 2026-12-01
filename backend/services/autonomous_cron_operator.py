@@ -40,6 +40,7 @@ from backend.services.autonomous_source_repair import (
     ReviewDecision,
 )
 from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from deploy.autonomous_cron_retry_bridge import SAFE_JOBS
 from deploy.cron_launcher import (
     COMMANDS,
     CRON_REPAIR_JOBS,
@@ -47,33 +48,6 @@ from deploy.cron_launcher import (
     Job,
 )
 
-
-_SAFE_RETRIES = frozenset(
-    {
-        "paper_markdown_backfill",
-        "update_hot_github_trending",
-        "update_github_stars",
-        "update_citations",
-        "calculate_trending_scores",
-        "calculate_paper_trending_scores",
-        "update_hf_artifacts",
-        "import_hf_daily_papers",
-        "enqueue_hf_daily_paper_curation",
-        "enqueue_hf_trending_model_curation",
-        "enqueue_benchmark_gap_review",
-        "export_enrichment_dashboard",
-        "sync_hf_organizations",
-        "link_openalex_organizations",
-        "calculate_organization_trending_scores",
-        "refresh_paper_embeddings",
-        "preload_thumbnails",
-        "mirror_thumbnails_to_disk",
-        "backfill_method_keywords",
-        "backfill_method_references",
-        "review_submissions",
-        "process_curation_thumbnails",
-    }
-)
 
 _SAFE_SOURCE_REPAIRS = RESTRICTED_TRENDING_JOBS | CRON_REPAIR_JOBS
 
@@ -513,7 +487,7 @@ class PwcCronRetrier:
         self.executable = executable
 
     def __call__(self, job_name: str) -> int:
-        if job_name not in _SAFE_RETRIES or job_name not in COMMANDS:
+        if job_name not in SAFE_JOBS or job_name not in COMMANDS:
             raise ValueError("CRON retry is not allowlisted")
         return subprocess.run(
             [self.executable, str(self.run_id), job_name],
@@ -765,7 +739,7 @@ def build_cron_repair_contracts(
         launcher = commands.get(definition.id)
         retry = (
             ("pwc-cron", definition.id)
-            if definition.id in _SAFE_RETRIES and launcher is not None
+            if definition.id in SAFE_JOBS and launcher is not None
             else None
         )
         contracts[definition.id] = CronRepairContract(

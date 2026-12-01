@@ -779,7 +779,8 @@ Python jobs. It does not schedule jobs itself.
 5. Register it for the admin dashboard in `backend/services/cron/jobs.py`, or
    with `_sync(...)` in `backend/services/cron/leaderboard_jobs.py` for a
    leaderboard sync. Unset fields follow the id: log `<id>`, lock
-   `cron-locks/<id>.lock`, units `pwc-cron-<id-dashed>.{timer,service}`. Put
+   `cron-locks/<id>.lock`. Schedule policies and timer/service pairs come
+   from the job's `TimerSpec` entries; do not declare them again. Put
    its durable-data SQL in `backend/services/cron/freshness_queries.py` (or
    `leaderboard_freshness_queries.py`) under the job id.
 6. Optionally add a `workflow_dispatch` `.github/workflows/cron-*.yml` recovery
