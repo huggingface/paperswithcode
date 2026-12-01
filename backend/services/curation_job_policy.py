@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationWorkflow,
 )
+from backend.utils.time import utc_now
 from jobs.curation_failure_codes import AWAITING_MARKDOWN, parse_failure_code
 
 BENCHMARK_GAP_KINDS = frozenset({"review-benchmark-gaps", "add-benchmark"})
@@ -138,10 +139,6 @@ def curation_dispatch_lock(db: Session) -> Iterator[None]:
             )
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def _is_callback_validation_rejection(row: PaperCurationJob) -> bool:
     return (row.validation_summary or {}).get("status") == "rejected"
 
@@ -182,7 +179,7 @@ def deferred_workflows_for_release(
     if policy_version is not None:
         query = query.filter(PaperCurationWorkflow.policy_version == policy_version)
     overdue = (
-        query.filter(PaperCurationWorkflow.created_at < _now() - timedelta(hours=24))
+        query.filter(PaperCurationWorkflow.created_at < utc_now() - timedelta(hours=24))
         .order_by(
             PaperCurationWorkflow.created_at,
             PaperCurationWorkflow.cohort_date,

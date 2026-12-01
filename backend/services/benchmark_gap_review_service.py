@@ -53,6 +53,7 @@ from backend.services.trending_model_resolution_service import (
 )
 from backend.utils.slug_utils import slugify
 from backend.utils.urls import get_paper_route_identifier
+from backend.utils.time import utc_now
 
 TRIGGER = "benchmark-gap-cron"
 POLICY_VERSION = "benchmark-gap-v1"
@@ -67,10 +68,6 @@ REVIEW_PRIORITY = 10
 CREATION_PRIORITY = 20
 RECHECK_PRIORITY = 60
 ACTIVE_JOB_STATUSES = ("queued", "dispatching", "running")
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _name_key(value: str | None) -> str:
@@ -137,7 +134,7 @@ class BenchmarkGapReviewService:
 
     def eligible_query(self, now: datetime | None = None):
         """Candidates the overseer may decide on, strongest evidence first."""
-        now = now or _now()
+        now = now or utc_now()
         candidate = BenchmarkCurationCandidate
         return (
             self.db.query(candidate)
@@ -215,7 +212,7 @@ class BenchmarkGapReviewService:
 
     def queue_approved_creations(self, now: datetime | None = None) -> list[str]:
         """Queue add-benchmark jobs for approved candidates within the daily cap."""
-        now = now or _now()
+        now = now or utc_now()
         used = self._jobs_created_since("add-benchmark", _utc_midnight(now))
         queued = []
         for candidate in self._approved_ready(now, DAILY_CREATION_CAP - used):
@@ -232,7 +229,7 @@ class BenchmarkGapReviewService:
 
     def reconcile(self, *, dispatch: bool = True, dry_run: bool = False) -> dict:
         """Daily CRON entrypoint: drain approved work, then start one review."""
-        now = _now()
+        now = utc_now()
         eligible = self.eligible_query(now).count()
         review_due = (
             eligible > 0
@@ -268,7 +265,7 @@ class BenchmarkGapReviewService:
         return result
 
     def status(self) -> dict:
-        now = _now()
+        now = utc_now()
         counts = dict(
             self.db.query(
                 BenchmarkCurationCandidate.status,
@@ -512,7 +509,7 @@ class BenchmarkGapReviewService:
 
     def review_context(self, row: PaperCurationJob) -> dict:
         """Serve the job's frozen batch, recording it on first read."""
-        now = _now()
+        now = utc_now()
         if row.review_scope is None:
             self.db.refresh(row, with_for_update=True)
             if row.review_scope is None:
@@ -685,7 +682,7 @@ class BenchmarkGapReviewService:
         omitted). Every scoped candidate that is still eligible needs a
         decision; a scoped candidate that left eligibility meanwhile is skipped.
         """
-        now = _now()
+        now = utc_now()
         scope_ids = {
             uuid.UUID(value)
             for value in (scope if scope is not None else self._batch_ids(now))
@@ -862,7 +859,7 @@ class BenchmarkGapReviewService:
             raise ValueError(
                 f"Candidate {candidate.id} is {candidate.status}, not approved"
             )
-        now = _now()
+        now = utc_now()
         candidate.review_reason = mutation.reason
         candidate.reviewed_at = func.now()
         if mutation.decision == "reject":
@@ -1188,7 +1185,7 @@ class BenchmarkGapReviewService:
             .scalar()
             or 0
         )
-        now = _now()
+        now = utc_now()
         reason = f"Creation job {row.id} {row.status}: {row.error or 'no error'}"
         if failures >= MAX_CREATION_FAILURES:
             candidate.status = "candidate"
@@ -1246,7 +1243,7 @@ class BenchmarkGapReviewService:
             raise ValueError("The dataset has since been linked to other tasks")
         for job in rechecks:
             job.status = "canceled"
-            job.finished_at = _now()
+            job.finished_at = utc_now()
         for evaluation in evaluations:
             self.db.delete(evaluation)
         for metric_id in created.get("task_dataset_metric_ids") or []:
@@ -1299,7 +1296,7 @@ class BenchmarkGapReviewService:
             if not task_in_use:
                 self.db.delete(self.db.get(Task, task_id))
                 removed["task_id"] = task_id
-        now = _now()
+        now = utc_now()
         candidate.status = "rejected"
         candidate.reviewed_paper_count = candidate.distinct_paper_count
         candidate.reviewed_at = now

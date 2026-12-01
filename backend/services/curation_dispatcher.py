@@ -43,7 +43,6 @@ from backend.services.curation_job_policy import (
     THUMBNAIL_ARTWORK_MAX_ACTIVE,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
     CanaryDispatchFailed,
-    _now,
     curation_dispatch_lock,
     operator_retryable,
 )
@@ -59,6 +58,7 @@ from backend.services.curation_runner import (
     live_runner,
 )
 from backend.services.curation_scheduler_pause import pause_scheduler
+from backend.utils.time import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -285,7 +285,7 @@ class CurationDispatcher:
         )
         if daily is not None:
             return daily
-        cutoff = _now() - timedelta(hours=24)
+        cutoff = utc_now() - timedelta(hours=24)
         overdue_active = (
             db.query(PaperCurationJob.id)
             .join(
@@ -351,7 +351,7 @@ class CurationDispatcher:
                         "Scheduled curation operator is disabled"
                         if reason == "operator_disabled"
                         else f"Scheduled curation authorization denied: {reason}",
-                        at=_now(),
+                        at=utc_now(),
                     )
                 db.commit()
                 logger.error(
@@ -377,7 +377,7 @@ class CurationDispatcher:
         ):
             row.status = "failed"
             row.error = "Hugging Face Jobs namespace or credentials are not configured."
-            row.finished_at = _now()
+            row.finished_at = utc_now()
             db.commit()
             if not is_pi_shadow(row):
                 self._release_model_shadows(db, settings, row)
@@ -415,18 +415,18 @@ class CurationDispatcher:
             )
             row.hf_job_id = str(remote.id)
             row.status = "running"
-            row.started_at = _now()
+            row.started_at = utc_now()
             db.commit()
         except Exception as exc:
             row.status = "failed"
             row.error = _launch_error(exc)
-            row.finished_at = _now()
+            row.finished_at = utc_now()
             if row.kind == "resolve-model-paper" and row.candidate_id is not None:
                 candidate = db.get(TrendingModelCandidate, row.candidate_id)
                 if candidate is not None:
                     candidate.status = "failed"
                     candidate.rejection_reason = row.error
-                    candidate.processed_at = _now()
+                    candidate.processed_at = utc_now()
             self._fail_release_signal(db, row)
             self._advance_workflow(db, row, settings)
             db.commit()
@@ -463,7 +463,7 @@ class CurationDispatcher:
         for shadow in self._model_shadows(db, row):
             if row.status != "running":
                 shadow.status = "canceled"
-                shadow.finished_at = _now()
+                shadow.finished_at = utc_now()
                 db.commit()
                 continue
             from backend.services.curation_callback_rules import (
@@ -478,7 +478,7 @@ class CurationDispatcher:
                 logger.exception("Model shadow context failed for job %s", row.id)
                 shadow.status = "failed"
                 shadow.error = "Starting context unavailable"
-                shadow.finished_at = _now()
+                shadow.finished_at = utc_now()
                 db.commit()
                 continue
             self._dispatch_row(db, settings, shadow)
@@ -683,7 +683,7 @@ class CurationDispatcher:
                     state,
                     "curator_image_revision_mismatch",
                     f"Curator Space revision changed from {expected} to {observed}",
-                    at=_now(),
+                    at=utc_now(),
                 )
                 db.commit()
         raise RuntimeError(

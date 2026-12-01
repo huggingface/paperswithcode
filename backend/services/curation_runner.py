@@ -27,8 +27,8 @@ from backend.services.curation_job_policy import (
     CURATOR_BOOTSTRAP_PATHS,
     PI_LIVE_TRIGGER,
     PI_SHADOW_TRIGGER,
-    _now,
 )
+from backend.utils.time import utc_now
 
 
 def _curator_skill_digest(kind: JobKind) -> str:
@@ -197,7 +197,7 @@ def daily_runner_outcomes(db: Session, since: datetime) -> list[dict]:
 
 def runner_summary(db: Session, settings: Settings) -> dict:
     """Which runner does daily curation, how each fared this week, and Pi shadow state."""
-    since = _now() - timedelta(days=7)
+    since = utc_now() - timedelta(days=7)
     shadow = dict(
         db.query(PaperCurationJob.status, func.count(PaperCurationJob.id))
         .filter(

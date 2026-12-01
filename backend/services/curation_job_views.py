@@ -24,7 +24,6 @@ from backend.models.database import (
 )
 from backend.services.curation_job_policy import (
     SCHEDULED_TRIGGERS,
-    _now,
 )
 from backend.services.curation_runner import (
     runner_summary,
@@ -33,6 +32,7 @@ from backend.services.curation_thumbnail_queue_service import (
     serialize_thumbnail,
 )
 from backend.services.curation_trace_service import agent_trace_url, trace_folder_url
+from backend.utils.time import utc_now
 
 
 class CurationJobViews:
@@ -268,7 +268,7 @@ class CurationJobViews:
             .scalar()
         )
         return CodexPaperJobsResponse(
-            timestamp=_now(),
+            timestamp=utc_now(),
             jobs=[self.serialize(row, settings) for row in rows],
             summary=counts,
             workflows=workflow_payload,
@@ -295,10 +295,10 @@ class CurationJobViews:
                 "queue_age_level": (
                     "critical"
                     if oldest_scheduled
-                    and oldest_scheduled < _now() - timedelta(hours=5)
+                    and oldest_scheduled < utc_now() - timedelta(hours=5)
                     else "warning"
                     if oldest_scheduled
-                    and oldest_scheduled < _now() - timedelta(hours=3)
+                    and oldest_scheduled < utc_now() - timedelta(hours=3)
                     else "healthy"
                 ),
                 "usage": scheduled_usage,

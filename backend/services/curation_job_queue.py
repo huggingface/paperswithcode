@@ -26,7 +26,6 @@ from backend.services.curation_job_policy import (
     PI_SHADOW_TRIGGER,
     RADAR_POLICY_VERSION,
     RADAR_TRIGGER,
-    _now,
 )
 from backend.services.curation_runner import (
     _curator_skill_digest,
@@ -38,6 +37,7 @@ from backend.services.curation_thumbnail_queue_service import (
     queue_missing_paper_thumbnail,
 )
 from backend.utils.urls import get_paper_route_identifier
+from backend.utils.time import utc_now
 
 
 class CurationJobQueue:
@@ -155,7 +155,7 @@ class CurationJobQueue:
             requested_by=requested_by,
             status="queued",
             trigger="hf-trending-cron",
-            cohort_date=_now().date(),
+            cohort_date=utc_now().date(),
             policy_version="hf-trending-v1",
             priority=25,
             repository_sha=repository_sha if len(repository_sha) == 40 else None,
@@ -203,7 +203,7 @@ class CurationJobQueue:
             requested_by=requested_by,
             status="queued",
             trigger=RADAR_TRIGGER,
-            cohort_date=_now().date(),
+            cohort_date=utc_now().date(),
             policy_version=RADAR_POLICY_VERSION,
             priority=25,
             repository_sha=repository_sha if len(repository_sha) == 40 else None,
@@ -253,7 +253,7 @@ class CurationJobQueue:
             requested_by=requested_by,
             status="queued",
             trigger=BENCHMARK_GAP_TRIGGER,
-            cohort_date=_now().date(),
+            cohort_date=utc_now().date(),
             policy_version="benchmark-gap-v1",
             priority=priority,
             repository_sha=repository_sha if len(repository_sha) == 40 else None,
@@ -316,7 +316,7 @@ class CurationJobQueue:
             paper_id=paper.id,
             source_candidate_id=candidate.id,
             source_revision=revision,
-            cohort_date=_now().date(),
+            cohort_date=utc_now().date(),
             cohort_order=0,
             policy_version="hf-trending-v1",
             status="queued",

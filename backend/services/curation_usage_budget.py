@@ -12,13 +12,11 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationSchedulerState,
 )
-from backend.services.curation_job_policy import (
-    _now,
-)
 from backend.services.curation_scheduler_pause import (
     clear_scheduler_pause,
     pause_scheduler,
 )
+from backend.utils.time import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +26,7 @@ class CurationUsageBudget:
     def _scheduled_usage_snapshot(
         db: Session, state: PaperCurationSchedulerState | None
     ) -> dict:
-        now = _now()
+        now = utc_now()
         rows = (
             db.query(
                 PaperCurationJob.finished_at,
@@ -77,7 +75,7 @@ class CurationUsageBudget:
             return True
         usage = cls._scheduled_usage_snapshot(db, state)
         threshold = usage["pause_threshold_tokens"]
-        now = _now()
+        now = utc_now()
         if (
             state.dispatch_enabled
             and state.pause_condition == "daily_token_guardrail"

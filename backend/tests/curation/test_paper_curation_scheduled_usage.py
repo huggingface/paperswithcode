@@ -19,7 +19,7 @@ def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
     from backend.services import curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(curation_usage_budget, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     rows = [
         SimpleNamespace(
             finished_at=now,
@@ -64,7 +64,7 @@ def test_scheduled_usage_filters_for_completed_jobs(monkeypatch):
     from backend.services import curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(curation_usage_budget, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     filters = []
     selected = []
 
@@ -100,7 +100,7 @@ def test_scheduled_usage_excludes_zero_days_and_requires_three_positive_days(
     from backend.services import curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(curation_usage_budget, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     rows = [
         SimpleNamespace(
             finished_at=now - timedelta(days=offset),

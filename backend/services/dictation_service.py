@@ -26,7 +26,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import DictationSession
+from backend.utils.time import utc_now
 
 VOXTRAL = "voxtral"
 OPENAI = "openai"
@@ -149,16 +150,12 @@ def ticket_from_uri(original_uri: str) -> str:
     return values[0]
 
 
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
-
-
 def _day_start(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 class DictationService:
-    def __init__(self, db: Session, settings: Settings, *, probe=None, now=_utcnow):
+    def __init__(self, db: Session, settings: Settings, *, probe=None, now=utc_now):
         self.db = db
         self.settings = settings
         self._probe = probe or probe_endpoint

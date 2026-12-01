@@ -15,6 +15,7 @@ from backend.services.catalog_errors import (
     CatalogPermissionError,
     CatalogRateLimitError,
 )
+from backend.utils.time import as_utc
 
 DAILY_PAPERS = 20
 WRITES_PER_MINUTE = 30
@@ -34,10 +35,6 @@ EDIT_SECTIONS = frozenset(
 
 def token_hash(secret: str) -> str:
     return sha256(secret.encode()).hexdigest()
-
-
-def utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class PaperEditAccess:
@@ -69,7 +66,7 @@ class PaperEditAccess:
         if (
             not grant
             or grant.revoked_at
-            or utc(grant.expires_at) <= datetime.now(UTC)
+            or as_utc(grant.expires_at) <= datetime.now(UTC)
             or not grant.hf_subject
         ):
             raise CatalogPermissionError(
@@ -92,7 +89,7 @@ class PaperEditAccess:
             "username": grant.username,
             "paper_id": grant.paper_id,
             "authorization_id": str(grant.id),
-            "session_iat": utc(grant.approved_at).timestamp()
+            "session_iat": as_utc(grant.approved_at).timestamp()
             if grant.approved_at
             else 0,
         }
@@ -121,7 +118,7 @@ class PaperEditAccess:
                 uuid.UUID(actor["authorization_id"]),
                 populate_existing=True,
             )
-            if not grant or grant.revoked_at or utc(grant.expires_at) <= now:
+            if not grant or grant.revoked_at or as_utc(grant.expires_at) <= now:
                 raise CatalogPermissionError("Paper authorization expired or revoked")
         if actor.get("paper_id", paper_id) != paper_id:
             raise CatalogPermissionError(

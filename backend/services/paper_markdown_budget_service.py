@@ -13,6 +13,7 @@ from backend.services.paper_markdown_job_profile import (
     paper_markdown_job_profile,
     paper_markdown_job_profile_from_labels,
 )
+from backend.utils.time import as_utc
 
 PAPER_MARKDOWN_GPU_HOURLY_RATE_USD = float(_GPU_HOURLY_RATE_DECIMAL)
 PAPER_MARKDOWN_LEGACY_JOB_RESERVATION_HOURS = 12.0
@@ -99,14 +100,6 @@ def _labels(job: object) -> dict[str, str]:
     }
 
 
-def _utc(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
-
-
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if value else None
 
@@ -127,7 +120,7 @@ def paper_markdown_budget_snapshot(
     if planned_jobs < 0:
         raise ValueError("planned_jobs must not be negative")
 
-    observed_at = _utc(now) or datetime.now(UTC)
+    observed_at = as_utc(now) or datetime.now(UTC)
     selected_profile = profile or paper_markdown_job_profile(mode)
     if selected_profile.mode != mode:
         raise ValueError("paper Markdown job profile mode does not match budget mode")
@@ -140,7 +133,7 @@ def paper_markdown_budget_snapshot(
     for job in jobs:
         if _labels(job).get("mode") != mode:
             continue
-        created_at = _utc(getattr(job, "created_at", None))
+        created_at = as_utc(getattr(job, "created_at", None))
         if mode == "live" and created_at is not None and created_at < cutoff:
             continue
         relevant.append(job)
@@ -155,8 +148,8 @@ def paper_markdown_budget_snapshot(
         job_reservation = (
             job_profile.reservation_per_job_usd if job_profile else legacy_reservation
         )
-        started_at = _utc(getattr(job, "started_at", None))
-        finished_at = _utc(getattr(job, "finished_at", None))
+        started_at = as_utc(getattr(job, "started_at", None))
+        finished_at = as_utc(getattr(job, "finished_at", None))
         if started_at is not None and finished_at is not None:
             accounted = (
                 max(0.0, (finished_at - started_at).total_seconds())
@@ -173,7 +166,7 @@ def paper_markdown_budget_snapshot(
             unknown_terminal_reservation += accounted
             unknown_terminal_reservation_count += 1
 
-        created_at = _utc(getattr(job, "created_at", None))
+        created_at = as_utc(getattr(job, "created_at", None))
         if mode == "live" and created_at is not None:
             releases.append(
                 (
