@@ -30,8 +30,8 @@ from backend.services.autonomous_operations_repository import Operator, RunConte
 from backend.services.autonomous_operations_repository import (
     AutonomousOperationsRepository,
 )
-from backend.services.pending_edit_transactions import review_transaction
-from backend.services.pending_edit_service import PendingEditService
+from backend.services.pending_edits.transactions import review_transaction
+from backend.services.pending_edits.service import PendingEditService
 
 
 class AutonomousSubmissionCallbackError(RuntimeError):

@@ -16,7 +16,7 @@ from backend.services.paper_ingestion_service import (
     PaperIngestionService,
 )
 from backend.services.paper_service import PaperService
-from backend.services.pending_edit_service import (
+from backend.services.pending_edits.service import (
     PendingEditError,
     PendingEditService,
     SubmissionRateLimitError,

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from backend.config import get_settings
 from backend.models.database import PendingPaperEdit, ProjectPage
 from backend.services.hf_organization_service import HFOrganizationClient
-from backend.services.pending_edit_mutations import PendingEditMutationService
+from backend.services.pending_edits.mutations import PendingEditMutationService
 from backend.services.x_thread_service import parse_x_post_id
 
 AUTO_REVIEWER = "auto-approve"

@@ -3,7 +3,7 @@ Pending paper edit endpoints.
 
 User submission (`require_user`, lives under ``/me``) and admin review
 (`require_admin`, lives under ``/admin``). See
-``backend.services.pending_edit_service`` for the underlying logic.
+``backend.services.pending_edits.service`` for the underlying logic.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from backend.services.autonomous_submission_service import (
     AutonomousSubmissionCallbackError,
     AutonomousSubmissionDecision,
 )
-from backend.services.pending_edit_service import (
+from backend.services.pending_edits.service import (
     PendingEditAlreadyReviewedError,
     PendingEditConflictError,
     PendingEditError,

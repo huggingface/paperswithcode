@@ -6,7 +6,7 @@ description: Review the outstanding community submissions queue at paperswithcod
 # Review submissions
 
 Signed-in users submit suggestions from paper pages and the "Submit" flows. Most
-paper edits auto-apply (see `backend/services/pending_edit_auto_approval.py`);
+paper edits auto-apply (see `backend/services/pending_edits/auto_approval.py`);
 what stays `pending` needs a human decision:
 
 | `edit_type` | Approve does | Typical volume |

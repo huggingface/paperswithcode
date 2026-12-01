@@ -20,7 +20,7 @@ Code: `backend/services/paper_edit_access.py::PaperEditAccess.lock_account`
 
 Catalog mutation events for auto-approved edits name the submitting contributor as actor (role contributor), not a reviewer, so contributor history and bulk revert by account include them. Manually approved edits are attributed to the reviewing admin.
 
-Code: `backend/services/pending_edit_service.py::PendingEditService._approval_event`
+Code: `backend/services/pending_edits/service.py::PendingEditService._approval_event`
 
 ## Autonomous review run summaries are committed before the mutation
 
@@ -68,13 +68,13 @@ Code: `backend/services/paper_version_refresh_service.py::PaperVersionRefreshSer
 
 Auto-approval trusts a host already used by an existing project page. The SQL LIKE query only narrows candidates; each candidate URL's hostname is then compared exactly, so a host that merely appears in another URL's path or query string earns no trust.
 
-Code: `backend/services/pending_edit_auto_approval.py::PendingEditAutoApproval._host_is_trusted`
+Code: `backend/services/pending_edits/auto_approval.py::PendingEditAutoApproval._host_is_trusted`
 
 ## Legacy benchmark suggestions keep their old payload shape
 
 Benchmark and task names later became free-text administrative fields, but pending benchmark submissions created before that change still carry the older payload shape with `task_ids`. The validator keeps a path for that shape so stored submissions remain reviewable; removing it breaks review of persisted pending edits.
 
-Code: `backend/services/pending_edit_payloads.py::_validate_new_benchmark`
+Code: `backend/services/pending_edits/payloads.py::_validate_new_benchmark`
 
 ## Merged papers reset hf_artifacts_scanned_at
 
@@ -92,7 +92,7 @@ Code: `backend/database/paper_merge.py::merge_external_paper_into_arxiv`
 
 For human-only suggestion types, approval only records the reviewer's decision and an admin creates the entity separately; the one exception is new_organization, whose approval creates the organization. RECORD_ONLY_EDIT_TYPES encodes that split.
 
-Code: `backend/services/pending_edit_service.py::RECORD_ONLY_EDIT_TYPES`
+Code: `backend/services/pending_edits/service.py::RECORD_ONLY_EDIT_TYPES`
 
 ## Paper edit authorization purges expired rows on every start
 
@@ -134,13 +134,13 @@ Code: `backend/services/trending_model_resolution_service.py::TrendingModelResol
 
 Pending evaluation edit proposals are persisted and may predate canonical command validation. Before the first write they are revalidated with validate_payload and rebuilt as canonical evaluation commands, so legacy or malformed stored payloads cannot bypass current validation.
 
-Code: `backend/services/pending_edit_mutations.py::PendingEditMutationService._paper_evaluations`
+Code: `backend/services/pending_edits/mutations.py::PendingEditMutationService._paper_evaluations`
 
 ## Pending evaluation proposals keep a stricter admission policy
 
 Pending evaluation proposals enforce extra structural checks (task_id and dataset_id must be positive ints, metrics shape) before handing data to the canonical Evaluation models, which own field types, URL normalization and patch presence. The checks look redundant but reject malformed proposals the canonical models would coerce.
 
-Code: `backend/services/pending_edit_payloads.py::_validate_evaluation_operation`
+Code: `backend/services/pending_edits/payloads.py::_validate_evaluation_operation`
 
 ## Reference title matching ignores short fingerprints and prefers the longest
 
@@ -154,7 +154,7 @@ Code: `backend/services/paper_reference_service.py::MIN_TITLE_FINGERPRINT_LENGTH
 
 The mass-removal guard holds edits that remove many values in 24 hours. Values the same editor auto-added to the same paper and field in that window are excluded, since taking them back is a correction rather than a removal of others' data.
 
-Code: `backend/services/pending_edit_auto_approval.py::PendingEditAutoApproval._mass_removal`
+Code: `backend/services/pending_edits/auto_approval.py::PendingEditAutoApproval._mass_removal`
 
 ## Rollback compares only sections the edit batch recorded
 

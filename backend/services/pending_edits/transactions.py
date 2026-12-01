@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from sqlalchemy.orm import Session
 
 from backend.models.database import PendingPaperEdit
-from backend.services.pending_edit_errors import (
+from backend.services.pending_edits.errors import (
     PendingEditApplyError,
     PendingEditConflictError,
 )
