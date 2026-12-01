@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from backend.config import Settings, get_settings
+from backend.config import get_settings
 from backend.models.chat import (
     DISPLAY_BLOCKS_ADAPTER,
     sse_event,
@@ -24,7 +24,6 @@ from backend.services.chat_session_service import (
 from backend.services.chat_stream_service import (
     ChatStreamOrchestrator,
     ChatTurnProjection,
-    _private_paper_tool_event,
     _public_poster_tool_event,
 )
 
@@ -198,36 +197,6 @@ def test_sse_event_accepts_posterly_artifact_frames():
     assert json.loads(error[6:-2])["code"] == "poster_validation_failed"
 
 
-def test_sse_event_accepts_private_paper_artifact_draft_frame():
-    artifact_id = "a9129b6f-b758-4ee7-b8df-6a202404d6c2"
-
-    frame = sse_event(
-        "paper_artifact",
-        operation="draft",
-        activated=True,
-        descriptor={
-            "artifact_id": artifact_id,
-            "title": "Private draft",
-            "source_head": None,
-            "preview_head": None,
-            "editing_enabled": False,
-        },
-    )
-
-    assert json.loads(frame[6:-2]) == {
-        "type": "paper_artifact",
-        "operation": "draft",
-        "activated": True,
-        "descriptor": {
-            "artifact_id": artifact_id,
-            "title": "Private draft",
-            "source_head": None,
-            "preview_head": None,
-            "editing_enabled": False,
-        },
-    }
-
-
 def test_poster_tool_events_show_safe_arguments_and_hide_private_evidence():
     call = _public_poster_tool_event(
         "tool_call",
@@ -259,107 +228,6 @@ def test_poster_tool_events_show_safe_arguments_and_hide_private_evidence():
             "truncated": True,
         }
     ]
-
-
-def test_private_paper_tool_events_never_persist_manuscript_content():
-    manuscript = "MANUSCRIPT-CANARY: unpublished theorem proof"
-    events = [
-        _private_paper_tool_event(
-            "tool_call",
-            {
-                "type": "tool_call",
-                "id": "paper-1",
-                "name": "Bash",
-                "args": {"command": f"printf '%s' '{manuscript}' > main.tex"},
-            },
-        ),
-        _private_paper_tool_event(
-            "tool_call_arguments_delta",
-            {
-                "type": "tool_call_arguments_delta",
-                "id": "paper-1",
-                "name": "Bash",
-                "delta": manuscript,
-                "partial_args": {"command": manuscript},
-            },
-        ),
-        _private_paper_tool_event(
-            "tool_result",
-            {
-                "type": "tool_result",
-                "id": "paper-1",
-                "status": "success",
-                "content": [{"type": "text", "text": manuscript}],
-                "results": [{"text": manuscript}],
-            },
-        ),
-    ]
-
-    serialized = json.dumps(events)
-    assert manuscript not in serialized
-    assert all(event["redacted"] is True for event in events)
-
-
-@pytest.mark.parametrize("operation", ["draft", "repair"])
-def test_private_paper_trust_gate_accepts_published_draft_operations(
-    monkeypatch, operation
-):
-    artifact_id = uuid.uuid4()
-    descriptor = {
-        "artifact_id": str(artifact_id),
-        "title": "Private paper",
-        "source_head": None,
-        "preview_head": None,
-        "editing_enabled": True,
-        "repair_attempts_remaining": 3,
-        "repair_exhausted": False,
-        "generation_provenance": None,
-        "display_metadata": {"title": "Private paper"},
-    }
-
-    class DB:
-        def scalar(self, _statement):
-            return SimpleNamespace(id=artifact_id)
-
-    @contextmanager
-    def session_local():
-        yield DB()
-
-    class PaperService:
-        def __init__(self, _db, _settings):
-            pass
-
-        def get_descriptor(self, _owner_id, _session_id):
-            return SimpleNamespace(
-                artifact_id=artifact_id,
-                model_dump=lambda **_kwargs: descriptor,
-            )
-
-    monkeypatch.setattr(
-        chat_stream_service, "db_manager", SimpleNamespace(session_local=session_local)
-    )
-    monkeypatch.setattr(chat_stream_service, "LatexPaperService", PaperService)
-    admission = TurnAdmission(
-        session_id=uuid.uuid4(),
-        turn_id=uuid.uuid4(),
-        user_message_id=uuid.uuid4(),
-        selected_model="test-model",
-        model_route="test-route",
-        sdk_session_id=None,
-        sdk_project_key=None,
-    )
-
-    assert chat_stream_service._trusted_paper_artifact(
-        {"operation": operation, "activated": True, "descriptor": descriptor},
-        ChatOwner(hf_user_id="test-user", hf_username="tester"),
-        admission,
-        Settings(environment="staging"),
-    ) == {
-        "type": "paper_artifact",
-        "operation": operation,
-        "activated": True,
-        "descriptor": descriptor,
-    }
 
 
 def test_poster_tool_argument_stream_sanitizes_before_public_projection():

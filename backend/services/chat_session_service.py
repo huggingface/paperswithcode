@@ -72,7 +72,6 @@ from backend.services.chat_turn_admission import (
     TurnReservationError,
 )
 from backend.services.chat_turn_lifecycle import CLAIMED_STATES
-from backend.services.latex_paper_service import LatexPaperService
 
 if TYPE_CHECKING:
     from backend.services.chat_external_worker_capacity import (
@@ -166,8 +165,6 @@ class TurnAdmission:
     reasoning_effort: str = "high"
     reader_mode: bool = False
     poster_mode: bool = False
-    paper_artifacts_enabled: bool = False
-    paper_descriptor: dict[str, object] | None = None
     fetchable_urls: tuple[str, ...] = ()
     durable_claim: TurnLeaseClaim | None = None
     external_worker_reservation: ExternalWorkerReservation | None = None
@@ -1064,9 +1061,8 @@ class ChatSessionService:
     ) -> TurnAdmission:
         """Rebuild an already-admitted turn from its persisted user message.
 
-        Mode and runtime identity match a fresh admission so stream policy such
-        as private-paper redaction never sees a weaker replayed turn.
-        ``paper_descriptor`` stays empty: only executing turns send it.
+        Mode and runtime identity match a fresh admission so stream policy
+        never sees a weaker replayed turn.
         """
         return TurnAdmission(
             session_id=session.id,
@@ -1096,7 +1092,6 @@ class ChatSessionService:
             reasoning_effort=getattr(existing, "reasoning_effort", "high"),
             reader_mode=mode.reader_mode,
             poster_mode=mode.poster_mode,
-            paper_artifacts_enabled=mode.paper_artifacts_enabled,
             attach_only=attach_only,
             executor_transport=(
                 executor_reservation.transport
@@ -1597,29 +1592,6 @@ class ChatSessionService:
         executor_reservation_revision: int | None = None,
     ) -> TurnAdmission:
         prior = plan.replacement.prior
-        paper_descriptor: dict[str, object] | None = None
-        if mode.paper_artifacts_enabled:
-            artifact = self.db.scalar(
-                select(ChatArtifact).where(
-                    ChatArtifact.session_id == session.id,
-                    ChatArtifact.kind == "latex_paper",
-                )
-            )
-            if artifact is not None:
-                paper_descriptor = {
-                    "artifact_id": str(artifact.id),
-                    "title": artifact.title,
-                    "source_head_version_id": (
-                        str(artifact.source_head_version_id)
-                        if artifact.source_head_version_id
-                        else None
-                    ),
-                    "preview_head_version_id": (
-                        str(artifact.preview_head_version_id)
-                        if artifact.preview_head_version_id
-                        else None
-                    ),
-                }
         return TurnAdmission(
             session_id=session.id,
             turn_id=plan.replacement.turn_id,
@@ -1649,8 +1621,6 @@ class ChatSessionService:
             reasoning_effort=reasoning_effort,
             reader_mode=mode.reader_mode,
             poster_mode=mode.poster_mode,
-            paper_artifacts_enabled=mode.paper_artifacts_enabled,
-            paper_descriptor=paper_descriptor,
             executor_transport=executor_transport,
             executor_reservation_revision=executor_reservation_revision,
             fetchable_urls=fetchable_urls,
@@ -1872,10 +1842,7 @@ class ChatSessionService:
             or qualification is not None
         ) and target_harness == "pi":
             try:
-                require_ordinary_research_mode(
-                    poster_mode=mode.poster_mode,
-                    paper_artifacts_enabled=mode.paper_artifacts_enabled,
-                )
+                require_ordinary_research_mode(poster_mode=mode.poster_mode)
             except UnsupportedChatMode as error:
                 raise ChatServiceError(
                     error.code,
@@ -1887,7 +1854,6 @@ class ChatSessionService:
                     durable_preflight,
                     now=now,
                     poster_mode=mode.poster_mode,
-                    paper_artifacts_enabled=mode.paper_artifacts_enabled,
                 )
             except (TurnJobError, ValueError, SQLAlchemyError) as error:
                 raise self._durable_admission_error(error) from error
@@ -2420,18 +2386,6 @@ class ChatSessionService:
             raise ChatServiceError(
                 "session_busy", 409, "Stop generation before deleting this chat"
             )
-        paper_artifact_ids = list(
-            self.db.scalars(
-                select(ChatArtifact.id).where(
-                    ChatArtifact.session_id == session.id,
-                    ChatArtifact.kind == "latex_paper",
-                )
-            )
-        )
-        if paper_artifact_ids:
-            paper_service = LatexPaperService(self.db, self.settings)
-            for artifact_id in paper_artifact_ids:
-                paper_service.delete_project(owner.hf_user_id, artifact_id)
         if session.sdk_session_id and session.sdk_project_key:
             self.db.execute(
                 delete(ChatSDKTranscriptEntry).where(

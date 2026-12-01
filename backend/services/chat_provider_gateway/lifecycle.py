@@ -155,7 +155,7 @@ def provider_turn_limits(
     )
     if qualification_scope_id is not None:
         return QUALIFICATION_PROVIDER_REQUESTS, QUALIFICATION_PROVIDER_TURN_TOKENS
-    if {"artifact", "paper_grant"} & set(getattr(row, "scopes", ())):
+    if "artifact" in getattr(row, "scopes", ()):
         return MAX_POSTER_PROVIDER_REQUESTS, MAX_POSTER_PROVIDER_TURN_TOKENS
     return MAX_PROVIDER_REQUESTS, MAX_PROVIDER_TURN_TOKENS
 

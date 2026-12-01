@@ -3,15 +3,7 @@ import React from "react";
 
 import type { ArtifactBlock } from "@/lib/chat";
 
-type ArtifactTab = "preview" | "source" | "files";
-
-const ARTIFACT_NAVIGATION_EVENT = "pwc:artifact-navigation";
-
-/** Lets the session shell ask the currently open canvas before replacing its workspace. */
-export function canNavigateAwayFromArtifact(): boolean {
-  if (typeof window === "undefined") return true;
-  return window.dispatchEvent(new Event(ARTIFACT_NAVIGATION_EVENT, { cancelable: true }));
-}
+type ArtifactTab = "preview" | "source";
 
 interface ArtifactPanelState {
   open: boolean;

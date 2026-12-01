@@ -335,32 +335,12 @@ class ChatExternalPiSettings(BaseModel):
 
 
 class ChatArtifactSettings(BaseModel):
-    """Artifacts, Posterly, LaTeX papers, and MCP Apps."""
+    """Artifacts, Posterly, and MCP Apps."""
 
     chat_excalidraw_enabled: bool = Field(default=False)
     chat_mcp_apps_host_enabled: bool = Field(default=False)
     chat_artifacts_enabled: bool = Field(default=False)
     chat_posterly_enabled: bool = Field(default=False)
-    chat_latex_paper_enabled: bool = Field(default=False)
-    chat_latex_paper_timeout_seconds: float = Field(default=600, ge=60, le=600)
-    chat_latex_paper_max_tool_rounds: int = Field(default=12, ge=3, le=20)
-    chat_latex_paper_max_tool_calls: int = Field(default=30, ge=12, le=40)
-    chat_latex_paper_max_direct_search_calls: int = Field(default=8, ge=1, le=8)
-    chat_latex_compiler_jobs_enabled: bool = Field(default=False)
-    chat_latex_compiler_qualification_mode: bool = Field(default=False)
-    chat_latex_compiler_hf_sandbox_image: str = Field(default="", max_length=1000)
-    chat_latex_compiler_hf_sandbox_namespace: str = Field(default="", max_length=128)
-    chat_latex_compiler_hf_sandbox_token: str = Field(default="")
-    chat_latex_compiler_hf_sandbox_flavor: Literal["cpu-basic", "cpu-upgrade"] = Field(
-        default="cpu-upgrade"
-    )
-    chat_latex_compiler_hf_sandbox_idle_timeout_seconds: int = Field(
-        default=180, ge=60, le=600
-    )
-    chat_latex_compiler_hf_sandbox_egress_policy_attestation: str = Field(
-        default="", max_length=128
-    )
-    chat_latex_compiler_signing_private_key: str = Field(default="")
     chat_artifact_shared_preview_enabled: bool = Field(default=False)
     chat_artifact_storage_backend: Literal["local", "hf_bucket"] = Field(
         default="local"

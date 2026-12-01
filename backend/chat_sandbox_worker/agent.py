@@ -7,7 +7,6 @@ import contextlib
 import http.client
 import json
 import os
-import shlex
 import sys
 import time
 from datetime import UTC, date, datetime
@@ -39,7 +38,6 @@ from backend.chat_sandbox_worker.protocol import (
     MAX_RUN_PROMPT_BYTES,
     MAX_WIRE_FRAME_BYTES,
     artifact_events_from_output,
-    paper_events_from_output,
     decode_frame,
     encode_frame,
 )
@@ -52,58 +50,6 @@ from backend.chat_sandbox_worker.tool_policy import (
 )
 
 PUBLIC_TOOL_RESULT_MAX_BYTES = 24 * 1024
-_PAPER_RECEIPT_TRUSTED = "_pwc_paper_receipt_trusted"
-_PAPER_RECEIPT_OPERATION = "_pwc_paper_receipt_operation"
-_PAPER_RECEIPT_OPERATIONS = frozenset({"create", "begin-edit", "draft", "repair"})
-_PAPER_COMMAND_ARGUMENTS = {
-    "create": ("--title",),
-    "begin-edit": (),
-    "draft": ("--directory", "--artifact-id", "--expected-parent-version-id"),
-    "repair": ("--directory", "--artifact-id", "--expected-parent-version-id"),
-    "repair-context": ("--directory",),
-}
-_PAPER_UNSAFE_SHELL_CHARACTERS = frozenset("\\\r\n;&|<>()`$*?[]{}!~")
-
-
-def _has_unsafe_paper_shell_syntax(command: str) -> bool:
-    """Reject shell control syntax while permitting quoted literal metadata."""
-
-    quote: str | None = None
-    for character in command:
-        if quote is not None:
-            if character == quote:
-                quote = None
-            elif quote == '"' and character in "\\`$":
-                return True
-            continue
-        if character in {"'", '"'}:
-            quote = character
-        elif character in _PAPER_UNSAFE_SHELL_CHARACTERS:
-            return True
-    return quote is not None
-
-
-def _pwc_paper_command(command: str) -> str | None:
-    """Recognize one direct, documented pwc-paper invocation only."""
-    if _has_unsafe_paper_shell_syntax(command):
-        return None
-    try:
-        arguments = shlex.split(command, posix=True, comments=False)
-    except ValueError:
-        return None
-    if len(arguments) < 2 or arguments[0] != "pwc-paper":
-        return None
-    operation = arguments[1]
-    flags = _PAPER_COMMAND_ARGUMENTS.get(operation)
-    if flags is None or len(arguments) != 2 + len(flags) * 2:
-        return None
-    seen: set[str] = set()
-    for index in range(2, len(arguments), 2):
-        flag, value = arguments[index : index + 2]
-        if flag not in flags or flag in seen or not value or value.startswith("--"):
-            return None
-        seen.add(flag)
-    return operation if len(seen) == len(flags) else None
 
 
 async def _current_task_catalog() -> str | None:
@@ -140,21 +86,10 @@ def _sdk_event_policy(hooks: "WorkerToolHooks") -> SDKEventPolicy:
         if block.is_error and event.get("status") == "success":
             event = {
                 **event,
-                _PAPER_RECEIPT_TRUSTED: False,
-                _PAPER_RECEIPT_OPERATION: None,
                 "status": "error",
                 "metadata": {**(event.get("metadata") or {}), "exit_code": 1},
             }
             hooks.budget.web_search_failed = True
-        receipt_operation = _trusted_paper_receipt_operation(event)
-        if receipt_operation is not None and not block.is_error:
-            output = _response_text(event.get("content"))
-            if any(
-                paper_event.get("operation") == receipt_operation
-                and paper_event.get("activated") is True
-                for paper_event in paper_events_from_output(output)
-            ):
-                hooks.activate_paper(hooks.settings)
         return event
 
     return SDKEventPolicy(
@@ -212,18 +147,6 @@ def _response_text(value: Any) -> str:
             if isinstance(value.get(key), str):
                 return value[key]
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _trusted_paper_receipt_operation(event: dict[str, Any]) -> str | None:
-    operation = event.get(_PAPER_RECEIPT_OPERATION)
-    if (
-        event.get(_PAPER_RECEIPT_TRUSTED) is True
-        and event.get("status") == "success"
-        and isinstance(operation, str)
-        and operation in _PAPER_RECEIPT_OPERATIONS
-    ):
-        return operation
-    return None
 
 
 def _web_search_request(query: str) -> dict[str, Any]:
@@ -338,8 +261,6 @@ class WorkerToolHooks:
             * 1000
         )
         self.results: dict[str, dict[str, Any]] = {}
-        self.paper_activated = False
-        self.paper_command_ids: dict[str, str] = {}
 
     def reset(
         self,
@@ -384,19 +305,6 @@ class WorkerToolHooks:
             * 1000
         )
         self.results.clear()
-        self.paper_activated = False
-        self.paper_command_ids.clear()
-
-    def activate_paper(self, settings: WorkerSettings) -> None:
-        if self.paper_activated:
-            return
-        self.paper_activated = True
-        self.budget.maximum_calls = settings.chat_latex_paper_max_tool_calls
-        self.budget.maximum_rounds = settings.chat_latex_paper_max_tool_rounds
-        self.budget.maximum_direct_searches = (
-            settings.chat_latex_paper_max_direct_search_calls
-        )
-        self.bash_timeout_ms = round(settings.chat_latex_paper_timeout_seconds * 1000)
 
     async def pre(self, hook_input: dict, tool_use_id: str | None, _context: Any):
         tool_id = tool_use_id or str(hook_input.get("tool_use_id") or "")
@@ -429,13 +337,6 @@ class WorkerToolHooks:
                 ),
                 self.bash_timeout_ms,
             )
-            paper_command = (
-                _pwc_paper_command(command) if isinstance(command, str) else None
-            )
-            if paper_command is not None:
-                updated["timeout"] = max(updated["timeout"], 130_000)
-                if paper_command in _PAPER_RECEIPT_OPERATIONS:
-                    self.paper_command_ids[tool_id] = paper_command
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -458,15 +359,7 @@ class WorkerToolHooks:
             status="error" if is_error else "success",
             exit_code=1 if is_error else 0,
         )
-        receipt_operation = self.paper_command_ids.get(tool_id)
-        trusted_paper_receipt = (
-            name == "Bash" and receipt_operation is not None and not is_error
-        )
-        if trusted_paper_receipt:
-            event[_PAPER_RECEIPT_TRUSTED] = True
-            event[_PAPER_RECEIPT_OPERATION] = receipt_operation
         self.results[tool_id] = event
-        self.paper_command_ids.pop(tool_id, None)
         bounded = event["content"][0]["text"]
         if name == "Bash" and isinstance(original, dict):
             updated: Any = dict(original)
@@ -504,7 +397,6 @@ class WorkerToolHooks:
         self.results[tool_id] = self.budget.result(
             tool_id, error, status="error", exit_code=1
         )
-        self.paper_command_ids.pop(tool_id, None)
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PostToolUseFailure",
@@ -538,12 +430,6 @@ def _validate_run_frame(
     poster_mode = frame.get("poster_mode", False)
     if not isinstance(poster_mode, bool):
         raise ValueError("Invalid poster mode")
-    paper_artifacts_enabled = frame.get("paper_artifacts_enabled", False)
-    paper_descriptor = frame.get("paper_descriptor")
-    if not isinstance(paper_artifacts_enabled, bool) or (
-        paper_descriptor is not None and not isinstance(paper_descriptor, dict)
-    ):
-        raise ValueError("Invalid paper authorization")
     reasoning_effort = str(frame.get("reasoning_effort") or "high")
     if reasoning_effort not in {"low", "medium", "high", "max"}:
         raise ValueError("Invalid reasoning effort")
@@ -583,8 +469,6 @@ def _options(
     web_search_enabled: bool = False,
     reader_mode: bool = False,
     poster_mode: bool = False,
-    paper_artifacts_enabled: bool = False,
-    paper_descriptor: dict | None = None,
     hf_username: str = "unknown",
     current_date: date | None = None,
     finalizing: bool = False,
@@ -599,8 +483,6 @@ def _options(
         web_search_enabled=web_search_enabled,
         reader_mode=reader_mode,
         posterly_enabled=poster_mode,
-        paper_artifacts_enabled=paper_artifacts_enabled,
-        paper_descriptor=paper_descriptor,
         selected_model=model,
         hf_username=hf_username,
         current_date=current_date,
@@ -743,14 +625,7 @@ async def _adapt_messages(
             if event["type"] != "tool_result":
                 yield event
                 continue
-            receipt_operation = _trusted_paper_receipt_operation(event)
-            trusted_paper_receipt = receipt_operation is not None
-            public_event = {
-                key: value
-                for key, value in event.items()
-                if key not in {_PAPER_RECEIPT_TRUSTED, _PAPER_RECEIPT_OPERATION}
-            }
-            raw_event = _public_tool_result_event(public_event)
+            raw_event = _public_tool_result_event(event)
             yield raw_event
             output = "".join(
                 str(part.get("text") or "")
@@ -759,10 +634,6 @@ async def _adapt_messages(
             )
             for artifact_event in artifact_events_from_output(output):
                 yield {"v": 1, "request_id": request_id, **artifact_event}
-            if trusted_paper_receipt:
-                for paper_event in paper_events_from_output(output):
-                    if paper_event.get("operation") == receipt_operation:
-                        yield {"v": 1, "request_id": request_id, **paper_event}
     for event in terminal_events:
         yield event
 
@@ -781,8 +652,6 @@ async def stream_turn(frame: dict[str, Any], settings: WorkerSettings):
         _fetchable_urls,
         hf_username,
     ) = _validate_run_frame(frame)
-    paper_artifacts_enabled = frame.get("paper_artifacts_enabled", False)
-    paper_descriptor = frame.get("paper_descriptor")
     hooks = WorkerToolHooks(
         settings,
         prompt,
@@ -802,8 +671,6 @@ async def stream_turn(frame: dict[str, Any], settings: WorkerSettings):
         web_search_enabled=web_search_enabled,
         reader_mode=reader_mode,
         poster_mode=poster_mode,
-        paper_artifacts_enabled=paper_artifacts_enabled,
-        paper_descriptor=paper_descriptor,
         hf_username=hf_username,
         task_catalog_text=task_catalog_text,
     )
@@ -828,7 +695,7 @@ async def stream_turn(frame: dict[str, Any], settings: WorkerSettings):
         session_id = value
 
     try:
-        async with asyncio.timeout_at(deadline) as timeout:
+        async with asyncio.timeout_at(deadline):
             async for event in _adapt_messages(
                 stream,
                 request_id=request_id,
@@ -836,12 +703,6 @@ async def stream_turn(frame: dict[str, Any], settings: WorkerSettings):
                 adapter=adapter,
                 on_session_id=record_session,
             ):
-                if hooks.paper_activated:
-                    deadline = max(
-                        deadline,
-                        time.monotonic() + settings.chat_latex_paper_timeout_seconds,
-                    )
-                    timeout.reschedule(deadline)
                 if event.get("type") == "_execution_limit":
                     limited = True
                 elif event.get("type") == "done":
@@ -1029,8 +890,6 @@ class PersistentAgent:
         self.web_search_enabled = False
         self.reader_mode = False
         self.poster_mode = False
-        self.paper_artifacts_enabled = False
-        self.paper_descriptor: dict | None = None
         self.hf_username = "unknown"
         self.current_date: date | None = None
         self.finalizing = False
@@ -1044,8 +903,6 @@ class PersistentAgent:
         web_search_enabled: bool = False,
         reader_mode: bool = False,
         poster_mode: bool = False,
-        paper_artifacts_enabled: bool = False,
-        paper_descriptor: dict | None = None,
         hf_username: str = "unknown",
         current_date: date | None = None,
         finalizing: bool = False,
@@ -1066,8 +923,6 @@ class PersistentAgent:
             or web_search_enabled != self.web_search_enabled
             or reader_mode != self.reader_mode
             or poster_mode != self.poster_mode
-            or paper_artifacts_enabled != self.paper_artifacts_enabled
-            or paper_descriptor != self.paper_descriptor
             or hf_username != self.hf_username
             or rendered_date != self.current_date
             or finalizing != self.finalizing
@@ -1102,8 +957,6 @@ class PersistentAgent:
         self.web_search_enabled = web_search_enabled
         self.reader_mode = reader_mode
         self.poster_mode = poster_mode
-        self.paper_artifacts_enabled = paper_artifacts_enabled
-        self.paper_descriptor = paper_descriptor
         self.hf_username = hf_username
         self.current_date = rendered_date
         self.finalizing = finalizing
@@ -1117,8 +970,6 @@ class PersistentAgent:
                 web_search_enabled=web_search_enabled,
                 reader_mode=reader_mode,
                 poster_mode=poster_mode,
-                paper_artifacts_enabled=paper_artifacts_enabled,
-                paper_descriptor=paper_descriptor,
                 hf_username=hf_username,
                 current_date=rendered_date,
                 finalizing=finalizing,
@@ -1144,8 +995,6 @@ class PersistentAgent:
             _fetchable_urls,
             hf_username,
         ) = _validate_run_frame(frame)
-        paper_artifacts_enabled = frame.get("paper_artifacts_enabled", False)
-        paper_descriptor = frame.get("paper_descriptor")
         deadline = time.monotonic() + (
             self.settings.chat_posterly_timeout_seconds
             if poster_mode
@@ -1158,8 +1007,6 @@ class PersistentAgent:
             web_search_enabled=web_search_enabled,
             reader_mode=reader_mode,
             poster_mode=poster_mode,
-            paper_artifacts_enabled=paper_artifacts_enabled,
-            paper_descriptor=paper_descriptor,
             hf_username=hf_username,
             task_catalog_text=task_catalog_text,
         )
@@ -1179,7 +1026,7 @@ class PersistentAgent:
         limited = False
         research_done: dict[str, Any] | None = None
         research_failure: dict[str, Any] | None = None
-        async with asyncio.timeout_at(deadline) as timeout:
+        async with asyncio.timeout_at(deadline):
             async for event in _adapt_messages(
                 self._response_messages(),
                 request_id=request_id,
@@ -1187,13 +1034,6 @@ class PersistentAgent:
                 adapter=adapter,
                 on_session_id=self._record_session_id,
             ):
-                if self.hooks.paper_activated:
-                    deadline = max(
-                        deadline,
-                        time.monotonic()
-                        + self.settings.chat_latex_paper_timeout_seconds,
-                    )
-                    timeout.reschedule(deadline)
                 if event.get("type") == "_execution_limit":
                     limited = True
                 elif event.get("type") == "done":

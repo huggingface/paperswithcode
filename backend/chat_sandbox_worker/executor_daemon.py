@@ -50,7 +50,6 @@ READONLY_PATHS = frozenset(
         Path("/opt/pwc/HF_CLI_SKILL.md"),
         Path("/opt/pwc/S2_CLI_SKILL.md"),
         Path("/opt/pwc/POSTERLY_PUBLISH.md"),
-        Path("/opt/pwc/PAPER_AUTHORING.md"),
         Path("/opt/posterly/SKILL.md"),
     }
 )

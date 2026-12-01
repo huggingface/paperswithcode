@@ -451,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
                 f"artifact-publish?publication_id={publication_id}", declared_length
             )
             return
-        maximum_body = 3 * 1024 * 1024 if path == "/paper" else 512 * 1024
+        maximum_body = 512 * 1024
         if path in {"/v1/messages", "/v1/responses"}:
             maximum_body = MODEL_REQUEST_MAX_BYTES
         length = min(declared_length, maximum_body)
@@ -483,9 +483,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/artifact-prepare":
             self._forward("artifact-prepare", body)
-            return
-        if path == "/paper":
-            self._forward("paper", body)
             return
         if path == "/web-search":
             try:

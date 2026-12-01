@@ -55,10 +55,8 @@ vi.mock("@/components/chat/ChatConversation", () => ({
 }));
 vi.mock("@/components/chat/useArtifactPanel", () => ({
   ArtifactPanelProvider: ({ children }: { children: ReactNode }) => children,
-  canNavigateAwayFromArtifact: () => true,
 }));
 vi.mock("@/components/chat/ArtifactWorkspace", () => ({ ArtifactWorkspace: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/components/chat/LatexPaperArtifact", () => ({ LatexPaperArtifact: ({ descriptor }: { descriptor: { title: string } }) => <aside>{descriptor.title}</aside> }));
 vi.mock("@/components/chat/ChatSharing", () => ({ ChatSharing: () => null }));
 import ChatView from "@/views/ChatView";
 import { chatApi } from "@/lib/api/chat";
@@ -128,7 +126,7 @@ describe("selected conversation and active turn ownership", () => {
     });
   });
 
-  it("buffers a background answer and scopes title, artifact, and busy state when returning", async () => {
+  it("buffers a background answer and scopes title and busy state when returning", async () => {
     const background = deferred<void>();
     const finish = deferred<void>();
     mocks.stream.mockImplementation(async function* () {
@@ -136,7 +134,6 @@ describe("selected conversation and active turn ownership", () => {
       yield { type: "answer_delta", text: "First chunk" };
       await background.promise;
       yield { type: "session_title_done", title: "Streamed A title" };
-      yield { type: "paper_artifact", descriptor: { artifact_id: "artifact-a", title: "A paper artifact" } };
       yield { type: "answer_delta", text: " plus background chunk" };
       await finish.promise;
       yield { type: "done", followups: [], finish_reason: "success" };
@@ -150,7 +147,6 @@ describe("selected conversation and active turn ownership", () => {
     expect(screen.queryByText("Stop selected turn")).not.toBeInTheDocument();
     await act(async () => background.resolve());
     expect(screen.getByTestId("transcript")).toHaveTextContent("b saved question");
-    expect(screen.queryByText("A paper artifact")).not.toBeInTheDocument();
     expect(document.querySelector(".chat-topbar-title")).toHaveTextContent("b title");
     mocks.frames = [];
     fireEvent.click(screen.getByText("Visit a"));
@@ -158,7 +154,6 @@ describe("selected conversation and active turn ownership", () => {
     expect(mocks.frames.filter(frame => frame.path === "/chat/a")
       .some(frame => frame.text.includes("b saved question"))).toBe(false);
     expect(screen.getByText("Stop selected turn")).toBeInTheDocument();
-    expect(screen.getByText("A paper artifact")).toBeInTheDocument();
     expect(document.querySelector(".chat-topbar-title")).toHaveTextContent("Streamed A title");
     expect(mocks.stream).toHaveBeenCalledTimes(1);
     await act(async () => finish.resolve());

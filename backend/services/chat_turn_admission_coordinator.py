@@ -104,12 +104,8 @@ class ChatTurnAdmissionCoordinator:
         *,
         now: datetime,
         poster_mode: bool = False,
-        paper_artifacts_enabled: bool = False,
     ) -> DurableAdmissionPreflight:
-        require_ordinary_research_mode(
-            poster_mode=poster_mode,
-            paper_artifacts_enabled=paper_artifacts_enabled,
-        )
+        require_ordinary_research_mode(poster_mode=poster_mode)
         if preflight.existing_job is not None:
             return preflight
         try:

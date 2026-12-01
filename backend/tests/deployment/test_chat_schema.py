@@ -88,7 +88,6 @@ class _ChatSchemaDB:
             if self.include_artifact_foundation:
                 names += (
                     "chat_artifacts",
-                    "chat_latex_paper_versions",
                     "chat_feedback",
                 )
             if self.include_durable_schema:

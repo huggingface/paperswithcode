@@ -126,7 +126,7 @@ for (const mode of ["timeout", "timeout-reject", "stop", "stop-reject", "compact
     try {
       await worker.run({ request_id: "test", chat_session_id: "chat", prompt: "Continue",
         model: "test", resume: null, web_search_enabled: false, reader_mode: false,
-        poster_mode: false, paper_artifacts_enabled: false, reasoning_effort: "max", hf_username: "test" });
+        poster_mode: false, reasoning_effort: "max", hf_username: "test" });
       assert.equal(prompts, 2);
       assert.equal(JSON.stringify(manager.getEntries()), before);
       assert.equal(events.filter((event) => event.type === "done").length, 0);
@@ -178,7 +178,7 @@ test("a length-limited answer without tools can continue without forced compacti
   Reflect.set(worker, "open", async () => {});
   await worker.run({ request_id: "test", chat_session_id: "chat", prompt: "Explain this",
     model: "test", resume: null, web_search_enabled: false, reader_mode: false,
-    poster_mode: false, paper_artifacts_enabled: false, reasoning_effort: "max", hf_username: "test" });
+    poster_mode: false, reasoning_effort: "max", hf_username: "test" });
   assert.equal(prompts, 2);
   assert.equal(compactions, 0);
   assert.deepEqual(thinkingLevels, ["high", "max"]);
@@ -216,7 +216,7 @@ test("first reader request is fitted before dispatch and recovery", async () => 
   Reflect.set(worker, "open", async () => {});
   await worker.run({ request_id: "test", chat_session_id: "chat", prompt: original,
     model: "test", resume: null, web_search_enabled: false, reader_mode: true,
-    poster_mode: false, paper_artifacts_enabled: false, reasoning_effort: "low", hf_username: "test" });
+    poster_mode: false, reasoning_effort: "low", hf_username: "test" });
   assert.ok(dispatched.length < original.length / 2);
   assert.ok(dispatched.includes('<viewer_context page="9" />'));
   assert.ok(dispatched.endsWith('<user_request>Explain in simple terms</user_request>'));
@@ -288,7 +288,7 @@ async function failoverHarness(behaviours: Behaviour[], fallback: typeof FALLBAC
     model: "gpt-6-luna", provider_protocol: "openai-responses", resume: null,
     agent_session_id: "30000000-0000-4000-8000-000000000001", user_files_enabled: true,
     web_search_enabled: false, reader_mode: false, poster_mode: false,
-    paper_artifacts_enabled: false, reasoning_effort: "medium", hf_username: "test",
+    reasoning_effort: "medium", hf_username: "test",
     ...(fallback ? { provider_fallback: fallback } : {}) });
   return { events, manager, leafBefore, prompts, opened };
 }

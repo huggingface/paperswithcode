@@ -9,7 +9,6 @@ import {
   excalidrawElementsTooLarge,
   serializeExcalidrawElements,
 } from "./mcp_app_registry.js";
-import { parsePwcPaperCommand, type PaperReceiptOperation } from "./paper_command.js";
 
 const ANSWER_NOW =
   "Execution limit reached. Do not call more tools. Answer now from the evidence already gathered.";
@@ -27,29 +26,7 @@ const INLINED_CLI_GUIDES = new Set([
 const READABLE_GUIDES = new Set([
   "/opt/posterly/SKILL.md",
   "/opt/pwc/POSTERLY_PUBLISH.md",
-  "/opt/pwc/PAPER_AUTHORING.md",
 ]);
-const PAPER_PREFIX = "@@PWC_PAPER@@";
-
-function isPaperOperation(value: unknown): boolean {
-  return value === "create" || value === "begin-edit" || value === "draft" || value === "repair";
-}
-
-function isPaperActivation(value: string, expectedOperation: PaperReceiptOperation): boolean {
-  const line = value.split(/\r?\n/u).find((item) => item.startsWith(PAPER_PREFIX));
-  if (!line || Buffer.byteLength(line) > 16_384) return false;
-  try {
-    const receipt = JSON.parse(line.slice(PAPER_PREFIX.length)) as Record<string, unknown>;
-    return receipt.operation === expectedOperation
-      && isPaperOperation(receipt.operation)
-      && receipt.activated === true
-      && receipt.paper !== null
-      && typeof receipt.paper === "object";
-  } catch {
-    return false;
-  }
-}
-
 /** Deterministic JSON with keys sorted at every depth, so equal arguments share one key. */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
@@ -98,10 +75,6 @@ export interface PolicyOptions {
   posterlyMaximumResultBytes?: number;
   posterlyMaximumTurnOutputBytes?: number;
   posterlyTimeoutSeconds?: number;
-  paperMaximumCalls?: number;
-  paperMaximumRounds?: number;
-  paperMaximumDirectSearches?: number;
-  paperTimeoutSeconds?: number;
 }
 
 export class PolicyController {
@@ -119,9 +92,7 @@ export class PolicyController {
   answerAfterClose = false;
   systemPrompt = "";
   posterMode = false;
-  paperActivated = false;
   private active = new Set<string>();
-  private paperCommandIds = new Map<string, PaperReceiptOperation>();
   private callKeys = new Map<string, string>();
   private failedCalls = new Set<string>();
 
@@ -131,7 +102,6 @@ export class PolicyController {
     this.webSearchEnabled = webSearchEnabled;
     this.systemPrompt = systemPrompt;
     this.posterMode = posterMode;
-    this.paperActivated = false;
     this.calls = 0;
     this.rounds = 0;
     this.searches = 0;
@@ -144,7 +114,6 @@ export class PolicyController {
     this.answerProduced = false;
     this.answerAfterClose = false;
     this.active.clear();
-    this.paperCommandIds.clear();
     this.callKeys.clear();
     this.failedCalls.clear();
   }
@@ -165,7 +134,7 @@ export class PolicyController {
 
   /** Catalog research turns rely on PwC MCP tools alone; no sandbox, CLI, or shell. */
   mcpOnlyResearch(): boolean {
-    return pwcMcpEnabled() && Boolean(this.options.catalogEnabled) && !this.posterMode && !this.paperActivated;
+    return pwcMcpEnabled() && Boolean(this.options.catalogEnabled) && !this.posterMode;
   }
 
   private deny(id: string, reason: string): string {
@@ -176,8 +145,8 @@ export class PolicyController {
   authorize(id: string, name: string, input: Record<string, unknown>): string | undefined {
     if (!this.active.size) this.rounds += 1;
     this.active.add(id);
-    const maximumRounds = this.posterMode ? (this.options.posterlyMaximumRounds ?? 20) : this.paperActivated ? (this.options.paperMaximumRounds ?? 12) : this.options.maximumRounds;
-    const maximumCalls = this.posterMode ? (this.options.posterlyMaximumCalls ?? 40) : this.paperActivated ? (this.options.paperMaximumCalls ?? 30) : this.options.maximumCalls;
+    const maximumRounds = this.posterMode ? (this.options.posterlyMaximumRounds ?? 20) : this.options.maximumRounds;
+    const maximumCalls = this.posterMode ? (this.options.posterlyMaximumCalls ?? 40) : this.options.maximumCalls;
     if (this.toolingClosed || this.rounds > maximumRounds || this.calls >= maximumCalls) {
       this.toolingClosed = true;
       return this.deny(id, ANSWER_NOW);
@@ -196,12 +165,9 @@ export class PolicyController {
     }
     if (this.mcpOnlyResearch() && (name === "bash" || name === "read")) {
       // Catalog research runs entirely through the PwC MCP tools. The sandbox
-      // stays reachable only for poster and paper authoring work.
-      const command = typeof input.command === "string" ? input.command : "";
+      // stays reachable only for poster work.
       const requested = typeof input.path === "string" ? input.path : "";
-      const authoring = name === "bash"
-        ? Boolean(parsePwcPaperCommand(command))
-        : READABLE_GUIDES.has(path.resolve("/workspace", requested));
+      const authoring = name === "read" && READABLE_GUIDES.has(path.resolve("/workspace", requested));
       if (!authoring) return this.deny(id, MCP_ONLY);
     }
     if ((name === "read_me" || name === "create_view") && !this.options.excalidrawEnabled) {
@@ -246,20 +212,12 @@ export class PolicyController {
       const command = typeof input.command === "string" ? input.command : "";
       if (!command) return this.deny(id, "Invalid Bash command.");
       input.timeout = Math.min(
-        this.posterMode ? (this.options.posterlyTimeoutSeconds ?? 600) : this.paperActivated ? (this.options.paperTimeoutSeconds ?? 600) : this.options.bashTimeoutSeconds,
-        typeof input.timeout === "number" ? input.timeout : (this.posterMode ? (this.options.posterlyTimeoutSeconds ?? 600) : this.paperActivated ? (this.options.paperTimeoutSeconds ?? 600) : this.options.bashTimeoutSeconds),
+        this.posterMode ? (this.options.posterlyTimeoutSeconds ?? 600) : this.options.bashTimeoutSeconds,
+        typeof input.timeout === "number" ? input.timeout : (this.posterMode ? (this.options.posterlyTimeoutSeconds ?? 600) : this.options.bashTimeoutSeconds),
       );
-      const paperCommand = parsePwcPaperCommand(command);
-      if (paperCommand) {
-        input.timeout = Math.max(Number(input.timeout), 130);
-        if (paperCommand.receiptOperation) {
-          this.paperCommandIds.set(id, paperCommand.receiptOperation);
-        }
-      }
     }
     if (name === "pwc_search" || name === "pwc_search_papers" || (name === "pwc_list_papers" && Boolean(input.search)) || (name === "bash" && SEARCH.test(String(input.command)))) {
-      const maximumSearches = this.paperActivated ? (this.options.paperMaximumDirectSearches ?? 8) : this.options.maximumDirectSearches;
-      if (this.searches >= maximumSearches) {
+      if (this.searches >= this.options.maximumDirectSearches) {
         this.toolingClosed = true;
         return this.deny(id, ANSWER_NOW);
       }
@@ -305,11 +263,6 @@ export class PolicyController {
     const remaining = Math.max(0, maximumTurnOutputBytes - this.outputBytes);
     const bounded = clean(raw, Math.min(remaining, maximumResultBytes));
     this.outputBytes += Buffer.byteLength(bounded.text);
-    const receiptOperation = this.paperCommandIds.get(id);
-    this.paperCommandIds.delete(id);
-    if (!isError && receiptOperation && isPaperActivation(bounded.text, receiptOperation)) {
-      this.paperActivated = true;
-    }
     return {
       content: [{ type: "text", text: bounded.text }],
       ...(bounded.truncated ? { isError: false } : {}),

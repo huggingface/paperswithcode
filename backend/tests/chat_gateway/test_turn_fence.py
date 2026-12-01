@@ -222,7 +222,6 @@ GATEWAY_CASES = [
         {"paper_route_id": "2401.00001"},
         {},
     ),
-    ("paper", "/paper", {"operation": "create", "title": "Draft"}, {}),
     (
         "artifact_publish",
         "/artifact-publish?publication_id=publication-1",
@@ -301,8 +300,6 @@ def _install_downstream_sentinel(monkeypatch, name, reached, db):
         monkeypatch.setattr(gateway.ChatPiTranscriptService, "load_session", hit)
     elif name == "artifact_prepare":
         monkeypatch.setattr(gateway.ChatPaperContextService, "prepare_one", hit)
-    elif name == "paper":
-        db.on_get = hit
     elif name == "artifact_publish":
         monkeypatch.setattr(gateway.tempfile, "mkstemp", hit)
     else:
@@ -326,8 +323,6 @@ def test_every_gateway_entry_forwards_the_exact_claim_before_downstream_work(
     settings.chat_pwc_mcp_enabled = True
     settings.chat_artifacts_enabled = True
     settings.chat_posterly_enabled = True
-    settings.chat_latex_paper_enabled = True
-    settings.chat_latex_compiler_jobs_enabled = True
     settings.chat_openai_direct_enabled = True
     settings.openai_api_key = "test-openai-key"
     settings.chat_openai_model = "gpt-5.6"
@@ -351,7 +346,6 @@ def test_every_gateway_entry_forwards_the_exact_claim_before_downstream_work(
             "hf_catalog",
             "session_store",
             "artifact",
-            "paper",
             "external_turn",
         ],
         owner_hash="a" * 64,

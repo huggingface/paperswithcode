@@ -33,8 +33,6 @@ PROMPT_INPUTS = (
     "backend/chat_sandbox_worker/__init__.py",
     "backend/chat_sandbox_worker/render_pi_prompt_asset.py",
     "backend/chat_sandbox_worker/prompt.py",
-    "backend/chat_sandbox_worker/PAPER_AUTHORING_PROMPT.md",
-    "backend/chat_sandbox_worker/PAPER_AUTHORING.md",
     "backend/chat_sandbox_worker/PWC_CLI_SKILL.md",
     "backend/chat_sandbox_worker/PWC_MCP_SKILL.md",
     "backend/chat_sandbox_worker/HF_CLI_SKILL.md",
