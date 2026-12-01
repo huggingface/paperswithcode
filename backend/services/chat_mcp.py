@@ -11,6 +11,7 @@ from typing import Any
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 from sqlalchemy import desc
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.services.paper_presenter import PaperPresenter
@@ -23,6 +24,7 @@ from backend.models.database import (
     Paper as DBPaper,
     PaperConference as DBPaperConference,
 )
+from backend.utils.exceptions import DatabaseError
 from backend.utils.urls import get_paper_route_identifier
 from backend.services.chat_web_search_service import (
     WebSearchError,
@@ -249,7 +251,7 @@ def create_papers_mcp_server(
                 "content": [{"type": "text", "text": "Invalid paper search request."}],
                 "is_error": True,
             }
-        except Exception as exc:
+        except (SQLAlchemyError, DatabaseError) as exc:
             logger.warning("paper search tool failed: %s", type(exc).__name__)
             return {
                 "content": [{"type": "text", "text": "Paper search is unavailable."}],

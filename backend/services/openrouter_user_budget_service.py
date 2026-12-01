@@ -10,7 +10,7 @@ import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -890,7 +890,7 @@ def parse_provider_cost_microusd(value: object) -> int | None:
         return None
     try:
         cost = Decimal(str(value))
-    except Exception:
+    except InvalidOperation:
         return None
     if not cost.is_finite() or cost < 0:
         return None
