@@ -27,6 +27,7 @@ from backend.models.database import (
     PaperTask,
 )
 from backend.services import codex_curation_callback_service as callback_module
+from backend.services.curation_callback_rules import CodexCurationPaperNotFoundError
 from backend.services.curation_job_policy import (
     PI_CURATOR_COMMAND,
     PI_SHADOW_TRIGGER,
@@ -246,7 +247,7 @@ def test_full_pi_pool_skips_the_pair_instead_of_queueing(monkeypatch):
 @pytest.mark.parametrize(
     "error",
     [
-        callback_module.CodexCurationPaperNotFoundError("Paper not found"),
+        CodexCurationPaperNotFoundError("Paper not found"),
         OperationalError("SELECT", {}, Exception("catalog unavailable")),
     ],
 )

@@ -466,7 +466,7 @@ class CurationDispatcher:
                 shadow.finished_at = _now()
                 db.commit()
                 continue
-            from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
+            from backend.services.curation_callback_rules import (
                 CodexCurationPaperNotFoundError,
             )
 
@@ -486,7 +486,7 @@ class CurationDispatcher:
     def _shadow_context(
         self, db: Session, settings: Settings, codex_row: PaperCurationJob
     ) -> dict:
-        from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
+        from backend.services.codex_curation_callback_service import (
             CodexCurationCallbackService,
         )
 
@@ -538,7 +538,7 @@ class CurationDispatcher:
         if active >= settings.curation_pi_shadow_max_active:
             logger.info("Pi shadow pool full; skipped pairing job %s", codex_row.id)
             return
-        from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
+        from backend.services.curation_callback_rules import (
             CodexCurationPaperNotFoundError,
         )
 

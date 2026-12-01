@@ -43,6 +43,8 @@ from backend.services.curation_runner import is_pi_shadow
 from backend.services.paper_curation_jobs import codex_paper_job_service
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
+)
+from backend.services.curation_callback_rules import (
     CodexCurationEnrichmentNotAllowedError,
     CodexCurationEnrichmentRequiredError,
     CodexCurationEvaluationPaperMismatchError,

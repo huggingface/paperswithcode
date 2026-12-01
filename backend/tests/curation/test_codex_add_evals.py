@@ -780,14 +780,7 @@ def test_scoped_enrichment_queues_thumbnail_without_web_process_mutation(monkeyp
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="enrich-paper",
-        status="running",
-        applied_at=None,
-        paper_id=42,
-        trigger="admin",
-        runner="codex",
-    )
+    row = job_row(kind="enrich-paper", status="running", applied_at=None, paper_id=42)
     paper = SimpleNamespace(thumbnail_url=None, urls_extracted=False)
 
     class Database:
@@ -846,14 +839,7 @@ def test_enrichment_relations_and_thumbnail_enqueue_commit_atomically(monkeypatc
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="enrich-paper",
-        status="running",
-        applied_at=None,
-        paper_id=42,
-        trigger="admin",
-        runner="codex",
-    )
+    row = job_row(kind="enrich-paper", status="running", applied_at=None, paper_id=42)
     paper = SimpleNamespace(thumbnail_url=None, urls_extracted=False)
     calls = []
 
@@ -919,6 +905,11 @@ def test_late_invalid_enrichment_input_rolls_back_before_enqueue(monkeypatch):
         paper_id=42,
         trigger="admin",
         runner="codex",
+        parent_workflow_id=None,
+        context_snapshot=None,
+        url_candidates=None,
+        validation_summary=None,
+        submitted_at=None,
     )
     paper = SimpleNamespace(
         thumbnail_url=None, urls_extracted=False, tasks_changed=False
@@ -978,7 +969,7 @@ def test_late_invalid_enrichment_input_rolls_back_before_enqueue(monkeypatch):
     assert database.commits == 0
     assert paper.tasks_changed is False
     assert not hasattr(row, "thumbnail_status")
-    assert not hasattr(row, "submitted_at")
+    assert row.submitted_at is None
 
 
 def test_admin_can_list_curation_queue(monkeypatch):
