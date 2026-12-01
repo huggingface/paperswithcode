@@ -662,7 +662,7 @@ def recent_log_status(job: CronJobDefinition, now: datetime) -> Dict[str, Any]:
         return latest_status
 
     for days_back in range(1, max_days + 1):
-        date = (utcnow() - timedelta(days=days_back)).strftime("%Y%m%d")
+        date = (now - timedelta(days=days_back)).strftime("%Y%m%d")
         candidate = get_cron_job_status(job.log_name, date, logs_dir=log_directory)
         if candidate.get("exists"):
             return candidate

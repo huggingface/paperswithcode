@@ -86,3 +86,40 @@ def test_health_record_and_enablement_come_from_job_fields():
     review = get_cron_job("review_submissions")
     assert review.schedule_state_file == "submission-review-schedule.json"
     assert review.duty_name == "autonomous submission review"
+
+
+def test_naive_timestamps_are_utc_whatever_the_host_zone(monkeypatch):
+    import time
+
+    from backend.services.cron.timestamps import parse_timestamp
+
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        expected = datetime(2026, 12, 1, 11, 40, tzinfo=UTC)
+        assert parse_timestamp("2026-12-01T11:40:00") == expected
+        assert parse_timestamp("2026-12-01 11:40:00") == expected
+        assert parse_timestamp("2026-12-01T06:40:00-05:00") == expected
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+
+def test_log_lookback_follows_the_evaluation_clock(monkeypatch):
+    from backend.services.cron import evidence
+
+    dates = []
+
+    def fake_status(_name, date, **_kwargs):
+        dates.append(date)
+        return {"exists": False, "status": "unknown"}
+
+    monkeypatch.syspath_prepend(str(evidence.WORKFLOWS_DIR))
+    from scripts.utils import cron_helpers
+
+    monkeypatch.setattr(cron_helpers, "get_cron_job_status", fake_status)
+    monkeypatch.setattr(evidence, "utcnow", lambda: datetime(2030, 1, 1, tzinfo=UTC))
+    job = get_cron_job("enqueue_benchmark_gap_review")
+    evidence.recent_log_status(job, datetime(2026, 12, 1, 0, 5, tzinfo=UTC))
+
+    assert dates[:3] == ["20261201", "20261130", "20261129"]
