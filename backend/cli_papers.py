@@ -7,6 +7,7 @@ import asyncio
 import json
 from datetime import date
 
+from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import db_manager
@@ -24,7 +25,7 @@ from backend.utils.urls import validate_arxiv_id
 def search_papers(args: argparse.Namespace) -> int:
     """Search papers through the same retrieval service used by the API."""
     with db_manager.session_local() as db:
-        results = PaperService(db).search_papers(
+        results = PaperRetrievalService(db).search_papers(
             args.query,
             limit=args.limit,
             mode=args.mode,
@@ -123,7 +124,7 @@ def list_recent_papers(args: argparse.Namespace) -> int:
 
 def list_related_papers(args: argparse.Namespace) -> int:
     with db_manager.session_local() as db:
-        papers = PaperService(db).get_related_papers(args.arxiv_id, args.limit)
+        papers = PaperRetrievalService(db).get_related_papers(args.arxiv_id, args.limit)
     if args.json:
         print(json.dumps([paper.model_dump(mode="json") for paper in papers], indent=2))
     else:

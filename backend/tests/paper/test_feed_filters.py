@@ -22,6 +22,7 @@ from backend.services.conference_service import ConferenceService
 from backend.services.method_service import MethodService
 from backend.services.organization_service import OrganizationService
 from backend.services.paper_filters import PaperFilters
+from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_service import PaperService
 from backend.services.task_service import TaskService
 
@@ -106,7 +107,7 @@ def test_papers_endpoint_accepts_feed_order_and_date_range(
         ),
         (
             "/api/v1/papers/search",
-            PaperService,
+            PaperRetrievalService,
             "search_papers_page",
             PaperSearchResults(next_page=None, previous_page=None, results=[]),
         ),
@@ -478,7 +479,7 @@ def test_repository_trending_uses_scoped_order_and_keeps_all_papers(monkeypatch)
         lambda query: scoped_order_calls.append(query) or query,
     )
     monkeypatch.setattr(
-        service,
+        service.presenter,
         "hydrate_cards",
         lambda papers, **kwargs: [
             Paper.model_construct(id=str(paper.id)) for paper in papers
@@ -788,7 +789,7 @@ def test_paper_list_and_search_stop_offering_pages_past_the_cap(client, monkeypa
         ),
     )
     monkeypatch.setattr(
-        PaperService,
+        PaperRetrievalService,
         "search_papers_page",
         lambda self, *args, **kwargs: PaperSearchResults(
             next_page=101, previous_page=99, results=[]

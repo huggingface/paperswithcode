@@ -272,7 +272,7 @@ def test_bookmark_groups_preserve_first_seen_order_and_use_card_hydration(monkey
                 for paper in db_papers
             ]
 
-    monkeypatch.setattr(bookmark_service, "PaperService", HydratingPaperService)
+    monkeypatch.setattr(bookmark_service, "PaperPresenter", HydratingPaperService)
 
     response = bookmarks.get_my_bookmarks(
         _request(),

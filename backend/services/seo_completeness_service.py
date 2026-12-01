@@ -130,7 +130,9 @@ class SeoCompletenessService:
             .all()
         )
         ids = [paper.id for paper in rows]
-        papers = self.paper_service.hydrate_details(rows, include_resources=True)
+        papers = self.paper_service.presenter.hydrate_details(
+            rows, include_resources=True
+        )
         evaluated = self._evaluation_ids(ids)
         return [
             score_paper(

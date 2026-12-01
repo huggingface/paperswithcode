@@ -62,17 +62,19 @@ def build_service():
     retrieval = FakeRetrieval(rows)
     service = object.__new__(PaperService)
     service.db = FakeDb(rows)
-    service._retrieval_service = lambda: retrieval
-    service.hydrate_cards = lambda selected, include_resources: [
-        Paper(
-            id=str(row.id),
-            title=f"Paper {row.id}",
-            authors=["Author"],
-            source="external" if row.id == 100 else "arxiv",
-            source_url="https://example.com/report" if row.id == 100 else None,
-        )
-        for row in selected
-    ]
+    service.retrieval = retrieval
+    service.presenter = SimpleNamespace(
+        hydrate_cards=lambda selected, include_resources: [
+            Paper(
+                id=str(row.id),
+                title=f"Paper {row.id}",
+                authors=["Author"],
+                source="external" if row.id == 100 else "arxiv",
+                source_url="https://example.com/report" if row.id == 100 else None,
+            )
+            for row in selected
+        ]
+    )
     return service, retrieval
 
 

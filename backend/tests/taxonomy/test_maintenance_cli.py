@@ -75,7 +75,7 @@ def test_search_command_uses_retrieval_service_and_prints_json(monkeypatch, caps
         {"session_local": staticmethod(FakeSessionContext)},
     )()
     monkeypatch.setattr(cli_papers, "db_manager", fake_manager)
-    monkeypatch.setattr(cli_papers, "PaperService", FakePaperService)
+    monkeypatch.setattr(cli_papers, "PaperRetrievalService", FakePaperService)
     args = cli.build_parser().parse_args(
         ["search", "hybrid retrieval", "--limit", "3", "--json"]
     )

@@ -21,6 +21,7 @@ from backend.models.database import (
     PaperHfArtifact,
 )
 from backend.models.papers import Paper as PaperCard
+from backend.services.paper_presenter import PaperPresenter
 from backend.services.paper_service import PaperService
 from backend.services.task_service import TaskService
 
@@ -62,7 +63,7 @@ def feeds(monkeypatch):
         hydrated.append(([row.id for row in rows], include_resources))
         return [PaperCard.model_construct(id=str(row.id)) for row in rows]
 
-    monkeypatch.setattr(PaperService, "hydrate_cards", cards)
+    monkeypatch.setattr(PaperPresenter, "hydrate_cards", cards)
     with Session(engine) as db:
         db.add(Task(id=1, name="Robotics", slug="robotics"))
         for ident, day, latest in [
@@ -260,7 +261,7 @@ def test_global_trending_selector_preserves_sql_order_and_empty_page(monkeypatch
         hydrated.append(([row.id for row in rows], kwargs))
         return [PaperCard.model_construct(id=str(row.id)) for row in rows]
 
-    monkeypatch.setattr(service, "hydrate_cards", cards)
+    monkeypatch.setattr(service.presenter, "hydrate_cards", cards)
     result = service._get_trending_papers(page_size=2, include_resources=True)
     assert ids(result) == ["2", "1"] and result.count == 3 and result.next_page == 2
     assert hydrated == [([2, 1], {"include_resources": True, "repository_limit": None})]

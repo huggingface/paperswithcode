@@ -10,12 +10,12 @@ import time
 from collections import OrderedDict
 from dataclasses import replace
 from datetime import date, datetime, timezone
-from typing import Callable, List, Optional
+from typing import List, Optional
 
 from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.orm import Session
 
-from backend.config import Settings
+from backend.config import Settings, get_settings
 from backend.models.papers import (
     PaperSearchResults,
     PaperSummary,
@@ -35,6 +35,8 @@ from backend.services.embedding_retrieval_service import (
     reciprocal_rank_fusion,
 )
 from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.paper_lookup import resolve_paper_row
+from backend.services.paper_presenter import PaperPresenter
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,
     get_query_embedding_client,
@@ -75,27 +77,11 @@ def _related_cache_put(key: tuple, value: list[RelatedPaperRecommendation]) -> N
 class PaperRetrievalService:
     """Own paper retrieval policy without expanding the core paper CRUD service."""
 
-    def __init__(
-        self,
-        db: Session,
-        *,
-        settings: Settings,
-        summary_factory: Callable[[list[DBPaper]], list[PaperSummary]],
-        paper_resolver: Callable[[str], DBPaper],
-    ) -> None:
+    def __init__(self, db: Session, settings: Settings | None = None) -> None:
         self.db = db
-        self.settings = settings
-        self._summary_factory = summary_factory
-        self._paper_resolver = paper_resolver
+        self.settings = settings or get_settings()
+        self.presenter = PaperPresenter(db)
         self.applied_mode: str = "keyword"
-
-    def _convert_db_papers_to_summaries(
-        self, papers: list[DBPaper]
-    ) -> list[PaperSummary]:
-        return self._summary_factory(papers)
-
-    def _resolve_db_paper_by_id_or_arxiv(self, identifier: str) -> DBPaper:
-        return self._paper_resolver(identifier)
 
     def search_db_papers(
         self,
@@ -208,7 +194,7 @@ class PaperRetrievalService:
             has_hf_artifacts=has_hf_artifacts,
             source=source,
         )
-        return self._convert_db_papers_to_summaries(papers)
+        return self.presenter.summaries(papers)
 
     def search_papers_page(
         self,
@@ -1038,7 +1024,7 @@ class PaperRetrievalService:
     def get_related_papers(
         self, paper_identifier: str, limit: int = 4
     ) -> list[RelatedPaperRecommendation]:
-        source = self._resolve_db_paper_by_id_or_arxiv(paper_identifier)
+        source = resolve_paper_row(self.db, paper_identifier)
         retrieval = EmbeddingRetrievalService(self.db)
         generation = None
         if self.settings.related_papers_mode == "embedding":
@@ -1128,8 +1114,7 @@ class PaperRetrievalService:
         papers = self.db.query(DBPaper).filter(DBPaper.id.in_(ids)).all() if ids else []
         by_id = {int(paper.id): paper for paper in papers}
         summaries = {
-            int(summary.id): summary
-            for summary in self._convert_db_papers_to_summaries(papers)
+            int(summary.id): summary for summary in self.presenter.summaries(papers)
         }
         recommendations = []
         for paper_id, provenance, similarity, generation_id, stale in selected:
