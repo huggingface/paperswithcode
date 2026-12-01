@@ -641,6 +641,12 @@ class ExternalPiChatTurnRunner:
             "capability": self.capability.token,
             "gateway_url": self.settings.chat_gateway_url,
         }
+        if (
+            self.settings.chat_codemode_enabled
+            and self.admission.reasoning_effort
+            in self.settings.chat_codemode_reasoning_efforts
+        ):
+            frame["codemode_enabled"] = True
         if prebound_agent_session_id is not None:
             frame["agent_session_id"] = str(prebound_agent_session_id)
         if self.provider_fallback is not None:
