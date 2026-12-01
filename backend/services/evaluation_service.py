@@ -1450,6 +1450,8 @@ class EvaluationService:
 
     def refresh_rank_scopes(self, scopes: RankScopes) -> None:
         """Refresh each affected leaderboard after all writes, without committing."""
+        if not scopes:
+            return
         self.db.flush()
         for task_id, dataset_id, metric in sorted(scopes):
             self.recalculate_ranks(

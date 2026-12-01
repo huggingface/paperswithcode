@@ -61,7 +61,11 @@ class _EvaluationService:
     def __init__(self, duplicate=None):
         self.updates = []
         self.creates = []
+        self.deletes = []
         self.duplicate = duplicate
+
+    def delete_evaluation(self, evaluation_id, **options):
+        self.deletes.append((evaluation_id, options))
 
     def update_evaluation(self, evaluation_id, **values):
         self.updates.append((evaluation_id, values))
@@ -123,7 +127,7 @@ def test_curator_cannot_update_a_sync_managed_row():
     )
 
     with pytest.raises(ValueError, match="cannot be updated by curation") as exc:
-        service._apply_evaluations(body)
+        service._apply_evaluations(body, rank_scopes=set())
     assert "not_applicable" in str(exc.value)
     assert service.evaluation_service.updates == []
 
@@ -133,8 +137,10 @@ def test_curator_cannot_consolidate_away_a_sync_managed_duplicate():
     service.db.evaluations.append(_existing(VALS_HEAD, evaluation_id=40026))
 
     with pytest.raises(ValueError, match="Evaluation 40026"):
-        service._apply_evaluations(ApplyMutationRequest(evaluations=[_proposal()]))
-    assert service.db.deleted == []
+        service._apply_evaluations(
+            ApplyMutationRequest(evaluations=[_proposal()]), rank_scopes=set()
+        )
+    assert service.evaluation_service.deletes == []
 
 
 def test_curator_cannot_remove_a_sync_managed_row():
@@ -149,15 +155,17 @@ def test_curator_cannot_remove_a_sync_managed_row():
     body = ApplyMutationRequest(evaluation_removals=[removal])
 
     with pytest.raises(ValueError, match="cannot be removed by curation"):
-        service._apply_evaluation_removals(SimpleNamespace(paper_id=PAPER_ID), body)
-    assert service.db.deleted == []
+        service._apply_evaluation_removals(
+            SimpleNamespace(paper_id=PAPER_ID), body, rank_scopes=set()
+        )
+    assert service.evaluation_service.deletes == []
 
 
 def test_unchanged_resubmission_of_a_sync_managed_row_is_a_no_op():
     service = _service(_existing(VALS_HEAD))
     body = ApplyMutationRequest(evaluations=[_proposal(score=54.93)])
 
-    assert service._apply_evaluations(body) == (0, 0, [], [])
+    assert service._apply_evaluations(body, rank_scopes=set()) == (0, 0, [], [])
 
 
 def test_curator_skips_a_model_already_on_the_leaderboard_from_a_twin_paper():
@@ -169,7 +177,9 @@ def test_curator_skips_a_model_already_on_the_leaderboard_from_a_twin_paper():
     )
     body = ApplyMutationRequest(evaluations=[_proposal()])
 
-    created, updated, skipped, _removed = service._apply_evaluations(body)
+    created, updated, skipped, _removed = service._apply_evaluations(
+        body, rank_scopes=set()
+    )
 
     assert (created, updated) == (0, 0)
     assert service.evaluation_service.creates == []
@@ -192,7 +202,24 @@ def test_curator_may_still_update_unmanaged_rows():
         evaluations=[_proposal(methodology="Corrected from the appendix table.")]
     )
 
-    assert service._apply_evaluations(body) == (0, 1, [], [])
+    assert service._apply_evaluations(body, rank_scopes=set()) == (0, 1, [], [])
+
+
+def test_consolidated_duplicate_is_deleted_inside_the_rank_refresh_batch():
+    service = _service(_existing("Model-card chart."))
+    service.db.evaluations.append(_existing("Model-card chart.", evaluation_id=40026))
+    rank_scopes = set()
+
+    assert service._apply_evaluations(
+        ApplyMutationRequest(evaluations=[_proposal()]), rank_scopes=rank_scopes
+    ) == (0, 1, [], [])
+
+    ((kept_id, update),) = service.evaluation_service.updates
+    ((deleted_id, delete),) = service.evaluation_service.deletes
+    assert {kept_id, deleted_id} == {40025, 40026}
+    assert update["rank_scopes"] is rank_scopes
+    assert delete == {"commit": False, "rank_scopes": rank_scopes}
+    assert service.db.deleted == []
 
 
 @pytest.mark.parametrize(

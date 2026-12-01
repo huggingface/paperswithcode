@@ -68,9 +68,13 @@ class _Database:
 class _EvaluationService:
     def __init__(self):
         self.creates = []
+        self.deletes = []
 
     def create_evaluation(self, **values):
         self.creates.append(values)
+
+    def delete_evaluation(self, evaluation_id, **options):
+        self.deletes.append((evaluation_id, options))
 
     def find_leaderboard_duplicate(self, **_identity):
         return None
@@ -166,7 +170,7 @@ def test_removed_row_is_not_recreated():
     body = ApplyMutationRequest(evaluations=[_proposal()])
 
     created, updated, duplicates, removed = service._apply_evaluations(
-        body, removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540}
+        body, removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540}, rank_scopes=set()
     )
 
     assert (created, updated, duplicates) == (0, 0, [])
@@ -188,7 +192,7 @@ def test_other_boards_are_still_created():
     body = ApplyMutationRequest(evaluations=[_proposal(PROMOTED)])
 
     created, _updated, _duplicates, removed = service._apply_evaluations(
-        body, removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540}
+        body, removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540}, rank_scopes=set()
     )
 
     assert created == 1
@@ -207,8 +211,9 @@ def test_surviving_row_cannot_be_removed_on_a_removed_board():
             SimpleNamespace(paper_id=PAPER_ID),
             body,
             removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540},
+            rank_scopes=set(),
         )
-    assert service.db.deleted == []
+    assert service.evaluation_service.deletes == []
 
 
 def test_rows_on_other_boards_can_still_be_removed():
@@ -218,11 +223,16 @@ def test_rows_on_other_boards_can_still_be_removed():
     service.db.query = lambda _model: _OneQuery(row)
     body = ApplyMutationRequest(evaluation_removals=[_removal(46101)])
 
+    rank_scopes = set()
     removed = service._apply_evaluation_removals(
         SimpleNamespace(paper_id=PAPER_ID),
         body,
         removed_leaderboards={(TASK_ID, LIBERO_PRO): 46540},
+        rank_scopes=rank_scopes,
     )
 
     assert removed == 1
-    assert service.db.deleted == [row]
+    assert service.evaluation_service.deletes == [
+        (46101, {"commit": False, "rank_scopes": rank_scopes})
+    ]
+    assert service.db.deleted == []

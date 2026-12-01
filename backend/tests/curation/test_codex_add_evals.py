@@ -736,6 +736,9 @@ def test_scoped_worker_can_apply_discovered_evaluation(monkeypatch):
         def create_evaluation(self, **values):
             created.append(values)
 
+        def refresh_rank_scopes(self, _scopes):
+            pass
+
     database = Database()
     monkeypatch.setattr(codex_curation_callbacks, "_callback_job", lambda *_args: row)
     monkeypatch.setattr(

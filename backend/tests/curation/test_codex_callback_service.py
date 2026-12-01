@@ -399,10 +399,15 @@ def test_mixed_evaluation_apply_uses_one_final_transaction():
             return None
 
         def create_evaluation(self, **values):
+            values["rank_scopes"].add((19, 340, "GenEval Score"))
             calls.append(("create", values))
 
         def update_evaluation(self, evaluation_id, **values):
+            values["rank_scopes"].add((19, 340, "GenEval Score"))
             calls.append(("update", evaluation_id, values))
+
+        def refresh_rank_scopes(self, scopes):
+            calls.append(("refresh", set(scopes)))
 
     row = SimpleNamespace(
         kind="add-evals",
@@ -438,6 +443,7 @@ def test_mixed_evaluation_apply_uses_one_final_transaction():
     assert calls[1][2]["source_url_set"] is True
     assert calls[1][2]["num_parameters_set"] is True
     assert calls[1][2]["hf_model_url_set"] is True
+    assert calls[2:] == [("refresh", {(19, 340, "GenEval Score")})]
     assert row.submitted_at == row.applied_at
 
 
@@ -457,6 +463,9 @@ def test_exact_existing_evaluation_is_a_true_no_op():
 
         def update_evaluation(self, *_args, **_values):
             raise AssertionError("exact duplicate must not be rewritten")
+
+        def refresh_rank_scopes(self, scopes):
+            assert scopes == set()
 
     row = SimpleNamespace(
         kind="add-evals",
