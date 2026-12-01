@@ -239,8 +239,14 @@ def test_board_targets_frontiercode_2_and_names_catalog_models():
     assert BOARD_SYNCS["sync_frontiercode"].board is BOARD
     assert BOARD.dataset_slug == "frontiercode-2-0"
     assert len(fc.MODEL_PAPER_IDENTITIES) >= BOARD.min_selected
-    assert fc.MODEL_PAPER_IDENTITIES["GLM 5.3 Flash"].model_name == "GLM-5.3-Flash"
-    assert (
-        fc.MODEL_PAPER_IDENTITIES["DeepSeek V4.1 Flash 1017"].model_name
-        == "DeepSeek-V4.1-Flash-1017"
-    )
+    catalog_names = {
+        "GLM 5.2": "GLM-5.2",
+        "GLM 5.3": "GLM-5.3",
+        "GLM 5.3 Flash": "GLM-5.3-Flash",
+        "DeepSeek V4 Flash 0731": "DeepSeek-V4-Flash-0731",
+        "DeepSeek V4.1 Flash": "DeepSeek-V4.1-Flash",
+        "DeepSeek V4.1 Flash 1017": "DeepSeek-V4.1-Flash-1017",
+    }
+    assert {
+        name: fc.MODEL_PAPER_IDENTITIES[name].model_name for name in catalog_names
+    } == catalog_names

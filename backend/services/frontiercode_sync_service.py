@@ -121,7 +121,7 @@ MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
     ),
     "Composer 2.5": ModelIdentity("Composer 2.5", arxiv_id="2603.24477"),
     "GLM 5.2": ModelIdentity(
-        "GLM 5.2", source_url="https://z.ai/blog/glm-5.2", is_open=True
+        "GLM-5.2", source_url="https://z.ai/blog/glm-5.2", is_open=True
     ),
     "DeepSeek V4 Pro": ModelIdentity(
         "DeepSeek V4 Pro", arxiv_id="2606.19348", is_open=True
@@ -164,7 +164,7 @@ MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
         source_url="https://www.anthropic.com/news/claude-sonnet-4-6",
     ),
     "DeepSeek V4 Flash 0731": ModelIdentity(
-        "DeepSeek V4 Flash 0731", arxiv_id="2606.19348", is_open=True
+        "DeepSeek-V4-Flash-0731", arxiv_id="2606.19348", is_open=True
     ),
     "Mistral 3.5 Medium": ModelIdentity(
         "Mistral 3.5 Medium",
