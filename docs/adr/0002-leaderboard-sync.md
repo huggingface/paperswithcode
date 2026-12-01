@@ -116,17 +116,17 @@ Upstream DeepSWE model slugs are mapped to papers through MODEL_PAPER_IDENTITIES
 
 Code: `backend/services/deepswe_sync_service.py::MODEL_PAPER_IDENTITIES`
 
-## DeepSWE sync adopts hand-imported legacy rows
+## DeepSWE rows follow each model's best configuration by upstream slug
 
-Some DeepSWE v1.1 rows were imported by hand before the managed sync existed. LEGACY_MODEL_NAMES maps upstream slugs to those legacy model names so the first sync adopts the rows instead of creating duplicate leaderboard entries. Removing an entry before adoption would duplicate that model.
+The board keeps one row per model: its best configuration, named with its reasoning effort (for example "Claude Opus 5 (max)"). Rows are keyed by the upstream model slug recorded in the methodology, so when a better configuration with a different effort appears the engine renames the existing row instead of adding a second one. The hand-imported rows that LEGACY_MODEL_NAMES once adopted were all keyed by slug before the move onto the shared engine, which adopts them through `legacy_key`; hand-imported rows on the board are never adopted (`adopt_unmanaged=False`).
 
-Code: `backend/services/deepswe_sync_service.py::LEGACY_MODEL_NAMES`
+Code: `backend/services/deepswe_sync_service.py::BOARD`, `backend/services/live_leaderboard_sync.py::LiveLeaderboard.effort_in_model_name`
 
 ## DeepSWE sync deletes only managed rows absent from a validated response
 
-A validated upstream response is authoritative for which models exist. The sync deletes managed rows whose model key no longer appears upstream, but keeps rows for models still present even if they cannot currently be resolved to a paper, so a transient match failure never drops a live entry.
+A validated upstream response is authoritative for which models exist. The shared engine deletes managed rows whose model slug no longer appears upstream, but keeps rows for models still present even if they cannot currently be resolved to a paper, so a transient match failure never drops a live entry.
 
-Code: `backend/services/deepswe_sync_service.py::DeepSweSyncService.sync`
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## Drex Max maps to its technical report
 

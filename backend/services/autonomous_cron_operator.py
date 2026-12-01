@@ -99,7 +99,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "sync_mmteb_overall": ("backend/services/mmteb_sync_service.py",),
     "sync_mmeb_v2": ("backend/services/mmeb_sync_service.py",),
     "sync_mmeb_v3": ("backend/services/mmeb_sync_service.py",),
-    "sync_deepswe": ("backend/services/deepswe_sync_service.py",),
+    "sync_deepswe": (
+        "backend/services/deepswe_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_artificial_analysis": (
         "backend/services/artificial_analysis_sync_service.py",
         "backend/services/artificial_analysis_tts_sync_service.py",

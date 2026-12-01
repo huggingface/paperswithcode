@@ -21,6 +21,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from backend.services import coarena_sync_service as coarena
+from backend.services import deepswe_sync_service as deepswe
 from backend.services import frontier_rsi_sync_service as frontier_rsi
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
@@ -808,6 +809,7 @@ BOARD_SYNCS: dict[str, BoardSync] = {
     "sync_rsi_infra": BoardSync(rsi_infra.BOARD, rsi_infra.fetch_rsi_infra),
     "sync_hfe": BoardSync(hfe.BOARD, hfe.fetch_hfe),
     "sync_coarena": BoardSync(coarena.BOARD, coarena.fetch_coarena),
+    "sync_deepswe": BoardSync(deepswe.BOARD, deepswe.fetch_deepswe),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,

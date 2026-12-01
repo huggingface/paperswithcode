@@ -86,7 +86,9 @@ class LiveLeaderboard:
 
     An auto-matched entry is named after its catalog model, so the settings of
     one model share a row; ``effort_in_model_name`` keeps the upstream name
-    with its effort setting instead, for boards whose reviewed names do.
+    with its effort setting instead, for boards whose reviewed names do. On a
+    board keyed by upstream ids, the reviewed names are ids, so it names
+    reviewed rows after the upstream entry too.
 
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
@@ -318,10 +320,15 @@ class LiveLeaderboardSyncService:
             selected = []
             for entry in reviewed:
                 identity = board.identities[entry.key]
+                model_name = (
+                    entry.name
+                    if board.effort_in_model_name and entry.upstream_id
+                    else identity.model_name
+                )
                 selected.append(
                     (
                         paper_ids.get(identity.paper_key),
-                        identity.model_name + board.model_name_suffix,
+                        model_name + board.model_name_suffix,
                         identity.is_open,
                         identity.hf_model_url,
                         entry,
