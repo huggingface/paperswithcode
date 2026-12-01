@@ -40,8 +40,8 @@ from X enter through the `x-trending` routine, or by hand with the
 The timers run `handoffs/<name>-routine/run.sh` in the main checkout
 (`/root/python_projects/paperswithcode`). Runtime state stays there and is not
 tracked: `ledger.json`, `runs/<UTC stamp>/` (kept 30 days) and `reports/`.
-Both routines take `handoffs/.x-sheet-routines.lock`, waiting up to 15
-minutes, because each GETs a paper's threads and PUTs the whole list back, so
+Both routines take `handoffs/.x-sheet-routines.lock`, waiting up to 45
+minutes (longer than either run's 40-minute limit), because each GETs a paper's threads and PUTs the whole list back, so
 overlapping runs could drop each other's posts. A paper holds at most 10
 threads; posts beyond that are recorded in the ledger as not linked.
 

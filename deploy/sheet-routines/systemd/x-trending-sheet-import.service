@@ -9,6 +9,6 @@ User=root
 Environment=HOME=/root
 Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/root/python_projects/paperswithcode/handoffs/x-trending-routine/run.sh
-TimeoutStartSec=50min
+TimeoutStartSec=80min
 MemoryMax=2G
 Nice=10
