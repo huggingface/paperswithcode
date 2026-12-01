@@ -129,3 +129,72 @@ export const urgencyColor = (target: number | null, now: number): string => {
   if (days <= 30) return URGENCY.soon;
   return URGENCY.normal;
 };
+
+/** Where a conference takes place: its venue, else its city and country. */
+export const conferenceLocation = (conf: Conference): string =>
+  conf.venue || [conf.city, conf.country].filter(Boolean).join(", ");
+
+/** A one-hour calendar event at a conference deadline. */
+export interface DeadlineCalendarEvent {
+  title: string;
+  start: Date;
+  end: Date;
+  location: string;
+  description: string;
+  url: string | null;
+  fileName: string;
+}
+
+export function deadlineCalendarEvent(conf: Conference, deadline: ConferenceDeadline): DeadlineCalendarEvent {
+  const start = new Date(deadline.deadline_at);
+  const location = conferenceLocation(conf);
+  const dateRange = formatDateRange(conf.start_date, conf.end_date);
+  const description = [
+    `${deadline.label || deadline.type || "Deadline"} for ${conf.name}`,
+    dateRange ? `Dates: ${dateRange}` : null,
+    location ? `Location: ${location}` : null,
+    conf.url ? `Website: ${conf.url}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const shortName = conf.short_name || conf.name;
+  return {
+    title: `${shortName} ${deadline.label || deadline.type || "deadline"}`,
+    start,
+    end: new Date(start.getTime() + 60 * 60 * 1000),
+    location,
+    description,
+    url: conf.url || null,
+    fileName: `${shortName.toLowerCase().replace(/\s+/g, "-")}-deadline.ics`,
+  };
+}
+
+const formatICSDate = (d: Date) =>
+  d
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+
+export const googleCalendarUrl = (event: DeadlineCalendarEvent): string =>
+  `https://calendar.google.com/calendar/render?action=TEMPLATE` +
+  `&text=${encodeURIComponent(event.title)}` +
+  `&dates=${formatICSDate(event.start)}/${formatICSDate(event.end)}` +
+  `&details=${encodeURIComponent(event.description)}` +
+  `&location=${encodeURIComponent(event.location)}`;
+
+export const icsText = (event: DeadlineCalendarEvent): string =>
+  [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    event.url ? `URL:${event.url}` : null,
+    `DTSTART:${formatICSDate(event.start)}`,
+    `DTEND:${formatICSDate(event.end)}`,
+    `SUMMARY:${event.title}`,
+    `DESCRIPTION:${event.description.replace(/\n/g, "\\n")}`,
+    event.location ? `LOCATION:${event.location}` : null,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ]
+    .filter(Boolean)
+    .join("\n");

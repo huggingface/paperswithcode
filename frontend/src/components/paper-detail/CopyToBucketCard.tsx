@@ -1,3 +1,4 @@
+import { copyText } from "@/hooks/useCopyToClipboard";
 import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/components/Icon";
@@ -90,13 +91,12 @@ export function CopyToBucketCard(props: CopyToBucketCardProps) {
   };
 
   const copyCommands = async () => {
-    try {
-      await navigator.clipboard.writeText(commands);
+    if (await copyText(commands)) {
       toast({
         title: "Bucket copy commands copied",
         description: "Run them in a terminal where the Hugging Face CLI is signed in.",
       });
-    } catch {
+    } else {
       toast({
         title: "Copy failed",
         description: "Could not access the clipboard. Select and copy the commands manually.",

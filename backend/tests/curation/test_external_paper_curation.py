@@ -18,15 +18,14 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import (
-    THUMBNAIL_ARTWORK_POLICY_VERSION,
-    CodexPaperJobService,
-)
+from backend.services.curation_job_policy import THUMBNAIL_ARTWORK_POLICY_VERSION
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,
     enqueue_missing_thumbnail_artwork,
     has_live_thumbnail_artwork_job,
+    retry_failed_thumbnail_handoffs,
 )
 from backend.services.external_resource_service import (
     ExternalResourceInput,
@@ -456,7 +455,7 @@ def test_enrich_completion_merges_external_release_before_add_evals(db, monkeypa
     enrich.status = "completed"
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id) or {"evaluations_moved": 3},
     )
 
@@ -482,7 +481,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
         raise IntegrityError("INSERT", {}, Exception("duplicate key"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -493,7 +492,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
     assert workflow.error == "External release merge failed: duplicate key"
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, _paper_id: None,
     )
     add_evals = db.query(PaperCurationJob).filter_by(kind="add-evals").one()
@@ -518,7 +517,7 @@ def test_unexpected_release_merge_database_errors_propagate(db, monkeypatch):
         raise OperationalError("SELECT", {}, Exception("boom"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -534,7 +533,7 @@ def test_add_evals_completion_retries_skipped_release_merge(db, monkeypatch):
     enrich = db.query(PaperCurationJob).one()
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id),
     )
     enrich.status = "completed"
@@ -646,3 +645,50 @@ def test_dispatch_runs_one_artwork_job_at_a_time(db, monkeypatch):
 
     statuses = sorted(job.status for job in db.query(PaperCurationJob).all())
     assert statuses == ["queued", "queued", "running"]
+
+
+def _failed_handoff(db, number, *, source=True, attempts=1, hours_ago=13):
+    paper = _missing_thumbnail_paper(db, number)
+    _queue_artwork(db)
+    job = db.query(PaperCurationJob).filter_by(paper_id=paper.id).one()
+    job.status = "failed"
+    job.thumbnail_status = "failed"
+    job.thumbnail_attempt_count = attempts
+    job.thumbnail_finished_at = datetime.now(UTC) - timedelta(hours=hours_ago)
+    job.thumbnail_error = "Thumbnail worker failed (SafeOutboundHttpError)"
+    if source:
+        job.proposal = {
+            "enrich": {
+                "thumbnail_source": {
+                    "kind": "artwork",
+                    "url": f"https://example.com/{number}.png",
+                    "evidence_url": "https://example.com/",
+                }
+            }
+        }
+    db.commit()
+    return job
+
+
+def test_failed_supplied_handoffs_are_requeued_without_a_new_agent_run(db):
+    retry = _failed_handoff(db, 1)
+    _failed_handoff(db, 2, source=False)
+    _failed_handoff(db, 3, attempts=3)
+    _failed_handoff(db, 4, hours_ago=1)
+    published = _failed_handoff(db, 5)
+    db.get(Paper, published.paper_id).thumbnail_url = "/api/thumbnails/custom/x.jpg"
+    db.commit()
+    jobs_before = db.query(PaperCurationJob).count()
+
+    dry = retry_failed_thumbnail_handoffs(db, dry_run=True)
+    assert dry["handoffs_requeued_paper_ids"] == [1]
+    assert retry.thumbnail_status == "failed"
+
+    result = retry_failed_thumbnail_handoffs(db)
+
+    assert result["handoffs_requeued_paper_ids"] == [1]
+    assert retry.thumbnail_status == "queued"
+    assert retry.thumbnail_attempt_count == 1
+    assert retry.thumbnail_error is None
+    assert has_live_thumbnail_artwork_job(db, 1)
+    assert db.query(PaperCurationJob).count() == jobs_before

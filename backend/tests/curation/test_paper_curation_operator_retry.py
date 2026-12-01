@@ -17,9 +17,12 @@ from backend.scripts import enqueue_hf_daily_paper_curation as curation_cli
 from backend.models.database import (
     PaperCurationSchedulerState,
 )
-from backend.services.codex_add_evals_service import (
-    CanaryDispatchFailed,
+from backend.models.curation import ApplyMutationRequest
+from backend.services.codex_curation_callback_service import (
+    CodexCurationCallbackService,
 )
+from backend.services.curation_callback_rules import promoted_dataset_id
+from backend.services.curation_job_policy import CanaryDispatchFailed
 from backend.services.hf_daily_curation_service import (
     HFDailyCurationService,
 )
@@ -48,6 +51,7 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
         },
     )
     paper = SimpleNamespace(id=42)
+    replayed = []
 
     class Database:
         def get(self, model, key):
@@ -72,6 +76,7 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
             assert isinstance(db, Database)
 
         def _validate_mutation(self, replay_row, body):
+            replayed.append(replay_row)
             assert replay_row.status == "running"
             assert replay_row.trace_status == "disabled"
             assert body.evaluations == []
@@ -100,6 +105,22 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
         "benchmark_gaps_accepted": 0,
         "benchmark_gaps_rejected": [],
     }
+    (replay_row,) = replayed
+    assert promoted_dataset_id(replay_row) is None
+    CodexCurationCallbackService._validate_trending_model_ownership(
+        SimpleNamespace(db=Database()), replay_row, ApplyMutationRequest()
+    )
+    for field in (
+        "candidate_id",
+        "context_snapshot",
+        "parent_workflow_id",
+        "policy_version",
+        "release_signal_id",
+        "retry_of_id",
+        "thumbnail_requested_at",
+        "validation_summary",
+    ):
+        assert getattr(replay_row, field) is None
 
 
 @pytest.mark.parametrize(

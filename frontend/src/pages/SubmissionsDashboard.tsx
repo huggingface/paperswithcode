@@ -28,6 +28,7 @@ import {
 } from "@/lib/pendingEdits";
 import { catalogApi } from "@/lib/api/catalog";
 import { submissionsApi } from "@/lib/api/submissions";
+import { parseTimestamp, relativeTimeAgo } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
 import { submissionKeys } from "@/lib/api/queries";
 
@@ -45,19 +46,10 @@ function formatLabel(value: string): string {
 
 function formatRelativeTime(value: string | null | undefined): string {
   if (!value) return "unknown time";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  const diffMs = Date.now() - date.getTime();
-  const diffMinutes = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMinutes < 1) return "just now";
-  if (diffMinutes < 60) return `${diffMinutes}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 14) return `${diffDays}d ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const date = parseTimestamp(value);
+  if (!date) return value;
+  return relativeTimeAgo(date, 14)
+    ?? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function statusClass(status: PendingEditStatus): string {

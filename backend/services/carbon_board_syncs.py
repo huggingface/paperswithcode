@@ -23,6 +23,7 @@ from bs4 import BeautifulSoup
 from backend.services import coarena_sync_service as coarena
 from backend.services import deepswe_sync_service as deepswe
 from backend.services import frontier_rsi_sync_service as frontier_rsi
+from backend.services import frontiercode_sync_service as frontiercode
 from backend.services import frontiercs_2_sync_service as frontiercs_2
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
@@ -846,6 +847,7 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync] = {
     "sync_programbench": BoardSync(programbench.BOARD, programbench.fetch_programbench),
     "sync_frontiercs_2": BoardSync(frontiercs_2.BOARD, frontiercs_2.fetch_frontiercs_2),
     "sync_open_tts": LaneSync(open_tts.BOARDS, open_tts.fetch_open_tts),
+    "sync_frontiercode": BoardSync(frontiercode.BOARD, frontiercode.fetch_frontiercode),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,

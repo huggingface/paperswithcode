@@ -28,3 +28,13 @@ export async function apiRequestOrNull<T>(
     throw error;
   }
 }
+
+/** Appends the defined, non-empty `params` to `path` as a query string. */
+export function withQuery(path: string, params?: object): string {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== "") searchParams.set(key, String(value));
+  }
+  const query = searchParams.toString();
+  return query ? `${path}?${query}` : path;
+}

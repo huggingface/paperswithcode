@@ -26,14 +26,16 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_canonical_markdown,
 )
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.codex_add_evals_service import (
+from backend.services.curation_job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     PI_SHADOW_TRIGGER,
-    CodexPaperJobService,
-    codex_paper_job_service,
-    daily_runner_outcomes,
     deferred_workflows_for_release,
     operator_retryable,
+)
+from backend.services.curation_runner import daily_runner_outcomes
+from backend.services.paper_curation_jobs import (
+    CodexPaperJobService,
+    codex_paper_job_service,
 )
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
@@ -48,6 +50,10 @@ from backend.services.curation_priority_service import (
 )
 from backend.services.external_page_markdown_service import web_markdown_pending
 from backend.services.hf_bucket_filesystem import BucketFileSystem
+from backend.services.curation_scheduler_pause import (
+    clear_scheduler_pause,
+    pause_scheduler,
+)
 from backend.utils.hf_daily_papers import fetch_hf_daily_papers
 from backend.utils.urls import get_paper_route_identifier
 from jobs.curation_failure_codes import AWAITING_MARKDOWN
@@ -248,18 +254,14 @@ class HFDailyCurationService:
         state.dispatch_enabled = enabled
         if enabled:
             acknowledged_at = datetime.now(UTC)
-            state.paused_at = None
-            state.pause_reason = None
-            state.pause_condition = None
+            clear_scheduler_pause(state)
             state.acknowledged_at = acknowledged_at
             state.first_enabled_at = state.first_enabled_at or acknowledged_at
             state.consecutive_trace_failures = 0
             state.consecutive_apply_failures = 0
             logger.warning("paper curation dispatch resumed")
         else:
-            state.paused_at = datetime.now(UTC)
-            state.pause_reason = reason or "disabled by operator"
-            state.pause_condition = "operator"
+            pause_scheduler(state, "operator", reason or "disabled by operator")
             logger.error("paper curation dispatch paused condition=operator")
         self.db.commit()
         if enabled:
@@ -361,6 +363,14 @@ class HFDailyCurationService:
             applied_at=None,
             trace_status="disabled",
             url_candidates=row.url_candidates,
+            candidate_id=None,
+            context_snapshot=None,
+            parent_workflow_id=None,
+            policy_version=None,
+            release_signal_id=None,
+            retry_of_id=None,
+            thumbnail_requested_at=None,
+            validation_summary=None,
         )
         accepted_gaps, rejected_gaps = BenchmarkGapService(self.db).validate(
             body.benchmark_gaps,
