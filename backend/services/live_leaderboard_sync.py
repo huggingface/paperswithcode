@@ -1,4 +1,4 @@
-"""Shared engine for single-metric live leaderboard syncs.
+"""Shared engine for live leaderboard syncs.
 
 A board module parses its official leaderboard into ``LeaderboardEntry`` rows
 and declares a reviewed ``ModelIdentity`` map; this engine resolves papers,
@@ -13,6 +13,10 @@ engine rewrites the head on every run and keeps the notes; adopting a
 hand-imported row keeps its methodology as the notes. A board migrated from a
 bespoke sync names each pre-engine row's upstream key with ``legacy_key``, so
 the engine revises those rows in place instead of recreating them.
+
+A board ranks by one metric and may publish secondary metrics from the same
+upstream row (``extra_metrics``); the engine writes, reranks, and retires them
+with the primary metric.
 """
 
 from __future__ import annotations
@@ -59,6 +63,7 @@ class LeaderboardEntry:
     evaluated_on: date | None = None
     upstream_id: str | None = None
     match_name: str | None = None
+    extra_metrics: dict[str, float | Decimal] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
@@ -90,6 +95,9 @@ class LiveLeaderboard:
     board keyed by upstream ids, the reviewed names are ids, so it names
     reviewed rows after the upstream entry too.
 
+    ``extra_metrics`` names the secondary metrics an entry may carry; rows are
+    selected, deduplicated, and ranked by ``metric`` alone.
+
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
     """
@@ -109,6 +117,12 @@ class LiveLeaderboard:
     effort_in_model_name: bool = False
     retire_missing: bool = True
     legacy_key: Callable[[Evaluation], str | None] | None = None
+    extra_metrics: tuple[str, ...] = ()
+
+    @property
+    def metrics(self) -> tuple[str, ...]:
+        """The primary metric followed by the secondary metrics it publishes."""
+        return (self.metric, *self.extra_metrics)
 
     @property
     def managed_prefix(self) -> str:
@@ -226,6 +240,12 @@ def fetch_text(
             active_client.close()
 
 
+def _published_value(stored: Any, value: float | Decimal) -> Any:
+    """Keep a stored value that rounds to the listed one, else take the listing."""
+    listed = value if isinstance(value, Decimal) else Decimal(str(value))
+    return stored if score_matches(stored, listed) else float(value)
+
+
 def check_entry_count(entries: list, what: str, low: int, high: int) -> None:
     if not low <= len(entries) <= high:
         raise ValueError(f"{what} has {len(entries)} entries; expected {low}-{high}")
@@ -281,6 +301,12 @@ class LiveLeaderboardSyncService:
         commit: bool = True,
     ) -> LiveSyncStats:
         board = self.board
+        for entry in entries:
+            if unknown := set(entry.extra_metrics) - set(board.extra_metrics):
+                raise ValueError(
+                    f"{board.source} entry {entry.label!r} carries undeclared "
+                    f"metrics {sorted(unknown)!r}"
+                )
         fetched = len(entries)
         upstream_labels = {e.label for e in entries}
         labels_by_key = {e.key: e.label for e in entries}
@@ -306,7 +332,7 @@ class LiveLeaderboardSyncService:
                 board.source,
                 board.task_slug,
                 board.dataset_slug,
-                (board.metric,),
+                board.metrics,
             )
             paper_ids = resolve_identity_papers(self.db, board.identities.values())
             new_entries = [e for e in entries if e.key not in board.identities]
@@ -439,17 +465,32 @@ class LiveLeaderboardSyncService:
                     stats.adopted += 1
                 else:
                     notes, managed = self._managed_notes(row), True
-                stored = (row.metrics or {}).get(board.metric)
-                listed = (
-                    entry.value
-                    if isinstance(entry.value, Decimal)
-                    else Decimal(str(entry.value))
-                )
-                value = stored if score_matches(stored, listed) else float(entry.value)
+                stored = row.metrics or {}
+                listed = {board.metric: entry.value, **entry.extra_metrics}
+                published_metrics = {
+                    metric: _published_value(stored.get(metric), listed[metric])
+                    for metric in board.metrics
+                    if metric in listed
+                }
+                current = {
+                    metric: stored[metric]
+                    for metric in board.metrics
+                    if metric in stored
+                }
                 methodology = self._methodology(entry, notes)
-                if managed and (stored, row.methodology) != (value, methodology):
+                if managed and (current, row.methodology) != (
+                    published_metrics,
+                    methodology,
+                ):
                     stats.changed += 1
-                row.metrics = {**(row.metrics or {}), board.metric: value}
+                row.metrics = {
+                    **{
+                        metric: value
+                        for metric, value in stored.items()
+                        if metric not in board.metrics
+                    },
+                    **published_metrics,
+                }
                 row.methodology = methodology
                 row.best_metric = board.metric
                 if entry.evaluated_on is not None:
@@ -463,7 +504,7 @@ class LiveLeaderboardSyncService:
                 published.add(id(row))
                 stats.matched += 1
 
-            reranked = {board.metric}
+            reranked = set(board.metrics)
             for row in rows:
                 label = self._row_label(row, labels_by_key)
                 if id(row) in published or label is None or label in upstream_labels:
@@ -479,11 +520,11 @@ class LiveLeaderboardSyncService:
                 remaining = {
                     metric: value
                     for metric, value in row.metrics.items()
-                    if metric != board.metric
+                    if metric not in board.metrics
                 }
                 if remaining:
                     row.metrics = remaining
-                    if row.best_metric == board.metric:
+                    if row.best_metric in board.metrics:
                         row.best_metric = next(iter(remaining))
                     reranked.add(row.best_metric)
                     row.updated_at = now
