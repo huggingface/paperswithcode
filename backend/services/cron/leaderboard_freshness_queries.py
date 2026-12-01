@@ -559,7 +559,7 @@ LEADERBOARD_FRESHNESS_QUERIES: dict[str, str] = {
                    count(*) AS matched_evaluations
             FROM evaluations e
             JOIN datasets d ON d.id = e.dataset_id
-            WHERE d.slug IN ('frontiercode-main', 'frontiercode-extended')
+            WHERE d.slug = 'frontiercode-2-0'
               AND e.best_metric = 'Score'
               AND e.source_url = 'https://cognition.com/frontiercode'
               AND e.methodology LIKE

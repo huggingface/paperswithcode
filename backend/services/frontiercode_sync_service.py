@@ -1,45 +1,32 @@
-"""Synchronize Cognition's living FrontierCode 1.1 leaderboard."""
+"""Synchronize Cognition's living FrontierCode 2.0 leaderboard."""
 
 from __future__ import annotations
 
-import asyncio
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+import json
+import re
+from dataclasses import dataclass
 from math import isfinite
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
-    PaperTask,
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
 )
-from backend.services.evaluation_service import EvaluationService
-from backend.services.external_resource_service import (
-    ExternalResourceInput,
-    ExternalResourceService,
-)
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-)
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.paper_ingestion_service import PaperIngestionService
 
-FRONTIERCODE_ENDPOINT = "https://cognition.com/data/frontiercode-leaderboard/data.json"
 FRONTIERCODE_SOURCE_URL = "https://cognition.com/frontiercode"
 TASK_SLUG = "coding-agents"
-DATASET_SLUGS = {"main": "frontiercode-main", "extended": "frontiercode-extended"}
-METRIC_NAMES = ("Score", "Pass Rate")
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("FrontierCode")
+DATASET_SLUG = "frontiercode-2-0"
+SCORE = "Score"
+PASS_RATE = "Pass Rate"
 MIN_EXPECTED_MODELS = 20
 MAX_EXPECTED_MODELS = 60
-EXPECTED_SUBSET_SIZES = {"main": 100, "extended": 150}
+MIN_SELECTED_MODELS = 15
+EXPECTED_SUBSET_SIZES = {"main": 132}
+USER_AGENT = "paperswithcode-frontiercode-sync/1.0"
 
 HARNESS_NAMES = {
     "claude-code": "Claude Code",
@@ -51,262 +38,151 @@ HARNESS_NAMES = {
 }
 
 
-@dataclass(frozen=True)
-class PaperIdentity:
-    arxiv_id: str | None = None
-    source_url: str | None = None
-    title: str | None = None
-    date_published: date | None = None
-    abstract: str | None = None
-    is_open: bool = False
-
-    def __post_init__(self) -> None:
-        if (self.arxiv_id is None) == (self.source_url is None):
-            raise ValueError("PaperIdentity requires exactly one stable identity")
-        if self.source_url and (not self.title or not self.date_published):
-            raise ValueError(
-                "External paper identities require title and publication date"
-            )
-
-
-def external(
-    source_url: str,
-    title: str,
-    published: str,
-    *,
-    abstract: str | None = None,
-    is_open: bool = False,
-) -> PaperIdentity:
-    return PaperIdentity(
-        source_url=source_url,
-        title=title,
-        date_published=date.fromisoformat(published),
-        abstract=abstract,
-        is_open=is_open,
-    )
-
-
-MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
-    "Claude Haiku 5.5": external(
-        "https://www.anthropic.com/claude-haiku-5-5",
-        "Introducing Claude Haiku 5.5",
-        "2026-10-07",
+MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
+    "Claude Haiku 5.5": ModelIdentity(
+        "Claude Haiku 5.5", source_url="https://www.anthropic.com/claude-haiku-5-5"
     ),
-    "Claude Opus 5.5": external(
-        "https://www.anthropic.com/claude-opus-5-5",
-        "Introducing Claude Opus 5.5",
-        "2026-09-22",
+    "Claude Opus 5.5": ModelIdentity(
+        "Claude Opus 5.5", source_url="https://www.anthropic.com/claude-opus-5-5"
     ),
-    "Claude Sonnet 5.5": external(
-        "https://www.anthropic.com/claude-sonnet-5-5",
-        "Introducing Claude Sonnet 5.5",
-        "2026-09-28",
+    "Claude Sonnet 5.5": ModelIdentity(
+        "Claude Sonnet 5.5", source_url="https://www.anthropic.com/claude-sonnet-5-5"
     ),
-    "GPT-6 Sol": external(
-        "https://openai.com/index/introducing-gpt-6-sol-and-luna/",
-        "Introducing GPT-6 Sol and Luna",
-        "2026-09-22",
+    "GPT-6 Sol": ModelIdentity(
+        "GPT-6 Sol",
+        source_url="https://openai.com/index/introducing-gpt-6-sol-and-luna/",
     ),
-    "GPT-6 Luna": external(
-        "https://openai.com/index/introducing-gpt-6-sol-and-luna/",
-        "Introducing GPT-6 Sol and Luna",
-        "2026-09-22",
+    "GPT-6 Luna": ModelIdentity(
+        "GPT-6 Luna",
+        source_url="https://openai.com/index/introducing-gpt-6-sol-and-luna/",
     ),
-    "GPT-6.1 Sol": external(
-        "https://openai.com/index/introducing-gpt-6-1-sol/",
-        "Introducing GPT-6.1 Sol",
-        "2026-09-29",
+    "GPT-6.1 Sol": ModelIdentity(
+        "GPT-6.1 Sol", source_url="https://openai.com/index/introducing-gpt-6-1-sol/"
     ),
-    "Grok 4.7": external(
-        "https://x.ai/news/grok-4-7",
-        "Introducing Grok 4.7",
-        "2026-09-21",
+    "Grok 4.7": ModelIdentity("Grok 4.7", source_url="https://x.ai/news/grok-4-7"),
+    "Claude Fable 5.1": ModelIdentity(
+        "Claude Fable 5.1",
+        source_url="https://www.anthropic.com/claude-fable-and-mythos-5-1",
     ),
-    "Claude Fable 5.1": external(
-        "https://www.anthropic.com/claude-fable-and-mythos-5-1",
-        "Introducing Claude Fable 5.1 and Claude Mythos 5.1",
-        "2026-09-01",
+    "DeepSeek V4 Pro 0813": ModelIdentity(
+        "DeepSeek V4 Pro 0813", arxiv_id="2606.19348", is_open=True
     ),
-    "DeepSeek V4 Pro 0813": PaperIdentity(arxiv_id="2606.19348", is_open=True),
-    "GLM 5.3": external(
-        "https://z.ai/blog/glm-5.3",
-        "GLM-5.3: Frontier Coding with Emergent Cyber Capabilities",
-        "2026-08-14",
+    "GLM 5.3": ModelIdentity(
+        "GLM-5.3", source_url="https://z.ai/blog/glm-5.3", is_open=True
+    ),
+    "GLM 5.3 Flash": ModelIdentity(
+        "GLM-5.3-Flash", source_url="https://z.ai/blog/glm-5.3-flash", is_open=True
+    ),
+    "GPT-6 Astra": ModelIdentity(
+        "GPT-6 Astra", source_url="https://openai.com/index/gpt-6-astra/"
+    ),
+    "Gemini 3.8 Flash": ModelIdentity(
+        "Gemini 3.8 Flash",
+        source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/",
+    ),
+    "Nemotron 3 Ultra": ModelIdentity(
+        "Nemotron 3 Ultra", arxiv_id="2606.15007", is_open=True
+    ),
+    "Claude Fable 5": ModelIdentity(
+        "Claude Fable 5",
+        source_url="https://www.anthropic.com/news/claude-fable-5-mythos-5",
+    ),
+    "GPT-5.6 Sol": ModelIdentity(
+        "GPT-5.6 Sol", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "Claude Opus 4.8": ModelIdentity(
+        "Claude Opus 4.8", source_url="https://www.anthropic.com/news/claude-opus-4-8"
+    ),
+    "GPT-5.5": ModelIdentity(
+        "GPT-5.5", source_url="https://openai.com/index/introducing-gpt-5-5/"
+    ),
+    "Grok 4.5": ModelIdentity("Grok 4.5", source_url="https://x.ai/news/grok-4-5"),
+    "Grok 4.6": ModelIdentity("Grok 4.6", source_url="https://x.ai/news/grok-4-6"),
+    "Claude Sonnet 5": ModelIdentity(
+        "Claude Sonnet 5", source_url="https://www.anthropic.com/news/claude-sonnet-5"
+    ),
+    "GPT-5.6 Terra": ModelIdentity(
+        "GPT-5.6 Terra", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "GPT-5.6 Luna": ModelIdentity(
+        "GPT-5.6 Luna", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "SWE-2": ModelIdentity("SWE-2", source_url="https://cognition.com/blog/swe-2"),
+    "SWE-1.7": ModelIdentity(
+        "SWE-1.7", source_url="https://cognition.com/blog/swe-1-7"
+    ),
+    "Claude Opus 4.7": ModelIdentity(
+        "Claude Opus 4.7", source_url="https://www.anthropic.com/news/claude-opus-4-7"
+    ),
+    "Kimi K2.7": ModelIdentity(
+        "Kimi K2.7",
+        source_url="https://huggingface.co/moonshotai/Kimi-K2.7-Code",
         is_open=True,
     ),
-    "GLM 5.3 Flash": external(
-        "https://z.ai/blog/glm-5.3-flash",
-        "GLM-5.3-Flash: Frontier Intelligence, Flash Cost",
-        "2026-08-26",
+    "Composer 2.5": ModelIdentity("Composer 2.5", arxiv_id="2603.24477"),
+    "GLM 5.2": ModelIdentity(
+        "GLM 5.2", source_url="https://z.ai/blog/glm-5.2", is_open=True
+    ),
+    "DeepSeek V4 Pro": ModelIdentity(
+        "DeepSeek V4 Pro", arxiv_id="2606.19348", is_open=True
+    ),
+    "MiniMax M3": ModelIdentity(
+        "MiniMax M3", source_url="https://www.minimax.io/blog/minimax-m3", is_open=True
+    ),
+    "Inkling": ModelIdentity(
+        "Inkling",
+        source_url="https://thinkingmachines.ai/news/introducing-inkling/",
         is_open=True,
     ),
-    "GPT-6 Astra": external(
-        "https://openai.com/index/gpt-6-astra/",
-        "GPT-6 Astra: A new generation of intelligence",
-        "2026-09-03",
+    "Qwen 3.7 Plus": ModelIdentity(
+        "Qwen 3.7 Plus", source_url="https://www.qwencloud.com/models/qwen3.7-plus"
     ),
-    "Gemini 3.8 Flash": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/",
-        "Introducing Gemini 3.8 Flash and 3.8 Flash Cyber",
-        "2026-09-02",
+    "Claude Opus 5": ModelIdentity(
+        "Claude Opus 5", source_url="https://www.anthropic.com/news/claude-opus-5"
     ),
-    "Nemotron 3 Ultra": PaperIdentity(arxiv_id="2606.15007", is_open=True),
-    "Claude Fable 5": external(
-        "https://www.anthropic.com/news/claude-fable-5-mythos-5",
-        "Claude Fable 5 and Claude Mythos 5",
-        "2026-06-09",
+    "SWE-1.6": ModelIdentity(
+        "SWE-1.6", source_url="https://cognition.com/blog/swe-1-6"
     ),
-    "GPT-5.6 Sol": external(
-        "https://openai.com/index/gpt-5-6/",
-        "GPT-5.6: Frontier intelligence that scales with your ambition",
-        "2026-07-09",
+    "Kimi K3": ModelIdentity("Kimi K3", arxiv_id="2607.24653", is_open=True),
+    "Gemini 3.6 Flash": ModelIdentity(
+        "Gemini 3.6 Flash",
+        source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-6-flash-3-5-flash-lite-3-5-flash-cyber/",
     ),
-    "Claude Opus 4.8": external(
-        "https://www.anthropic.com/news/claude-opus-4-8",
-        "Claude Opus 4.8",
-        "2026-05-28",
+    "Gemini 3.7 Flash": ModelIdentity(
+        "Gemini 3.7 Flash",
+        source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-3-7-flash/",
     ),
-    "GPT-5.5": external(
-        "https://openai.com/index/introducing-gpt-5-5/",
-        "Introducing GPT-5.5",
-        "2026-04-23",
+    "GPT-5.4-mini": ModelIdentity(
+        "GPT-5.4-mini",
+        source_url="https://openai.com/index/introducing-gpt-5-4-mini-and-nano/",
     ),
-    "Grok 4.5": external(
-        "https://x.ai/news/grok-4-5", "Introducing Grok 4.5", "2026-07-08"
+    "Claude Opus 4.6": ModelIdentity(
+        "Claude Opus 4.6", source_url="https://www.anthropic.com/news/claude-opus-4-6"
     ),
-    "Grok 4.6": external(
-        "https://x.ai/news/grok-4-6", "Introducing Grok 4.6", "2026-08-12"
-    ),
-    "Claude Sonnet 5": external(
-        "https://www.anthropic.com/news/claude-sonnet-5",
-        "Claude Sonnet 5",
-        "2026-06-30",
-    ),
-    "GPT-5.6 Terra": external(
-        "https://openai.com/index/gpt-5-6/",
-        "GPT-5.6: Frontier intelligence that scales with your ambition",
-        "2026-07-09",
-    ),
-    "GPT-5.6 Luna": external(
-        "https://openai.com/index/gpt-5-6/",
-        "GPT-5.6: Frontier intelligence that scales with your ambition",
-        "2026-07-09",
-    ),
-    "SWE-2": external(
-        "https://cognition.com/blog/swe-2",
-        "Introducing SWE-2: Pushing the Pareto Frontier",
-        "2026-09-10",
-        abstract=(
-            "Cognition's SWE-2 coding model is post-trained from Kimi K3, "
-            "using reinforcement learning across reasoning-effort levels "
-            "to improve coding capability and cost, and is available in Devin."
-        ),
-    ),
-    "SWE-1.7": external(
-        "https://cognition.com/blog/swe-1-7",
-        "SWE-1.7: Frontier Intelligence at a Fraction of the Cost",
-        "2026-07-08",
-        abstract=(
-            "Cognition's SWE-1.7 coding-agent model improves frontier-level "
-            "software engineering performance and is available in Devin."
-        ),
-    ),
-    "Claude Opus 4.7": external(
-        "https://www.anthropic.com/news/claude-opus-4-7",
-        "Claude Opus 4.7",
-        "2026-04-16",
-    ),
-    "Kimi K2.7": external(
-        "https://huggingface.co/moonshotai/Kimi-K2.7-Code",
-        "Kimi K2.7 Code",
-        "2026-06-11",
-        is_open=True,
-    ),
-    "Composer 2.5": PaperIdentity(arxiv_id="2603.24477"),
-    "GLM 5.2": external(
-        "https://z.ai/blog/glm-5.2",
-        "GLM-5.2: Built for Long-Horizon Tasks",
-        "2026-06-16",
-        is_open=True,
-    ),
-    "DeepSeek V4 Pro": PaperIdentity(arxiv_id="2606.19348", is_open=True),
-    "MiniMax M3": external(
-        "https://www.minimax.io/blog/minimax-m3",
-        "MiniMax M3: Frontier Coding, 1M Context, Native Multimodality — All in One Model",
-        "2026-06-01",
-        is_open=True,
-    ),
-    "Inkling": external(
-        "https://thinkingmachines.ai/news/introducing-inkling/",
-        "Inkling: Our open-weights model",
-        "2026-07-15",
-        is_open=True,
-    ),
-    "Qwen 3.7 Plus": external(
-        "https://www.qwencloud.com/models/qwen3.7-plus",
-        "Qwen 3.7 Plus",
-        "2026-06-02",
-    ),
-    "Claude Opus 5": external(
-        "https://www.anthropic.com/news/claude-opus-5",
-        "Introducing Claude Opus 5",
-        "2026-07-24",
-    ),
-    "SWE-1.6": external(
-        "https://cognition.com/blog/swe-1-6",
-        "Introducing SWE 1.6: Improving Model UX",
-        "2026-04-07",
-        abstract=(
-            "Cognition's SWE-1.6 release improves coding-agent model user "
-            "experience, including reduced overthinking and better tool use."
-        ),
-    ),
-    "Kimi K3": PaperIdentity(arxiv_id="2607.24653", is_open=True),
-    "Gemini 3.6 Flash": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-6-flash-3-5-flash-lite-3-5-flash-cyber/",
-        "Introducing Gemini 3.6 Flash, 3.5 Flash-Lite, and 3.5 Flash Cyber",
-        "2026-07-21",
-    ),
-    "Gemini 3.7 Flash": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-3-7-flash/",
-        "Introducing Gemini 3.7 Flash",
-        "2026-08-13",
-    ),
-    "GPT-5.4-mini": external(
-        "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/",
-        "Introducing GPT-5.4 mini and nano",
-        "2026-03-17",
-        abstract=(
-            "OpenAI's GPT-5.4 mini and nano release introduces smaller models "
-            "optimized for lower-latency and lower-cost workloads."
-        ),
-    ),
-    "Claude Opus 4.6": external(
-        "https://www.anthropic.com/news/claude-opus-4-6",
-        "Claude Opus 4.6",
-        "2026-02-05",
-    ),
-    "Claude Sonnet 4.6": external(
-        "https://www.anthropic.com/news/claude-sonnet-4-6",
+    "Claude Sonnet 4.6": ModelIdentity(
         "Claude Sonnet 4.6",
-        "2026-02-17",
+        source_url="https://www.anthropic.com/news/claude-sonnet-4-6",
     ),
-    "DeepSeek V4 Flash 0731": PaperIdentity(arxiv_id="2606.19348", is_open=True),
-    "Mistral 3.5 Medium": external(
-        "https://docs.mistral.ai/models/mistral-medium-3-5-26-04",
-        "Mistral Medium 3.5",
-        "2026-04-28",
-        abstract=(
-            "Mistral Medium 3.5 is a general-purpose model release documented "
-            "for text and coding workloads."
-        ),
+    "DeepSeek V4 Flash 0731": ModelIdentity(
+        "DeepSeek V4 Flash 0731", arxiv_id="2606.19348", is_open=True
+    ),
+    "Mistral 3.5 Medium": ModelIdentity(
+        "Mistral 3.5 Medium",
+        source_url="https://docs.mistral.ai/models/mistral-medium-3-5-26-04",
         is_open=True,
     ),
-    "DeepSeek V4.1 Flash": PaperIdentity(arxiv_id="2609.19969", is_open=True),
-    "Gemini 4 Argon": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-argon/",
-        "Gemini 4 Argon: our next era of frontier intelligence",
-        "2026-09-30",
+    "DeepSeek V4.1 Flash": ModelIdentity(
+        "DeepSeek-V4.1-Flash", arxiv_id="2609.19969", is_open=True
+    ),
+    "Gemini 4 Argon": ModelIdentity(
+        "Gemini 4 Argon",
+        source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-argon/",
+    ),
+    "DeepSeek V4.1 Flash 1017": ModelIdentity(
+        "DeepSeek-V4.1-Flash-1017", arxiv_id="2609.19969", is_open=True
+    ),
+    "Muse Wonder 1.0": ModelIdentity(
+        "Muse Wonder 1.0", source_url="https://research.meta.ai/blog/muse-wonder"
     ),
 }
 
@@ -327,38 +203,6 @@ class FrontierCodeLeaderboard:
     entries: list[FrontierCodeEntry]
 
 
-@dataclass
-class FrontierCodeDiscovery:
-    papers: dict[str, int] = field(default_factory=dict)
-    indexed_papers: list[str] = field(default_factory=list)
-    would_index: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "resolved": len(self.papers),
-            "indexed_papers": self.indexed_papers,
-            "would_index": self.would_index,
-        }
-
-
-@dataclass
-class FrontierCodeSyncStats:
-    fetched_models: int = 0
-    selected: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    matched: int = 0
-    indexed_papers: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unreviewed: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-    datasets: dict[str, int] = field(default_factory=dict)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
-
-
 def _finite_rate(value: Any, *, field_name: str, model: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"FrontierCode {field_name} is invalid for {model}")
@@ -370,10 +214,27 @@ def _finite_rate(value: Any, *, field_name: str, model: str) -> float:
     return parsed
 
 
-def parse_frontiercode_leaderboard(payload: Any) -> FrontierCodeLeaderboard:
-    if not isinstance(payload, dict) or not isinstance(payload.get("v1_1"), dict):
-        raise TypeError("FrontierCode response must contain a v1_1 object")
-    revision = payload["v1_1"]
+_FLIGHT_CHUNK = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')
+_PAYLOAD_KEY = '"payload":{"models":'
+
+
+def leaderboard_payload(html: str) -> dict[str, Any]:
+    """Read the leaderboard data the Next.js page streams in its flight chunks."""
+    if not isinstance(html, str) or not html.strip():
+        raise TypeError("FrontierCode response must be non-empty HTML")
+    flight = "".join(json.loads(chunk) for chunk in _FLIGHT_CHUNK.findall(html))
+    if flight.count(_PAYLOAD_KEY) != 1:
+        raise ValueError(
+            f"FrontierCode page has {flight.count(_PAYLOAD_KEY)} leaderboard payloads"
+        )
+    start = flight.index(_PAYLOAD_KEY) + len('"payload":')
+    payload, _ = json.JSONDecoder().raw_decode(flight, start)
+    return payload
+
+
+def parse_frontiercode_leaderboard(revision: Any) -> FrontierCodeLeaderboard:
+    if not isinstance(revision, dict):
+        raise TypeError("FrontierCode leaderboard payload must be an object")
     models = revision.get("models")
     efforts = revision.get("efforts")
     subsets = revision.get("subsets")
@@ -382,7 +243,7 @@ def parse_frontiercode_leaderboard(payload: Any) -> FrontierCodeLeaderboard:
     if not all(
         isinstance(value, dict) for value in (efforts, subsets, harnesses, data)
     ):
-        raise TypeError("FrontierCode v1_1 metadata is malformed")
+        raise TypeError("FrontierCode leaderboard metadata is malformed")
     if (
         not isinstance(models, list)
         or not MIN_EXPECTED_MODELS <= len(models) <= MAX_EXPECTED_MODELS
@@ -393,9 +254,6 @@ def parse_frontiercode_leaderboard(payload: Any) -> FrontierCodeLeaderboard:
         raise ValueError(f"FrontierCode subset sizes changed: {subsets!r}")
     if len(set(models)) != len(models):
         raise ValueError("FrontierCode response contains duplicate models")
-    missing = sorted(set(MODEL_PAPER_IDENTITIES) - set(models))
-    if missing:
-        raise ValueError(f"FrontierCode reviewed models are missing: {missing!r}")
     colors = revision.get("colors")
     lab_colors = revision.get("lab_colors")
     if not isinstance(colors, dict) or not isinstance(lab_colors, dict):
@@ -427,7 +285,7 @@ def parse_frontiercode_leaderboard(payload: Any) -> FrontierCodeLeaderboard:
             effort_data = model_data.get(effort)
             if not isinstance(effort_data, dict):
                 raise TypeError(f"FrontierCode has no {effort} data for {model}")
-            for subset in DATASET_SLUGS:
+            for subset in EXPECTED_SUBSET_SIZES:
                 result = effort_data.get(subset)
                 if not isinstance(result, dict):
                     raise TypeError(
@@ -454,19 +312,8 @@ def parse_frontiercode_leaderboard(payload: Any) -> FrontierCodeLeaderboard:
 def fetch_frontiercode_leaderboard(
     client: httpx.Client | None = None,
 ) -> FrontierCodeLeaderboard:
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(20, connect=5),
-        follow_redirects=False,
-        headers={"User-Agent": "paperswithcode-frontiercode-sync/1.0"},
-    )
-    try:
-        response = active_client.get(FRONTIERCODE_ENDPOINT)
-        response.raise_for_status()
-        return parse_frontiercode_leaderboard(response.json())
-    finally:
-        if owned_client:
-            active_client.close()
+    html = fetch_text(FRONTIERCODE_SOURCE_URL, client, user_agent=USER_AGENT)
+    return parse_frontiercode_leaderboard(leaderboard_payload(html))
 
 
 def select_best_entries(entries: list[FrontierCodeEntry]) -> list[FrontierCodeEntry]:
@@ -481,234 +328,45 @@ def select_best_entries(entries: list[FrontierCodeEntry]) -> list[FrontierCodeEn
     )
 
 
-def _managed_key(row: Evaluation) -> tuple[str, str] | None:
-    methodology = row.methodology or ""
-    if not methodology.startswith(MANAGED_METHODOLOGY_PREFIX):
-        return None
-    marker = " subset="
-    start = methodology.find(marker)
-    if start == -1:
-        return None
-    subset = methodology[start + len(marker) :].split(";", 1)[0]
-    return row.model_name or "", subset
-
-
-class FrontierCodeSyncService:
-    """Replace only evaluation rows owned by the FrontierCode live sync."""
-
-    def __init__(self, db: Session):
-        self.db = db
-
-    def sync(
-        self,
-        leaderboard: FrontierCodeLeaderboard,
-        *,
-        discovery: FrontierCodeDiscovery,
-        commit: bool = True,
-    ) -> FrontierCodeSyncStats:
-        selected = select_best_entries(leaderboard.entries)
-        if not selected:
-            raise ValueError(
-                "Refusing to synchronize an empty FrontierCode leaderboard"
+def leaderboard_entries(leaderboard: FrontierCodeLeaderboard) -> list[LeaderboardEntry]:
+    """Every model's best reasoning effort by score."""
+    entries = []
+    for entry in select_best_entries(leaderboard.entries):
+        score = round(entry.score * 100, 4)
+        pass_rate = round(entry.pass_rate * 100, 4)
+        entries.append(
+            LeaderboardEntry(
+                name=entry.model,
+                value=score,
+                detail=(
+                    f"score {score:g}% and pass rate {pass_rate:g}% at its best "
+                    f"reasoning effort ({entry.effort})"
+                ),
+                harness=entry.harness,
+                lab=entry.lab,
+                extra_metrics={PASS_RATE: pass_rate},
             )
-        stats = FrontierCodeSyncStats(
-            fetched_models=len({entry.model for entry in leaderboard.entries}),
-            selected=len(selected),
-            indexed_papers=len(discovery.indexed_papers),
         )
-        try:
-            datasets = {}
-            for subset, slug in DATASET_SLUGS.items():
-                task, datasets[subset] = resolve_leaderboard(
-                    self.db, "FrontierCode", TASK_SLUG, slug, METRIC_NAMES
-                )
-            stats.datasets = {
-                subset: dataset.id for subset, dataset in datasets.items()
-            }
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id.in_(
-                        [dataset.id for dataset in datasets.values()]
-                    ),
-                    Evaluation.source_url == FRONTIERCODE_SOURCE_URL,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed = {
-                key: row
-                for row in managed_rows
-                if (key := _managed_key(row)) is not None
-            }
-            linked_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            upstream_keys = {(entry.model, entry.subset) for entry in selected}
-            new_models = list(
-                dict.fromkeys(
-                    LeaderboardModel(entry.model, entry.lab)
-                    for entry in selected
-                    if entry.model not in MODEL_PAPER_IDENTITIES
-                )
-            )
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="frontiercode",
-                leaderboard_name="FrontierCode",
-                leaderboard_url=FRONTIERCODE_SOURCE_URL,
-            )
-            matched = matcher.match(new_models)
-            stats.auto_matched = [m.name for m in new_models if m.name in matched]
-            stats.unreviewed = [m.name for m in new_models if m.name not in matched]
-            matcher.report_unmatched([m for m in new_models if m.name not in matched])
-            for entry in selected:
-                if entry.model in MODEL_PAPER_IDENTITIES:
-                    identity = MODEL_PAPER_IDENTITIES[entry.model]
-                    paper_id = discovery.papers.get(entry.model)
-                    is_open, hf_model_url = identity.is_open, None
-                elif (match := matched.get(entry.model)) is not None:
-                    paper_id = match.paper_id
-                    is_open, hf_model_url = match.is_open, match.hf_model_url
-                else:
-                    continue
-                if paper_id is None:
-                    if commit:
-                        raise RuntimeError(
-                            f"No reviewed paper resolved for {entry.model}"
-                        )
-                    stats.missing_papers.append(entry.model)
-                    continue
-                key = (entry.model, entry.subset)
-                row = managed.get(key)
-                methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} subset={entry.subset}; "
-                    f"FrontierCode 1.1 best reasoning effort={entry.effort}; "
-                    f"{EXPECTED_SUBSET_SIZES[entry.subset]} tasks; unfair internet-use runs are zeroed."
-                )
-                metrics = {
-                    "Score": round(entry.score * 100, 4),
-                    "Pass Rate": round(entry.pass_rate * 100, 4),
-                }
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=datasets[entry.subset].id,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.model_name = entry.model
-                row.harness = entry.harness
-                row.methodology = methodology
-                row.metrics = metrics
-                row.uses_additional_data = False
-                row.is_open = is_open
-                if hf_model_url:
-                    row.hf_model_url = hf_model_url
-                row.best_metric = "Score"
-                row.evaluated_on = datetime.now(UTC).date()
-                row.source_url = FRONTIERCODE_SOURCE_URL
-                row.external = True
-                row.updated_at = datetime.now(UTC)
-                if paper_id not in linked_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                    )
-                    linked_paper_ids.add(paper_id)
-                stats.matched += 1
-            for key, row in managed.items():
-                if key not in upstream_keys:
-                    self.db.delete(row)
-                    stats.deleted += 1
-            self.db.flush()
-            service = EvaluationService(self.db)
-            for dataset in datasets.values():
-                for metric_name in METRIC_NAMES:
-                    service.recalculate_ranks(
-                        task.id,
-                        dataset.id,
-                        metric_name=metric_name,
-                        commit=False,
-                    )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+    return entries
 
 
-class FrontierCodePaperDiscoveryService:
-    def __init__(
-        self,
-        db: Session,
-        *,
-        ingestion_service: PaperIngestionService | None = None,
-        external_service: ExternalResourceService | None = None,
-    ):
-        self.db = db
-        self.ingestion_service = ingestion_service or PaperIngestionService(db)
-        self.external_service = external_service or ExternalResourceService(db)
-
-    async def discover(self, *, persist: bool = True) -> FrontierCodeDiscovery:
-        result = FrontierCodeDiscovery()
-        for model, identity in MODEL_PAPER_IDENTITIES.items():
-            query = self.db.query(Paper).filter(Paper.is_latest_version)
-            paper = (
-                (
-                    query.filter(Paper.arxiv_id == identity.arxiv_id)
-                    if identity.arxiv_id
-                    else query.filter(
-                        Paper.source == "external",
-                        Paper.source_url == identity.source_url,
-                    )
-                )
-                .order_by(Paper.id.desc())
-                .first()
-            )
-            if paper is None and not persist:
-                result.would_index.append(
-                    identity.arxiv_id or identity.source_url or model
-                )
-                continue
-            if paper is None and identity.arxiv_id:
-                paper, created = await self.ingestion_service.get_or_import_arxiv_paper(
-                    identity.arxiv_id
-                )
-                if created:
-                    result.indexed_papers.append(identity.arxiv_id)
-            elif paper is None:
-                ingestion = self.external_service.add_external_resource(
-                    ExternalResourceInput(
-                        source_url=identity.source_url or "",
-                        title=identity.title or model,
-                        abstract=identity.abstract,
-                        date_published=identity.date_published,
-                    )
-                )
-                paper = (
-                    self.db.query(Paper).filter(Paper.id == ingestion.paper.id).one()
-                )
-                result.indexed_papers.append(identity.source_url or model)
-            result.papers[model] = paper.id
-        return result
+def fetch_frontiercode(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_frontiercode_leaderboard(client))
 
 
-async def discover_frontiercode_papers(
-    db: Session, *, persist: bool = True
-) -> FrontierCodeDiscovery:
-    return await FrontierCodePaperDiscoveryService(db).discover(persist=persist)
-
-
-def run_discovery(db: Session, *, persist: bool = True) -> FrontierCodeDiscovery:
-    return asyncio.run(discover_frontiercode_papers(db, persist=persist))
+BOARD = LiveLeaderboard(
+    source="FrontierCode",
+    provider="frontiercode",
+    url=FRONTIERCODE_SOURCE_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=SCORE,
+    extra_metrics=(PASS_RATE,),
+    identities=MODEL_PAPER_IDENTITIES,
+    min_selected=MIN_SELECTED_MODELS,
+    protocol=(
+        f"FrontierCode 2.0 main set, {EXPECTED_SUBSET_SIZES['main']} tasks; score "
+        "is a weighted aggregate of maintainer rubric items, and solutions that "
+        "fail a blocking criterion score 0."
+    ),
+)
