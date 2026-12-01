@@ -21,6 +21,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from backend.services import artificial_analysis_decision_sync_service as aa_decision
+from backend.services import arc_prize_sync_service as arc_prize
 from backend.services import artificial_analysis_board as aa
 from backend.services import artificial_analysis_tts_sync_service as aa_tts
 from backend.services import coarena_sync_service as coarena
@@ -892,6 +893,10 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync | FeedSync] = {
         ),
     ),
     "sync_extractbench": BoardSync(extractbench.BOARD, extractbench.fetch_extractbench),
+    "sync_arc_prize": FeedSync(
+        boards=tuple(arc_prize.BOARDS.values()),
+        feeds=(arc_prize.fetch_arc_prize,),
+    ),
     "sync_artificial_analysis": FeedSync(
         boards=(
             *(

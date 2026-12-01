@@ -217,7 +217,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/carbon_board_syncs.py",
         "backend/services/live_leaderboard_sync.py",
     ),
-    "sync_arc_prize": ("backend/services/arc_prize_sync_service.py",),
+    "sync_arc_prize": (
+        "backend/services/arc_prize_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "import_hf_daily_papers": ("backend/services/organization_sync_service.py",),
     "enqueue_hf_daily_paper_curation": (
         "backend/services/hf_daily_curation_service.py",

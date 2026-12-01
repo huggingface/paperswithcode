@@ -24,9 +24,17 @@ Code: `backend/services/artificial_analysis_board.py::index_board`
 
 ## ARC Prize sync imports only single-model entry types
 
-The ARC Prize leaderboard tags entries with a model type. Only 'CoT' and 'Base LLM' name a single model; 'Refinement', 'Custom' and 'CoT + Synthesis' are systems built on top of a model, and human baselines have no type. The sync imports only the single-model types so leaderboard rows map to one model release.
+The ARC Prize leaderboard tags entries with a model type. Only 'CoT' and 'Base LLM' name a single model; 'Refinement', 'Custom' and 'CoT + Synthesis' are systems built on top of a model, and human baselines have no type. The sync imports only the single-model types so leaderboard rows map to one model release. Unreviewed systems are excluded from the board before matching, so they raise no release-radar signal.
 
-Code: `backend/services/arc_prize_sync_service.py::MODEL_TYPES`
+Code: `backend/services/arc_prize_sync_service.py::MODEL_TYPES`, `backend/services/arc_prize_sync_service.py::leaderboard_board`
+
+## ARC Prize keeps one row per release and defers to stronger hand-imported rows
+
+ARC Prize lists many configurations of one release (effort settings, dated snapshots, Pro variants), and several reviewed model groups can name the same release. Each version's board keeps one row per paper or release: the strongest configuration mapped to it, named after that configuration (`row_per_paper`). When the best configuration changes, the row is renamed in place. When a hand-imported row on that paper scores at least as well, the sync deletes its own row and leaves the hand row as the board's entry for the release (`yield_to_unmanaged`). Rows from the pre-sync import ("Strongest verified configuration for this paper/release…") are adopted when the board scores at least as well, and otherwise kept (`legacy_prefixes`). A managed row is retired once its release is no longer published, unless its paper is only missing from the catalog. Ties between configurations keep the first entry the engine sees, which lists reviewed entries before auto-matched ones.
+
+Reviewed selectors are looked up per entry (model group, then model id) when each run's board is built, and keyed by model id.
+
+Code: `backend/services/arc_prize_sync_service.py::leaderboard_board`, `backend/services/live_leaderboard_sync.py::LiveLeaderboard`
 
 ## Adoption falls back to paper and model name, ignoring harness
 
