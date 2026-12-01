@@ -67,6 +67,7 @@ class LeaderboardEntry:
     match_name: str | None = None
     extra_metrics: dict[str, float | Decimal] = field(default_factory=dict)
     hf_model_url: str | None = None
+    is_open: bool = False
 
     @property
     def label(self) -> str:
@@ -101,6 +102,9 @@ class LiveLeaderboard:
     ``extra_metrics`` names the secondary metrics an entry may carry; rows are
     selected, deduplicated, and ranked by ``metric`` alone, which
     ``lower_is_better`` marks as an error rate.
+
+    An auto-matched model is open when the catalog says so or the board lists
+    it as open-weight (``LeaderboardEntry.is_open``).
 
     ``paper_backed_only`` publishes an auto-matched model only when its paper
     is on arXiv or is a technical report; reviewed identities are trusted.
@@ -395,7 +399,7 @@ class LiveLeaderboardSyncService:
                     (
                         match.paper_id,
                         model_name + board.model_name_suffix,
-                        match.is_open,
+                        match.is_open or entry.is_open,
                         entry.hf_model_url or match.hf_model_url,
                         entry,
                     )

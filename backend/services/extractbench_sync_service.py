@@ -2,37 +2,21 @@
 
 from __future__ import annotations
 
-import asyncio
 import csv
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+import re
+from dataclasses import dataclass
 from io import StringIO
 from math import isfinite
-from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
-    PaperTask,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.external_resource_service import (
-    ExternalResourceInput,
-    ExternalResourceService,
-)
+from backend.models.database import Evaluation
 from backend.services.leaderboard_model_matching_service import (
     LeaderboardModel,
-    LeaderboardModelMatcher,
     vendor_label_model,
 )
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.paper_ingestion_service import PaperIngestionService
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 EXTRACTBENCH_CSV_URL = (
     "https://raw.githubusercontent.com/run-llama/ExtractBench/main/leaderboard.csv"
@@ -45,7 +29,6 @@ GROUNDING_METRICS = (
     ("Word Grounding F1", "Word_Grounding"),
     ("Page Grounding F1", "Page_Grounding"),
 )
-METRIC_NAMES = (PRIMARY_METRIC_NAME, *(name for name, _ in GROUNDING_METRICS))
 REQUIRED_COLUMNS = frozenset(
     {
         "Provider",
@@ -55,7 +38,6 @@ REQUIRED_COLUMNS = frozenset(
         *(column for _, column in GROUNDING_METRICS),
     }
 )
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("ExtractBench")
 MIN_EXPECTED_ENTRIES = 30
 MAX_EXPECTED_ENTRIES = 400
 MIN_REVIEWED_ENTRIES = 20
@@ -64,96 +46,36 @@ MODEL_CATEGORIES = frozenset({"Commercial VLM", "OSS"})
 
 @dataclass(frozen=True)
 class PaperIdentity:
+    """A reviewed introducing paper: an arXiv id or an external source URL."""
+
     arxiv_id: str | None = None
     source_url: str | None = None
-    title: str | None = None
-    date_published: date | None = None
-    abstract: str | None = None
     is_open: bool = False
-
-    def __post_init__(self) -> None:
-        if (self.arxiv_id is None) == (self.source_url is None):
-            raise ValueError("PaperIdentity requires exactly one stable identity")
-        if self.source_url and (not self.title or not self.date_published):
-            raise ValueError(
-                "External paper identities require title and publication date"
-            )
 
     @property
     def key(self) -> str:
         return self.arxiv_id or self.source_url or ""
 
 
-def external(
-    source_url: str,
-    title: str,
-    published: str,
-    *,
-    abstract: str | None = None,
-    is_open: bool = False,
-) -> PaperIdentity:
-    return PaperIdentity(
-        source_url=source_url,
-        title=title,
-        date_published=date.fromisoformat(published),
-        abstract=abstract,
-        is_open=is_open,
-    )
+def source(source_url: str, *, is_open: bool = False) -> PaperIdentity:
+    return PaperIdentity(source_url=source_url, is_open=is_open)
 
 
 def arxiv(arxiv_id: str, *, is_open: bool = True) -> PaperIdentity:
     return PaperIdentity(arxiv_id=arxiv_id, is_open=is_open)
 
 
-_SONNET_5_5 = external(
-    "https://www.anthropic.com/claude-sonnet-5-5",
-    "Introducing Claude Sonnet 5.5",
-    "2026-09-28",
-)
-_OPUS_5_5 = external(
-    "https://www.anthropic.com/claude-opus-5-5",
-    "Introducing Claude Opus 5.5",
-    "2026-09-22",
-)
-_OPUS_4_8 = external(
-    "https://www.anthropic.com/news/claude-opus-4-8",
-    "Claude Opus 4.8",
-    "2026-05-28",
-)
-_GPT_6_SOL_LUNA = external(
-    "https://openai.com/index/introducing-gpt-6-sol-and-luna/",
-    "Introducing GPT-6 Sol and Luna",
-    "2026-09-22",
-)
-_GPT_6_1_SOL = external(
-    "https://openai.com/index/introducing-gpt-6-1-sol/",
-    "Introducing GPT-6.1 Sol",
-    "2026-09-29",
-)
-_GPT_6_1_TERRA = external(
-    "https://openai.com/index/introducing-gpt-6-1-terra",
-    "Introducing GPT-6.1 Terra",
-    "2026-10-26",
-)
-_GPT_5_6 = external(
-    "https://openai.com/index/gpt-5-6/",
-    "GPT-5.6: Frontier intelligence that scales with your ambition",
-    "2026-07-09",
-)
-_GPT_5_5 = external(
-    "https://openai.com/index/introducing-gpt-5-5/", "Introducing GPT-5.5", "2026-04-23"
-)
-_QWEN_3_5 = external(
-    "https://qwen.ai/blog?id=qwen3.5",
-    "Qwen3.5: Towards Native Multimodal Agents",
-    "2026-02-16",
-    is_open=True,
-)
-_GEMINI_4_HYDROGEN = external(
-    "https://blog.google/innovation-and-ai/models-and-research/gemini-models/"
-    "introducing-gemini-4-hydrogen/",
-    "Introducing Gemini 4 Hydrogen for Agentic Workflows",
-    "2026-11-12",
+_SONNET_5_5 = source("https://www.anthropic.com/claude-sonnet-5-5")
+_OPUS_5_5 = source("https://www.anthropic.com/claude-opus-5-5")
+_OPUS_4_8 = source("https://www.anthropic.com/news/claude-opus-4-8")
+_GPT_6_SOL_LUNA = source("https://openai.com/index/introducing-gpt-6-sol-and-luna/")
+_GPT_6_1_SOL = source("https://openai.com/index/introducing-gpt-6-1-sol/")
+_GPT_6_1_TERRA = source("https://openai.com/index/introducing-gpt-6-1-terra")
+_GPT_5_6 = source("https://openai.com/index/gpt-5-6/")
+_GPT_5_5 = source("https://openai.com/index/introducing-gpt-5-5/")
+_QWEN_3_5 = source("https://qwen.ai/blog?id=qwen3.5", is_open=True)
+_GEMINI_4_HYDROGEN = source(
+    "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/"
 )
 _INTERNVL_3_5 = arxiv("2508.18265")
 _GEMMA_4 = arxiv("2607.02770")
@@ -190,56 +112,25 @@ MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
     "Codex (GPT-5.6 Luna Evidence)": _GPT_5_6,
     "Codex (GPT-5.5)": _GPT_5_5,
     "Codex (GPT-5.5 Evidence)": _GPT_5_5,
-    "OpenAI GPT-6 Astra": external(
-        "https://openai.com/index/gpt-6-astra/",
-        "GPT-6 Astra: A new generation of intelligence",
-        "2026-09-03",
+    "OpenAI GPT-6 Astra": source("https://openai.com/index/gpt-6-astra/"),
+    "OpenAI GPT-5.4 Nano": source(
+        "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/"
     ),
-    "OpenAI GPT-5.4 Nano": external(
-        "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/",
-        "Introducing GPT-5.4 mini and nano",
-        "2026-03-17",
+    "Google Gemini 3.8 Flash": source(
+        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/"
     ),
-    "Google Gemini 3.8 Flash": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/",
-        "Introducing Gemini 3.8 Flash and 3.8 Flash Cyber",
-        "2026-09-02",
-    ),
-    "Google Gemini 3.5 Flash": external(
-        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-5/",
-        "Gemini 3.5: frontier intelligence with action",
-        "2026-05-19",
+    "Google Gemini 3.5 Flash": source(
+        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-5/"
     ),
     "DeepSeek V4.1 Flash": arxiv("2609.19969"),
-    "GLM-5.3 Flash": external(
-        "https://z.ai/blog/glm-5.3-flash",
-        "GLM-5.3-Flash: Frontier Intelligence, Flash Cost",
-        "2026-08-26",
-        is_open=True,
-    ),
+    "GLM-5.3 Flash": source("https://z.ai/blog/glm-5.3-flash", is_open=True),
     "Kimi K3": arxiv("2607.24653"),
-    "Qwen3.8 27B": external(
-        "https://huggingface.co/Qwen/Qwen3.8-27B",
-        "Qwen3.8-27B",
-        "2026-08-05",
-        is_open=True,
+    "Qwen3.8 27B": source("https://huggingface.co/Qwen/Qwen3.8-27B", is_open=True),
+    "Qwen3.8 Flash Next": source(
+        "https://huggingface.co/Qwen/Qwen3.8-Flash-Next", is_open=True
     ),
-    "Qwen3.8 Flash Next": external(
-        "https://huggingface.co/Qwen/Qwen3.8-Flash-Next",
-        "Qwen3.8-Flash-Next",
-        "2026-08-24",
-        abstract=(
-            "Qwen3.8-Flash-Next is Qwen's open-weight experimental preview of the "
-            "architecture that will underpin Qwen4, built for efficient scaling "
-            "of parameters and context length."
-        ),
-        is_open=True,
-    ),
-    "Qwen3.6 35B": external(
-        "https://huggingface.co/collections/Qwen/qwen36",
-        "Qwen3.6",
-        "2026-04-21",
-        is_open=True,
+    "Qwen3.6 35B": source(
+        "https://huggingface.co/collections/Qwen/qwen36", is_open=True
     ),
     "Qwen3.5 35B": _QWEN_3_5,
     "Qwen3.5 9B": _QWEN_3_5,
@@ -255,34 +146,13 @@ MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
     "MiniCPM-V 4.5": arxiv("2509.18154"),
     "Kimi-VL A3B": arxiv("2504.07491"),
     "GLM-4.6V Flash": arxiv("2507.01006"),
-    "NuExtract3": external(
-        "https://about.nuextract.ai/blog/nuextract-3-release",
-        "NuExtract3: The Reasoning Open-Source OCR & Structured Extraction LLM",
-        "2026-05-12",
-        is_open=True,
+    "NuExtract3": source(
+        "https://about.nuextract.ai/blog/nuextract-3-release", is_open=True
     ),
-    "NuExtract 2.0 8B": external(
-        "https://huggingface.co/numind/NuExtract-2.0-8B",
-        "NuExtract 2.0 8B",
-        "2025-05-06",
-        abstract=(
-            "NuExtract 2.0 is NuMind's family of open-weight multimodal, "
-            "multilingual models for structured information extraction, built "
-            "on the Qwen-VL family."
-        ),
-        is_open=True,
+    "NuExtract 2.0 8B": source(
+        "https://huggingface.co/numind/NuExtract-2.0-8B", is_open=True
     ),
-    "Lift Datalab 9B": external(
-        "https://huggingface.co/datalab-to/lift",
-        "lift",
-        "2026-06-19",
-        abstract=(
-            "lift is Datalab's open-weight structured extraction model that "
-            "returns schema-valid JSON from PDFs and images using "
-            "schema-constrained decoding."
-        ),
-        is_open=True,
-    ),
+    "Lift Datalab 9B": source("https://huggingface.co/datalab-to/lift", is_open=True),
 }
 
 EXCLUDED_PROVIDERS: frozenset[str] = frozenset(
@@ -320,36 +190,6 @@ class ExtractBenchEntry:
     @property
     def metrics(self) -> dict[str, float]:
         return {PRIMARY_METRIC_NAME: self.value_f1, **self.grounding}
-
-
-@dataclass
-class ExtractBenchDiscovery:
-    papers: dict[str, int] = field(default_factory=dict)
-    indexed_papers: list[str] = field(default_factory=list)
-    would_index: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "resolved": len(self.papers),
-            "indexed_papers": list(self.indexed_papers),
-            "would_index": list(self.would_index),
-        }
-
-
-@dataclass
-class ExtractBenchSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    excluded: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unreviewed: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
 
 
 def _leaderboard_model(entry: ExtractBenchEntry) -> LeaderboardModel:
@@ -455,248 +295,84 @@ def fetch_extractbench_leaderboard(
             active_client.close()
 
 
-def _managed_provider(row: Evaluation) -> str | None:
-    methodology = row.methodology or ""
-    if not methodology.startswith(MANAGED_METHODOLOGY_PREFIX):
-        return None
-    marker = " provider="
-    start = methodology.find(marker)
-    if start == -1:
-        return None
-    return methodology[start + len(marker) :].split(";", 1)[0]
+_LEGACY_PROVIDER = re.compile(r" provider=([^;]+);")
 
 
-def _methodology(entry: ExtractBenchEntry) -> str:
-    cost = (
-        f"${entry.cost_per_page_usd:g}/page"
-        if entry.cost_per_page_usd is not None
-        else "cost not published"
-    )
-    grounding = (
-        "grounding F1 scored on documents with verified box ground truth"
-        if entry.grounding
-        else "no grounding evidence returned"
-    )
-    return (
-        f"{MANAGED_METHODOLOGY_PREFIX} provider={entry.provider}; "
-        f"category={entry.category}; unified value F1 is the unweighted "
-        f"document mean from the official leaderboard.csv; {grounding}; {cost}."
-    )
+def legacy_provider(row: Evaluation) -> str | None:
+    match = _LEGACY_PROVIDER.search(row.methodology or "")
+    return match[1] if match else None
 
 
-class ExtractBenchSyncService:
-    """Replace only evaluation rows owned by the ExtractBench live sync."""
-
-    def __init__(self, db: Session):
-        self.db = db
-
-    def sync(
-        self,
-        entries: list[ExtractBenchEntry],
-        *,
-        discovery: ExtractBenchDiscovery,
-        commit: bool = True,
-    ) -> ExtractBenchSyncStats:
-        if not entries:
-            raise ValueError(
-                "Refusing to synchronize an empty ExtractBench leaderboard"
+def leaderboard_entries(
+    entries: list[ExtractBenchEntry], board: LiveLeaderboard | None = None
+) -> list[LeaderboardEntry]:
+    """Reviewed, excluded and model-category rows; extraction services that are
+    neither reviewed nor excluded are left out rather than sent to the radar."""
+    board = board or BOARD
+    published = []
+    for entry in entries:
+        if (
+            entry.provider not in board.identities
+            and entry.provider not in board.excluded
+            and entry.category not in MODEL_CATEGORIES
+        ):
+            continue
+        cost = (
+            f"${entry.cost_per_page_usd:g}/page"
+            if entry.cost_per_page_usd is not None
+            else "cost not published"
+        )
+        grounding = (
+            "grounding F1 scored on documents with verified box ground truth"
+            if entry.grounding
+            else "no grounding evidence returned"
+        )
+        model = _leaderboard_model(entry)
+        published.append(
+            LeaderboardEntry(
+                name=entry.provider,
+                value=entry.value_f1,
+                detail=(
+                    f"value F1 {entry.value_f1:g}, category {entry.category}, "
+                    f"{grounding}, {cost}"
+                ),
+                lab=model.lab,
+                match_name=model.name,
+                extra_metrics=entry.grounding,
+                is_open=entry.category == "OSS",
             )
-        stats = ExtractBenchSyncStats(fetched=len(entries))
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "ExtractBench", TASK_SLUG, DATASET_SLUG, METRIC_NAMES
-            )
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed = {
-                provider: row
-                for row in managed_rows
-                if (provider := _managed_provider(row)) is not None
-            }
-            linked_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            reviewed: list[ExtractBenchEntry] = []
-            new_models: list[ExtractBenchEntry] = []
-            for entry in entries:
-                if entry.provider in MODEL_PAPER_IDENTITIES:
-                    reviewed.append(entry)
-                elif entry.provider in EXCLUDED_PROVIDERS:
-                    stats.excluded += 1
-                elif entry.category in MODEL_CATEGORIES:
-                    new_models.append(entry)
-                else:
-                    stats.unreviewed.append(entry.provider)
-            if len(reviewed) < MIN_REVIEWED_ENTRIES:
-                raise RuntimeError(
-                    f"ExtractBench has only {len(reviewed)} reviewed rows; refusing "
-                    "to replace the managed leaderboard"
-                )
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="extractbench",
-                leaderboard_name="ExtractBench",
-                leaderboard_url=EXTRACTBENCH_SOURCE_URL,
-            )
-            matched = matcher.match([_leaderboard_model(e) for e in new_models])
-            publishable: list[tuple[ExtractBenchEntry, int, bool, str | None]] = []
-            for entry in reviewed:
-                identity = MODEL_PAPER_IDENTITIES[entry.provider]
-                paper_id = discovery.papers.get(identity.key)
-                if paper_id is None:
-                    if commit:
-                        raise RuntimeError(
-                            f"No reviewed paper resolved for {entry.provider!r}"
-                        )
-                    stats.missing_papers.append(entry.provider)
-                    continue
-                publishable.append((entry, paper_id, identity.is_open, None))
-            for entry in new_models:
-                if (match := matched.get(_leaderboard_model(entry).name)) is None:
-                    stats.unreviewed.append(entry.provider)
-                    continue
-                publishable.append(
-                    (
-                        entry,
-                        match.paper_id,
-                        entry.category == "OSS" or match.is_open,
-                        match.hf_model_url,
-                    )
-                )
-                stats.auto_matched.append(entry.provider)
-            matcher.report_unmatched(
-                [
-                    _leaderboard_model(e)
-                    for e in new_models
-                    if _leaderboard_model(e).name not in matched
-                ]
-            )
-
-            now = datetime.now(UTC)
-            published: set[str] = set()
-            for entry, paper_id, is_open, hf_model_url in publishable:
-                row = managed.get(entry.provider)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id, task_id=task.id, dataset_id=dataset.id
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.model_name = entry.provider
-                row.harness = None
-                row.methodology = _methodology(entry)
-                row.metrics = entry.metrics
-                row.uses_additional_data = False
-                row.is_open = is_open
-                row.best_metric = PRIMARY_METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = EXTRACTBENCH_SOURCE_URL
-                row.external = True
-                row.hf_model_url = hf_model_url
-                row.updated_at = now
-                if paper_id not in linked_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                    )
-                    linked_paper_ids.add(paper_id)
-                published.add(entry.provider)
-                stats.matched += 1
-
-            for provider, row in managed.items():
-                if provider not in published:
-                    self.db.delete(row)
-                    stats.deleted += 1
-            self.db.flush()
-            ranking = EvaluationService(self.db)
-            for metric_name in METRIC_NAMES:
-                ranking.recalculate_ranks(
-                    task.id, dataset.id, metric_name=metric_name, commit=False
-                )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+        )
+    return published
 
 
-class ExtractBenchPaperDiscoveryService:
-    """Resolve every reviewed identity to a local paper, importing when missing."""
-
-    def __init__(
-        self,
-        db: Session,
-        *,
-        ingestion_service: PaperIngestionService | None = None,
-        external_service: ExternalResourceService | None = None,
-    ):
-        self.db = db
-        self.ingestion_service = ingestion_service or PaperIngestionService(db)
-        self.external_service = external_service or ExternalResourceService(db)
-
-    def _find(self, identity: PaperIdentity) -> Paper | None:
-        query = self.db.query(Paper).filter(Paper.is_latest_version)
-        if identity.arxiv_id:
-            query = query.filter(Paper.arxiv_id == identity.arxiv_id)
-        else:
-            query = query.filter(
-                Paper.source == "external", Paper.source_url == identity.source_url
-            )
-        return query.order_by(Paper.id.desc()).first()
-
-    async def discover(self, *, persist: bool = True) -> ExtractBenchDiscovery:
-        result = ExtractBenchDiscovery()
-        identities = {
-            identity.key: identity for identity in MODEL_PAPER_IDENTITIES.values()
-        }
-        for key, identity in identities.items():
-            paper = self._find(identity)
-            if paper is None and not persist:
-                result.would_index.append(key)
-                continue
-            if paper is None and identity.arxiv_id:
-                paper, created = await self.ingestion_service.get_or_import_arxiv_paper(
-                    identity.arxiv_id
-                )
-                if created:
-                    result.indexed_papers.append(key)
-            elif paper is None:
-                ingestion = self.external_service.add_external_resource(
-                    ExternalResourceInput(
-                        source_url=identity.source_url or "",
-                        title=identity.title or key,
-                        abstract=identity.abstract,
-                        date_published=identity.date_published,
-                    )
-                )
-                paper = (
-                    self.db.query(Paper).filter(Paper.id == ingestion.paper.id).one()
-                )
-                result.indexed_papers.append(key)
-            result.papers[key] = paper.id
-        return result
+def fetch_extractbench(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_extractbench_leaderboard(client))
 
 
-async def discover_extractbench_papers(
-    db: Session, *, persist: bool = True
-) -> ExtractBenchDiscovery:
-    return await ExtractBenchPaperDiscoveryService(db).discover(persist=persist)
-
-
-def run_discovery(db: Session, *, persist: bool = True) -> ExtractBenchDiscovery:
-    return asyncio.run(discover_extractbench_papers(db, persist=persist))
+BOARD = LiveLeaderboard(
+    source="ExtractBench",
+    provider="extractbench",
+    url=EXTRACTBENCH_SOURCE_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=PRIMARY_METRIC_NAME,
+    extra_metrics=tuple(name for name, _ in GROUNDING_METRICS),
+    identities={
+        label: ModelIdentity(
+            label,
+            arxiv_id=paper.arxiv_id,
+            source_url=paper.source_url,
+            is_open=paper.is_open,
+        )
+        for label, paper in MODEL_PAPER_IDENTITIES.items()
+    },
+    excluded={label: "not a model" for label in EXCLUDED_PROVIDERS},
+    min_selected=MIN_REVIEWED_ENTRIES,
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    legacy_key=legacy_provider,
+    protocol=(
+        "Unified value F1 is the unweighted document mean from the official "
+        "leaderboard.csv."
+    ),
+)
