@@ -313,7 +313,7 @@ class ChatApplicationService:
                     )
             except ChatServiceError as exc:
                 with db_manager.session_local() as db:
-                    ChatSessionService(db, settings).fail_turn(
+                    ChatSessionService(db, settings).reject_admitted_turn(
                         owner, admission, exc.code
                     )
                     db.commit()

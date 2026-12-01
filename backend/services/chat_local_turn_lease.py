@@ -89,6 +89,19 @@ class ChatLocalTurnLeaseService:
             lease_seconds=self.settings.chat_external_pi_lease_seconds,
         )
 
+    def fail_unclaimed(
+        self, turn_id: uuid.UUID, *, failure_code: str, now: datetime
+    ) -> ChatTurnJob | None:
+        return self.repository.fail_unclaimed(
+            self.db,
+            turn_id=turn_id,
+            worker_id=self.owner.worker_id,
+            worker_generation=self.owner.worker_generation,
+            lease_seconds=self.settings.chat_external_pi_lease_seconds,
+            failure_code=failure_code,
+            now=now,
+        )
+
     def interrupt_expired(self, turn_id: uuid.UUID, *, now: datetime) -> ChatTurnJob:
         return self.repository.interrupt_exact_expired(
             self.db,

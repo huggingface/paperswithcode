@@ -710,6 +710,45 @@ class ChatTurnJobRepository:
             now=now,
         )
 
+    def fail_unclaimed(
+        self,
+        db: Session,
+        *,
+        turn_id: uuid.UUID,
+        worker_id: str,
+        worker_generation: int,
+        lease_seconds: int,
+        failure_code: str,
+        now: datetime,
+    ) -> ChatTurnJob | None:
+        """Fail an admission rejected before any worker claimed it."""
+        if now.tzinfo is None or _FAILURE_CODE.fullmatch(failure_code) is None:
+            raise ValueError("Unclaimed turn failure is invalid")
+        job = self.load_by_turn(db, turn_id, lock=True)
+        if job is None:
+            return None
+        if job.state in TERMINAL_STATES:
+            if job.state != "failed" or job.failure_code != failure_code:
+                raise InvalidTurnTransition("Terminal turn state is immutable")
+            return job
+        if job.state != "admitted":
+            return None
+        claim = self.claim(
+            db,
+            turn_id=turn_id,
+            worker_id=worker_id,
+            worker_generation=worker_generation,
+            now=now,
+            lease_seconds=lease_seconds,
+        )
+        return self.write_terminal(
+            db,
+            claim=claim,
+            state="failed",
+            failure_code=failure_code,
+            now=now,
+        )
+
     def write_terminal(
         self,
         db: Session,

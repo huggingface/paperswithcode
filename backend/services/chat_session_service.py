@@ -429,6 +429,12 @@ def _build_replacement_plan(
     )
 
 
+def _sanitized_failure_code(code: str) -> str:
+    if re.fullmatch(r"[a-z0-9][a-z0-9_]{0,63}", code):
+        return code
+    return "turn_failed"
+
+
 class ChatSessionService:
     def __init__(self, db: Session, settings: Settings):
         self.db = db
@@ -2235,6 +2241,32 @@ class ChatSessionService:
         self._settle_executor_reservation(
             admission, outcome="cancelled" if interrupted else "failed"
         )
+        self._project_failure(session, admission, code, interrupted, display_blocks)
+
+    def reject_admitted_turn(
+        self, owner: ChatOwner, admission: TurnAdmission, code: str
+    ) -> None:
+        session = self._owned(owner, admission.session_id, lock=True)
+        if session.active_turn_id != admission.turn_id:
+            return
+        job = ChatLocalTurnLeaseService(self.db, self.settings).fail_unclaimed(
+            admission.turn_id,
+            failure_code=_sanitized_failure_code(code),
+            now=_now(),
+        )
+        if job is None:
+            return
+        self._settle_executor_reservation(admission, outcome="failed")
+        self._project_failure(session, admission, code, False, None)
+
+    def _project_failure(
+        self,
+        session: ChatSession,
+        admission: TurnAdmission,
+        code: str,
+        interrupted: bool,
+        display_blocks: list[dict] | None,
+    ) -> None:
         message = self.db.get(ChatMessageRecord, admission.user_message_id)
         if message:
             if self.edits.fail_preparation(session, message, code):
@@ -2268,16 +2300,13 @@ class ChatSessionService:
                 503,
                 "The durable chat turn claim is missing",
             )
-        sanitized_code = failure_code
-        if sanitized_code is not None and not re.fullmatch(
-            r"[a-z0-9][a-z0-9_]{0,63}", sanitized_code
-        ):
-            sanitized_code = "turn_failed"
         ChatLocalTurnLeaseService(self.db, self.settings).write_terminal(
             admission.durable_claim,
             state=state,
             now=_now(),
-            failure_code=sanitized_code,
+            failure_code=(
+                None if failure_code is None else _sanitized_failure_code(failure_code)
+            ),
         )
 
     def _settle_executor_reservation(

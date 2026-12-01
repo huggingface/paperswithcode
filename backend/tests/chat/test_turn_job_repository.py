@@ -1151,3 +1151,57 @@ def test_turn_job_migration_is_guarded_and_preserves_schema_ownership():
     deployment = (Path(__file__).parents[3] / "docs/deployment.md").read_text()
     assert "`add_chat_turn_jobs.sql`" in migration_readme
     assert "`add_chat_turn_jobs.sql`" in deployment
+
+
+def test_unclaimed_failure_terminalizes_admission_once(db):
+    repository = ChatTurnJobRepository(advisory_locker=lambda *_args: None)
+    admitted = _admit(repository, db, _session(db)).job
+
+    def fail(code="openrouter_unavailable"):
+        return repository.fail_unclaimed(
+            db,
+            turn_id=admitted.turn_id,
+            worker_id="local-runner:abc",
+            worker_generation=7,
+            lease_seconds=30,
+            failure_code=code,
+            now=NOW + timedelta(seconds=1),
+        )
+
+    terminal = fail()
+    assert fail() is terminal
+    assert terminal.state == "failed"
+    assert terminal.failure_code == "openrouter_unavailable"
+    assert terminal.lease_generation == 1
+    assert terminal.lease_expires_at is None
+    assert terminal.terminal_at is not None
+    with pytest.raises(InvalidTurnTransition):
+        fail("turn_failed")
+
+
+def test_unclaimed_failure_leaves_a_claimed_turn_to_its_owner(db):
+    repository = ChatTurnJobRepository(advisory_locker=lambda *_args: None)
+    admitted = _admit(repository, db, _session(db)).job
+    claim = repository.request_cancelling(
+        db,
+        turn_id=admitted.turn_id,
+        worker_id="local-runner:abc",
+        worker_generation=7,
+        now=NOW,
+        lease_seconds=30,
+    )
+
+    assert (
+        repository.fail_unclaimed(
+            db,
+            turn_id=admitted.turn_id,
+            worker_id="local-runner:abc",
+            worker_generation=7,
+            lease_seconds=30,
+            failure_code="openrouter_unavailable",
+            now=NOW + timedelta(seconds=1),
+        )
+        is None
+    )
+    assert admitted.state == "cancelling"
+    assert repository.claim_for(admitted) == claim

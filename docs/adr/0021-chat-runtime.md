@@ -362,6 +362,12 @@ The pool readiness check claims liveness with a fresh short-lived nonce that is 
 
 Code: `backend/services/chat_executor_runtime.py::ChatExecutorRuntime.pool_ready`
 
+## Post-admission billing rejection fails the unclaimed turn directly
+
+OpenRouter billing is authorized after the admission transaction commits, because authorization can make network calls to the OpenRouter budget API and must not hold the admission locks while it waits. When billing then refuses the turn, no worker has claimed the job yet, so the ordinary terminal write (which requires a durable claim) cannot run. The local runner owner instead claims the still-admitted job and immediately writes it as failed with the billing code, in one transaction with the executor reservation settlement and the session projection. This is the same claim-then-terminalize shape as dispatch failure, so the journal never holds a terminal job without worker fields. The user sees the billing error rather than durable_claim_missing, and the turn ends at once instead of waiting for expiry. If the job has already left admitted (for example a cancel claimed it), its new owner terminalizes it and the rejection leaves the turn alone.
+
+Code: `backend/services/chat_turn_job_repository.py::ChatTurnJobRepository.fail_unclaimed`, `backend/services/chat_session_service.py::ChatSessionService.reject_admitted_turn`, `backend/services/chat_application_service.py::ChatApplicationService._authorize`
+
 ## Pre-dispatch retries never reselect the failed control
 
 A retry reaches acquisition only after the existing control failed before SDK dispatch. Acquisition forces a pool miss instead of selecting the same in-memory control, even if lifecycle cleanup has not yet removed it from the transport.
