@@ -13,13 +13,14 @@ from pathlib import Path
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.codex_add_evals_service import CanaryDispatchFailed
+from backend.services.curation_job_policy import CanaryDispatchFailed
 from backend.models.database import PaperCurationJob
 from backend.services.curation_trace_service import CurationTraceService
 from backend.services.external_paper_curation_service import (
     THUMBNAIL_ARTWORK_DAILY_CAP,
     backfill_external_paper_curation,
     enqueue_missing_thumbnail_artwork,
+    retry_failed_thumbnail_handoffs,
 )
 from backend.services.hf_daily_curation_service import (
     CurationRetryConflict,
@@ -135,7 +136,8 @@ def main() -> int:
             if not args.dry_run:
                 service.job_service.dispatch_next(db, service.settings)
         elif args.queue_thumbnail_artwork:
-            result = enqueue_missing_thumbnail_artwork(
+            result = retry_failed_thumbnail_handoffs(db, dry_run=args.dry_run)
+            result |= enqueue_missing_thumbnail_artwork(
                 db,
                 daily_cap=args.limit or THUMBNAIL_ARTWORK_DAILY_CAP,
                 dry_run=args.dry_run,

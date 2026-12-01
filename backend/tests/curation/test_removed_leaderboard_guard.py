@@ -16,8 +16,8 @@ from backend.models.curation import ApplyMutationRequest
 from backend.models.database import Evaluation
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
-    promoted_dataset_id,
 )
+from backend.services.curation_callback_rules import promoted_dataset_id
 
 PAPER_ID = 131754
 TASK_ID = 11

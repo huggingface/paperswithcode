@@ -1,3 +1,4 @@
+import { type CopyStatus, useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
   useEffect,
   useLayoutEffect,
@@ -118,23 +119,21 @@ const ERRORS = [
   },
 ];
 
+const COPY_LABELS: Record<CopyStatus, string> = {
+  idle: "Copy",
+  copied: "Copied",
+  failed: "Select and copy the code below",
+};
+
 function Code({ value }: { value: string }) {
-  const [status, setStatus] = useState("Copy");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setStatus("Copied");
-    } catch {
-      setStatus("Select and copy the code below");
-    }
-  }
+  const { status, copy } = useCopyToClipboard();
   return (
     <div className="api-code">
       <pre>
         <code>{value}</code>
       </pre>
-      <button onClick={copy} aria-live="polite">
-        {status}
+      <button onClick={() => void copy(value)} aria-live="polite">
+        {COPY_LABELS[status]}
       </button>
     </div>
   );

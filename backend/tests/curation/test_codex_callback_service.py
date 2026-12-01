@@ -12,8 +12,11 @@ from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.curation import ApplyMutationRequest, EnrichPaperMutation
 from backend.models.evaluations import EvaluationCreateRequest
+from backend.tests.curation.curation_patches import job_row
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
+)
+from backend.services.curation_callback_rules import (
     CodexCurationEvaluationPaperMismatchError,
     CodexCurationEvaluationsNotAllowedError,
     CodexCurationMutationClosedError,
@@ -210,7 +213,7 @@ def test_context_projection_preserves_the_worker_payload():
     )
 
     result = service.context(
-        SimpleNamespace(paper_id=42),
+        job_row(paper_id=42),
         get_settings().model_copy(update={"codex_jobs_enabled": True}),
     )
 
@@ -271,7 +274,7 @@ def test_context_reports_a_missing_scoped_paper():
     )
 
     with pytest.raises(CodexCurationPaperNotFoundError, match="Paper not found"):
-        service.context(SimpleNamespace(paper_id=42), get_settings())
+        service.context(job_row(paper_id=42), get_settings())
 
 
 def test_leaderboard_inventory_preserves_match_and_recent_score_evidence():
@@ -411,7 +414,7 @@ def test_mixed_evaluation_apply_uses_one_final_transaction():
         def refresh_rank_scopes(self, scopes):
             calls.append(("refresh", set(scopes)))
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         status="running",
         submitted_at=None,
@@ -468,7 +471,7 @@ def test_exact_existing_evaluation_is_a_true_no_op():
         def refresh_rank_scopes(self, scopes):
             assert scopes == set()
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         status="running",
         submitted_at=None,
@@ -525,9 +528,7 @@ def test_late_evaluation_failure_rolls_back_the_whole_apply():
             if len(database.pending) == 2:
                 raise ValueError("second result is invalid")
 
-    row = SimpleNamespace(
-        kind="add-evals", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="add-evals", status="running", applied_at=None, paper_id=42)
 
     with pytest.raises(ValueError, match="second result is invalid"):
         _service(database, Evaluations()).apply(
@@ -543,7 +544,7 @@ def test_late_evaluation_failure_rolls_back_the_whole_apply():
     assert database.pending == []
     assert database.commits == 0
     assert database.rollbacks == 1
-    assert not hasattr(row, "submitted_at")
+    assert row.submitted_at is None
     assert row.applied_at is None
 
 
@@ -552,7 +553,7 @@ def test_late_evaluation_failure_rolls_back_the_whole_apply():
     "error_type", [ValueError, CodexCurationEvaluationsNotAllowedError]
 )
 def test_validation_failure_keeps_job_open_for_one_corrected_apply(error_type, trigger):
-    row = SimpleNamespace(
+    row = job_row(
         id=42,
         kind="add-evals",
         status="running",
@@ -602,7 +603,7 @@ def test_validation_failure_keeps_job_open_for_one_corrected_apply(error_type, t
 def test_rejected_scheduled_benchmark_gap_keeps_job_open_for_correction(
     monkeypatch,
 ):
-    row = SimpleNamespace(
+    row = job_row(
         id=42,
         kind="add-evals",
         status="running",
@@ -625,7 +626,7 @@ def test_rejected_scheduled_benchmark_gap_keeps_job_open_for_correction(
             return [], [{"index": 0, "error": "evidence source URL is not scoped"}]
 
     monkeypatch.setattr(
-        "backend.services.codex_curation_callback_service.BenchmarkGapService", Gaps
+        "backend.services.curation_callback_apply.BenchmarkGapService", Gaps
     )
     database = Database()
     service = _service(database, SimpleNamespace())
@@ -656,9 +657,7 @@ def test_all_evaluation_paper_ids_are_checked_before_the_first_write():
         def create_evaluation(self, **_values):
             raise AssertionError("prevalidation must happen before mutation")
 
-    row = SimpleNamespace(
-        kind="add-evals", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="add-evals", status="running", applied_at=None, paper_id=42)
 
     with pytest.raises(
         CodexCurationEvaluationPaperMismatchError,
@@ -677,14 +676,14 @@ def test_all_evaluation_paper_ids_are_checked_before_the_first_write():
     assert database.queries == 0
     assert database.commits == 0
     assert database.rollbacks == 1
-    assert not hasattr(row, "submitted_at")
+    assert row.submitted_at is None
 
 
 def test_late_scheduled_callback_does_not_pause_dispatch_or_overwrite_audit():
     from backend.models.database import PaperCurationSchedulerState
 
     state = SimpleNamespace(paused_at=None, pause_condition=None, pause_reason=None)
-    row = SimpleNamespace(
+    row = job_row(
         id=42,
         kind="add-evals",
         status="completed",
@@ -737,7 +736,7 @@ def test_scheduled_enrichment_can_leave_project_pages_unchanged():
 
     result = _scheduled_policy(
         _service(Database(), SimpleNamespace()),
-        SimpleNamespace(
+        job_row(
             kind="enrich-paper",
             paper_id=42,
             trigger="hf-daily-cron",
@@ -768,7 +767,7 @@ def test_scheduled_apply_must_match_its_preapply_proposal(preapply_proposal):
         def query(self, _model):
             return _ListQuery([])
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="enrich-paper",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -814,7 +813,7 @@ def test_scheduled_enrichment_allows_evidenced_hf_project_page_removal():
 
     result = _scheduled_policy(
         _service(Database(), SimpleNamespace()),
-        SimpleNamespace(
+        job_row(
             kind="enrich-paper",
             paper_id=42,
             trigger="hf-daily-cron",
@@ -871,7 +870,7 @@ def test_scheduled_enrichment_rejects_project_page_removal_without_reason():
     with pytest.raises(ValueError, match="project-page removal requires a reason"):
         _scheduled_policy(
             _service(Database(), SimpleNamespace()),
-            SimpleNamespace(
+            job_row(
                 kind="enrich-paper",
                 paper_id=42,
                 trigger="hf-daily-cron",
@@ -943,7 +942,7 @@ def test_scheduled_evaluation_accepts_configured_metric_names(
         def query(self, model):
             return Query(model)
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -1055,7 +1054,7 @@ def test_scheduled_evaluation_checks_sub_one_percent_against_leaderboard(
         def query(self, model):
             return Query(model)
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -1141,7 +1140,7 @@ def test_scheduled_evaluation_canonicalizes_noncanonical_arxiv_source_url(propos
         def query(self, model):
             return Query(model)
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -1183,7 +1182,7 @@ def test_scheduled_score_evidence_cannot_conflict_or_be_reused_for_another_leade
     with pytest.raises(ValueError, match="exactly one score_evidence") as error:
         _scheduled_policy(
             service,
-            SimpleNamespace(
+            job_row(
                 trigger="hf-daily-cron",
                 kind="add-evals",
                 paper_id=42,
@@ -1252,7 +1251,7 @@ def test_scheduled_source_canonicalization_is_recorded_in_existing_row_diff():
 
     result = _scheduled_policy(
         _service(Database(), SimpleNamespace()),
-        SimpleNamespace(
+        job_row(
             kind="add-evals",
             paper_id=42,
             trigger="hf-daily-cron",
@@ -1330,7 +1329,7 @@ def test_scheduled_existing_row_diff_mismatch_reports_the_expected_diff():
     with pytest.raises(ValueError) as error:
         _scheduled_policy(
             _service(Database(), SimpleNamespace()),
-            SimpleNamespace(
+            job_row(
                 kind="add-evals",
                 paper_id=42,
                 trigger="hf-daily-cron",
@@ -1361,7 +1360,7 @@ def test_scheduled_evaluation_rejects_multiple_models_per_leaderboard():
         def get(self, model, _key):
             return paper if model is Paper else None
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -1389,24 +1388,26 @@ def test_scheduled_evaluation_rejects_multiple_models_per_leaderboard():
     ("row", "payload", "status_code", "detail"),
     [
         (
-            SimpleNamespace(
+            job_row(
                 kind="add-evals",
                 status="completed",
                 submitted_at=None,
                 applied_at=None,
                 paper_id=42,
+                trigger="admin",
             ),
             {"evaluations": []},
             409,
             "This job may no longer apply mutations",
         ),
         (
-            SimpleNamespace(
+            job_row(
                 kind="enrich-paper",
                 status="running",
                 submitted_at=None,
                 applied_at=None,
                 paper_id=42,
+                trigger="admin",
             ),
             {},
             422,
@@ -1443,7 +1444,7 @@ def test_apply_rejections_keep_http_contract(
 def test_admin_validation_rejection_returns_detail_to_worker(monkeypatch):
     from backend.routers import codex_curation_callbacks
 
-    row = SimpleNamespace(
+    row = job_row(
         kind="add-evals",
         trigger="admin",
         status="running",
@@ -1524,7 +1525,7 @@ def test_scheduled_enrichment_only_allows_existing_http_project_pages(url, accep
             return _ListQuery([])
 
     service = _service(Database(), SimpleNamespace())
-    row = SimpleNamespace(
+    row = job_row(
         kind="enrich-paper",
         paper_id=42,
         trigger="hf-daily-cron",
@@ -1549,7 +1550,7 @@ def test_scheduled_enrichment_only_allows_existing_http_project_pages(url, accep
 
 
 def test_retry_feedback_is_scoped_and_exposes_only_rejection_details():
-    previous = SimpleNamespace(
+    previous = job_row(
         id="old",
         kind="add-evals",
         paper_id=42,
@@ -1568,14 +1569,14 @@ def test_retry_feedback_is_scoped_and_exposes_only_rejection_details():
         evaluation_service=SimpleNamespace(),
         association_service=SimpleNamespace(),
     )
-    row = SimpleNamespace(retry_of_id="old", kind="add-evals", paper_id=42)
+    row = job_row(retry_of_id="old", kind="add-evals", paper_id=42)
     result = service._retry_feedback(row)
     assert result["validation_error"] == "exact field diff required"
     assert "proposal" not in result
     assert "before_state" not in result
     row.paper_id = 43
     assert service._retry_feedback(row) is None
-    assert service._retry_feedback(SimpleNamespace()) is None
+    assert service._retry_feedback(job_row()) is None
 
 
 @pytest.mark.parametrize(
@@ -1634,9 +1635,7 @@ def test_context_expects_page_markdown_for_external_enrich_and_add_evals(
         markdown_pending=markdown_pending,
     )
 
-    result = service.context(
-        SimpleNamespace(paper_id=131370, kind=kind), get_settings()
-    )
+    result = service.context(job_row(paper_id=131370, kind=kind), get_settings())
 
     assert result["paper"]["markdown_expected"] is expected
     assert checked == ([131370] if source == "external" else [])
@@ -1670,7 +1669,7 @@ def _apply_enrichment_with_projections(monkeypatch, mutation, before, after):
     monkeypatch.setattr(
         service, "_mutation_projection", lambda *_args: next(projections)
     )
-    row = SimpleNamespace(
+    row = job_row(
         kind="enrich-paper",
         status="running",
         submitted_at=None,
@@ -1726,7 +1725,7 @@ def test_one_result_per_leaderboard_error_separates_stored_and_submitted_rows(
     )
     service = _service(db, SimpleNamespace())
     monkeypatch.setattr(service, "_evaluation_changes", lambda *_args: {})
-    row = SimpleNamespace(kind="add-evals", paper_id=42)
+    row = job_row(kind="add-evals", paper_id=42)
     body = ApplyMutationRequest(evaluations=[_evaluation(model_name="Large Model")])
 
     with pytest.raises(ValueError) as error:
@@ -1786,7 +1785,7 @@ def test_thumbnail_source_queues_thumbnail_work_only_for_external_papers(
     )
     calls = []
     monkeypatch.setattr(
-        "backend.services.codex_curation_callback_service.queue_thumbnail",
+        "backend.services.curation_callback_apply.queue_thumbnail",
         calls.append,
     )
     row = SimpleNamespace(paper_id=42, trigger="admin")
@@ -1807,7 +1806,7 @@ def test_scheduled_enrichment_must_not_hand_off_artwork():
     with pytest.raises(ValueError, match="must not request thumbnail work"):
         _scheduled_policy(
             _service(SimpleNamespace(get=lambda *_args: object()), SimpleNamespace()),
-            SimpleNamespace(
+            job_row(
                 kind="enrich-paper",
                 paper_id=42,
                 trigger="hf-daily-cron",

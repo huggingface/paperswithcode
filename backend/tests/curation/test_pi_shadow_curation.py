@@ -26,18 +26,19 @@ from backend.models.database import (
     PaperMethod,
     PaperTask,
 )
-from backend.services import codex_add_evals_service as jobs_module
 from backend.services import codex_curation_callback_service as callback_module
-from backend.services.codex_add_evals_service import (
+from backend.services.curation_callback_rules import CodexCurationPaperNotFoundError
+from backend.services.curation_job_policy import (
     PI_CURATOR_COMMAND,
     PI_SHADOW_TRIGGER,
-    CodexPaperJobService,
-    live_runner,
 )
+from backend.services.curation_runner import live_runner
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.curation_pair_diff import curation_pair_diff
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 from backend.services.runtime_policies.codex_jobs import (
     validate_codex_jobs_configuration,
 )
@@ -80,7 +81,7 @@ def _codex_row(**overrides):
         "validator_version": "scheduled-policy-v1",
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def _job(**overrides):
@@ -97,7 +98,7 @@ def _job(**overrides):
         "context_snapshot": None,
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def test_sampling_is_off_by_default_and_stable_per_paper():
@@ -246,7 +247,7 @@ def test_full_pi_pool_skips_the_pair_instead_of_queueing(monkeypatch):
 @pytest.mark.parametrize(
     "error",
     [
-        callback_module.CodexCurationPaperNotFoundError("Paper not found"),
+        CodexCurationPaperNotFoundError("Paper not found"),
         OperationalError("SELECT", {}, Exception("catalog unavailable")),
     ],
 )
@@ -959,7 +960,7 @@ def _dispatch(monkeypatch, settings, row):
     service = CodexPaperJobService()
     launched = []
     paired = []
-    monkeypatch.setattr(jobs_module, "authorize_curation_launch", lambda *_a: None)
+    patch_everywhere(monkeypatch, "authorize_curation_launch", lambda *_a: None)
     monkeypatch.setattr(service, "_bind_active_release", lambda *_a: None)
     monkeypatch.setattr(service, "_release_signal", lambda *_a: None)
     monkeypatch.setattr(
@@ -1092,9 +1093,7 @@ def test_runner_summary_splits_daily_outcomes_and_counts_unjudged_pairs():
     from sqlalchemy.orm import Session  # noqa: PLC0415
 
     from backend.models.database import PaperCurationJob  # noqa: PLC0415
-    from backend.services.codex_add_evals_service import (  # noqa: PLC0415
-        runner_summary,
-    )
+    from backend.services.curation_runner import runner_summary
 
     @compiles(JSONB, "sqlite")
     def _jsonb_as_json(_element, _compiler, **_kw):

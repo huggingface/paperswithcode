@@ -31,24 +31,13 @@ import type {
 } from "./evaluations.types";
 import type { PaginatedResponse } from "./shared.types";
 import type { ApiRequest } from "../apiTransport";
-import { apiRequest } from "./request";
-
-type QueryValue = string | number | boolean | undefined;
-
-function endpoint(path: string, params?: Record<string, QueryValue>): string {
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined && value !== "") searchParams.set(key, String(value));
-  }
-  const query = searchParams.toString();
-  return `${path}${query ? `?${query}` : ""}`;
-}
+import { apiRequest, withQuery } from "./request";
 
 export class CatalogApi {
   constructor(private readonly request: ApiRequest) {}
 
   listAreas(params?: { page?: number; page_size?: number; q?: string; name?: string; ordering?: string }) {
-    return this.request<PaginatedResponse<Area>>(endpoint("/areas/", params));
+    return this.request<PaginatedResponse<Area>>(withQuery("/areas/", params));
   }
 
   getArea(id: string): Promise<Area> {
@@ -69,7 +58,7 @@ export class CatalogApi {
     level?: number;
     ordering?: string;
   }) {
-    return this.request<PaginatedResponse<Task>>(endpoint("/tasks/", params));
+    return this.request<PaginatedResponse<Task>>(withQuery("/tasks/", params));
   }
 
   getTask(id: string): Promise<Task> {
@@ -77,7 +66,7 @@ export class CatalogApi {
   }
 
   topTasks(limit?: number): Promise<Task[]> {
-    return this.request(endpoint("/tasks/top", { limit }));
+    return this.request(withQuery("/tasks/top", { limit }));
   }
 
   trendingTasks(params?: {
@@ -89,11 +78,11 @@ export class CatalogApi {
     min_baseline_papers?: number;
     min_share_lift?: number;
   }): Promise<TrendingTasksResponse> {
-    return this.request(endpoint("/tasks/trending", params));
+    return this.request(withQuery("/tasks/trending", params));
   }
 
   taskChildren(taskId: string, params?: { page?: number; page_size?: number }) {
-    return this.request<PaginatedResponse<Task>>(endpoint(`/tasks/${taskId}/children`, params));
+    return this.request<PaginatedResponse<Task>>(withQuery(`/tasks/${taskId}/children`, params));
   }
 
   taskParents(taskId: string): Promise<Task[]> {
@@ -101,7 +90,7 @@ export class CatalogApi {
   }
 
   taskPage(taskId: string, params?: { is_open?: boolean }): Promise<TaskPage> {
-    return this.request(endpoint(`/tasks/${taskId}/page`, params));
+    return this.request(withQuery(`/tasks/${taskId}/page`, params));
   }
 
   taskReadingPath(taskId: string): Promise<TaskReadingPath> {
@@ -118,7 +107,7 @@ export class CatalogApi {
     history_buckets?: number;
     is_open?: boolean;
   }): Promise<TrendingBenchmarksResponse> {
-    return this.request(endpoint(`/tasks/${encodeURIComponent(taskId)}/trending-benchmarks`, params));
+    return this.request(withQuery(`/tasks/${encodeURIComponent(taskId)}/trending-benchmarks`, params));
   }
 
   frameworkCatalog(): Promise<FrameworkCatalog> {
@@ -137,7 +126,7 @@ export class CatalogApi {
     include_trends?: boolean;
     ordering?: string;
   }) {
-    return this.request<PaginatedResponse<Method>>(endpoint("/methods/", params));
+    return this.request<PaginatedResponse<Method>>(withQuery("/methods/", params));
   }
 
   methodIndex(): Promise<MethodIndex> {
@@ -152,7 +141,7 @@ export class CatalogApi {
     min_baseline_papers?: number;
     min_share_lift?: number;
   }): Promise<TrendingMethodsResponse> {
-    return this.request(endpoint("/methods/trending", params));
+    return this.request(withQuery("/methods/trending", params));
   }
 
   getMethod(id: string): Promise<Method> {
@@ -164,7 +153,7 @@ export class CatalogApi {
   }
 
   methodTrend(id: string, params?: { recent_days?: number; baseline_days?: number; history_months?: number }): Promise<MethodTrend> {
-    return this.request(endpoint(`/methods/${encodeURIComponent(id)}/trend`, params));
+    return this.request(withQuery(`/methods/${encodeURIComponent(id)}/trend`, params));
   }
 
   listDatasets(params?: {
@@ -182,7 +171,7 @@ export class CatalogApi {
   }) {
     const { task_id, ...rest } = params ?? {};
     return this.request<PaginatedResponse<Dataset>>(
-      endpoint("/datasets/", { ...rest, task: rest.task ?? task_id }),
+      withQuery("/datasets/", { ...rest, task: rest.task ?? task_id }),
     );
   }
 
@@ -194,7 +183,7 @@ export class CatalogApi {
     slug: string,
     options?: { include_paper?: boolean; task?: string; is_open?: boolean },
   ): Promise<Dataset> {
-    return this.request(endpoint(`/datasets/${slug}`, options));
+    return this.request(withQuery(`/datasets/${slug}`, options));
   }
 
   async datasetTasks(datasetId: string): Promise<Task[]> {
@@ -234,7 +223,7 @@ export class CatalogApi {
   }
 
   searchOrganizations(q: string, limit: number): Promise<Organizations> {
-    return this.request(endpoint("/organizations/", { q, limit }));
+    return this.request(withQuery("/organizations/", { q, limit }));
   }
 
   organizationIndex(): Promise<Organizations> {
@@ -254,7 +243,7 @@ export class CatalogApi {
   }
 
   audit(cursor?: string): Promise<CatalogAuditPage> {
-    return this.request(endpoint("/admin/catalog-audit", { cursor }));
+    return this.request(withQuery("/admin/catalog-audit", { cursor }));
   }
 
   acknowledgeAudit(): Promise<void> {

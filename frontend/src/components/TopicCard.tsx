@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl } from '@/lib/apiUrl';
+import FollowerAvatar from '@/components/FollowerAvatar';
 import type { ResearchTopic, TopicBubble, TopicPerson } from '@/lib/api/research';
 import { topicPath, topicTitle } from '@/lib/researchTopic';
 
@@ -56,7 +56,7 @@ export function FollowCard({
     {creator && <div className="home-topic-creator">by @{creator}</div>}
     {followers != null && <div className="home-topic-followers">
       {avatars.length > 0 && <span className="home-topic-avatars" aria-hidden="true">
-        {avatars.map(person => <FollowerAvatar key={person.username} person={person} />)}
+        {avatars.map(person => <FollowerAvatar key={person.username} person={person} size={20} />)}
       </span>}
       {followers} {followers === 1 ? 'follower' : 'followers'}
     </div>}
@@ -81,21 +81,4 @@ function CardLink({ to, newTab, className, title, children }: {
   return newTab
     ? <a href={to} target="_blank" rel="noopener noreferrer" className={className} title={title}>{children}</a>
     : <Link to={to} className={className} title={title}>{children}</Link>;
-}
-
-/** A follower's face, or their initial when the image does not load. */
-function FollowerAvatar({ person }: { person: TopicPerson }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return <span className="topic-avatar home-topic-avatar-initial">{person.username.charAt(0).toUpperCase()}</span>;
-  }
-  return <img
-    className="topic-avatar"
-    src={assetUrl(person.avatar_url) ?? undefined}
-    alt=""
-    width={20}
-    height={20}
-    loading="lazy"
-    onError={() => setFailed(true)}
-  />;
 }

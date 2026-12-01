@@ -128,9 +128,7 @@ def _paper_url(paper: Paper) -> str:
 class BenchmarkGapReviewService:
     def __init__(self, db: Session, settings: Settings, job_service=None) -> None:
         if job_service is None:
-            from backend.services.codex_add_evals_service import (  # noqa: PLC0415
-                codex_paper_job_service,
-            )
+            from backend.services.paper_curation_jobs import codex_paper_job_service
 
             job_service = codex_paper_job_service
         self.db = db

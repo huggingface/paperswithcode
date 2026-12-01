@@ -11,10 +11,8 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.config import Settings, get_settings
 from backend.database.connection import get_database_session
-from backend.services.codex_add_evals_service import (
-    CodexPaperJob,
-    codex_paper_job_service,
-)
+from backend.models.curation_jobs import CodexPaperJob
+from backend.services.paper_curation_jobs import codex_paper_job_service
 from backend.services.codex_paper_job_admin_service import (
     CodexPaperJobAdminService,
     CodexPaperJobNotFoundError,

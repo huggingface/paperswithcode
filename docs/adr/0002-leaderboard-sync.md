@@ -232,9 +232,15 @@ Code: `backend/services/frontiercode_sync_service.py::parse_frontiercode_leaderb
 
 ## FrontierCode sync pins reviewed papers and auto-matches the rest
 
-MODEL_PAPER_IDENTITIES lists exact, reviewed introducing papers or release pages for every model on FrontierCode when it was last reviewed, and the parser fails if a reviewed model disappears. Models not in the map are matched automatically only when the catalog names them unambiguously; otherwise they are handed to the model release radar.
+MODEL_PAPER_IDENTITIES maps exact FrontierCode model names to reviewed introducing papers or release pages and to the catalog's model names, which can differ from the board's spelling (the board's "GLM 5.3 Flash" is the catalog's GLM-5.3-Flash). Models not in the map are matched automatically only when the catalog names them unambiguously; otherwise they are handed to the model release radar. The engine never creates papers, so a reviewed model whose paper is missing is reported until a reviewer adds it.
 
-Code: `backend/services/frontiercode_sync_service.py`
+Code: `backend/services/frontiercode_sync_service.py::MODEL_PAPER_IDENTITIES`
+
+## FrontierCode syncs only the current 2.0 board; the 1.1 boards are frozen
+
+On 2026-11-30 Cognition replaced the FrontierCode 1.1 leaderboard (Main, 100 tasks; Extended, 150 tasks) with FrontierCode 2.0, a single 132-task set whose scores do not compare with 1.1. The 1.1 data endpoint now returns 404. The sync publishes only the 2.0 board (`frontiercode-2-0`), which it reads from the leaderboard payload that the Next.js page streams in its flight chunks. The 1.1 rows stay unchanged on their boards as history. Rows on the 2.0 board for the same paper and model, hand-imported from Cognition's launch post, are adopted, and their methodology is kept as notes.
+
+Code: `backend/services/frontiercode_sync_service.py::leaderboard_payload`, `backend/services/frontiercode_sync_service.py::BOARD`
 
 ## GLM-4.6V Flash maps to the GLM-4.5V / GLM-4.1V-Thinking report
 

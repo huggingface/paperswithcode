@@ -5,6 +5,7 @@
  * authors, and organizations.
  */
 
+import { taskPath, methodPath, benchmarkPath } from "@/lib/routes";
 import React, { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -164,7 +165,7 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
                       <Link
                         key={t.id}
                         className="search-result-tag"
-                        to={`/tasks/${t.slug}`}
+                        to={taskPath(t)}
                         onClick={onClose}
                       >
                         <span
@@ -185,7 +186,7 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
                     <Link
                       key={m.id}
                       className="search-result-tag"
-                      to={`/methods/${m.slug || m.id}`}
+                      to={methodPath(m)}
                       onClick={onClose}
                     >
                       <span style={{ fontFamily: "var(--mono)", fontWeight: 600 }}>{m.name}</span>
@@ -201,7 +202,7 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
                     <Link
                       key={d.id}
                       className="search-result-tag"
-                      to={`/benchmark/${d.slug || d.id}`}
+                      to={benchmarkPath(d)}
                       onClick={onClose}
                     >
                       <span className="name">{d.name}</span>

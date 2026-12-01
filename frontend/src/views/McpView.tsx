@@ -1,3 +1,4 @@
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, Copy, ExternalLink, Github } from "lucide-react";
@@ -99,15 +100,9 @@ const CLIENTS: ReadonlyArray<{
 ];
 
 const CopyControl = ({ value, label }: { value: string; label: string }) => {
-  const [copied, setCopied] = React.useState(false);
-  const copy = async () => {
-    if (!navigator.clipboard?.writeText) return;
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1_500);
-  };
+  const { copied, copy } = useCopyToClipboard(1_500);
   return (
-    <button className="action-btn mcp-copy" type="button" onClick={() => void copy()} aria-label={label}>
+    <button className="action-btn mcp-copy" type="button" onClick={() => void copy(value)} aria-label={label}>
       {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
       {copied ? "Copied" : "Copy"}
     </button>

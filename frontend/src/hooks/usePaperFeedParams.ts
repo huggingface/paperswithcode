@@ -1,5 +1,4 @@
-import { useSearchParams } from "react-router-dom";
-
+import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { readPaperDateRange, withPaperDateRange, type PaperDateRangeValue } from "@/lib/paperDateRange";
 
 export type PaperFeedSort = "trending" | "date_published" | "citation_count";
@@ -12,7 +11,7 @@ export const PAPER_FEED_SORTS: ReadonlyArray<readonly [PaperFeedSort, string]> =
 
 /** A paper feed's sort, resource toggles and date range, kept in the URL so feeds stay shareable. */
 export function usePaperFeedParams() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, setSearchParams, updateSearchParams } = useSearchParamState();
   const requested = searchParams.get("order_by");
   const orderBy: PaperFeedSort =
     requested === "date_published" || requested === "citation_count" ? requested : "trending";
@@ -20,23 +19,17 @@ export function usePaperFeedParams() {
   const hasHfArtifacts = searchParams.get("has_hf_artifacts") === "true";
   const dateRange = readPaperDateRange(searchParams);
 
-  const setParam = (key: string, value: string | null) => {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setSearchParams(next);
-  };
-
   return {
     searchParams,
     setSearchParams,
+    updateSearchParams,
     orderBy,
     hasCode,
     hasHfArtifacts,
     dateRange,
-    setOrderBy: (value: string) => setParam("order_by", value === "trending" ? null : value),
-    setHasCode: (active: boolean) => setParam("has_code", active ? "true" : null),
-    setHasHfArtifacts: (active: boolean) => setParam("has_hf_artifacts", active ? "true" : null),
+    setOrderBy: (value: string) => updateSearchParams({ order_by: value === "trending" ? null : value }),
+    setHasCode: (active: boolean) => updateSearchParams({ has_code: active ? "true" : null }),
+    setHasHfArtifacts: (active: boolean) => updateSearchParams({ has_hf_artifacts: active ? "true" : null }),
     setDateRange: (value: PaperDateRangeValue) => setSearchParams(withPaperDateRange(searchParams, value)),
     /** Request parameters every paper feed endpoint accepts. */
     filters: {

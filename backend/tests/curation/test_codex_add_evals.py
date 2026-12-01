@@ -21,18 +21,23 @@ from backend.codex_add_evals_app import create_codex_add_evals_app
 from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.main import create_app
-from backend.services.codex_add_evals_service import (
-    CURATOR_BOOTSTRAP_PATHS,
-    CURATOR_COMMAND,
+from backend.models.curation_jobs import (
     CodexPaperJob,
     CodexPaperJobCounts,
-    CodexPaperJobService,
     CodexPaperJobsResponse,
+)
+from backend.services.curation_job_policy import (
+    CURATOR_BOOTSTRAP_PATHS,
+    CURATOR_COMMAND,
+)
+from backend.services.curation_runner import (
     _git_revision,
     _launch_error,
     _release_git_revision,
 )
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.utils.auth import require_hf_admin
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 from deploy.configure_host_env import production_codex_image_values
 from jobs import curation_api
 from jobs.curation_api import USER_AGENT as HELPER_USER_AGENT
@@ -53,7 +58,7 @@ def _job(kind: str = "add-evals") -> CodexPaperJob:
 
 
 def test_serializer_exposes_hf_job_url():
-    row = SimpleNamespace(
+    row = job_row(
         id=_job().id,
         paper_id=42,
         paper_route="2601.00001",
@@ -253,7 +258,7 @@ def test_launch_error_keeps_hub_validation_message():
 def test_completion_requires_an_accepted_verified_apply(
     validation_summary, mutation_result, expected_status
 ):
-    row = SimpleNamespace(
+    row = job_row(
         status="running",
         submitted_at=datetime.now(UTC),
         validation_summary=validation_summary,
@@ -336,7 +341,7 @@ def test_acknowledged_failures_are_outside_the_new_rate_window():
         def commit(self):
             pass
 
-    row = SimpleNamespace(
+    row = job_row(
         trigger="hf-daily-cron",
         status="completed",
         error=None,
@@ -355,7 +360,7 @@ def test_awaiting_markdown_is_not_counted_as_a_curation_failure():
         pause_condition=None,
         pause_reason=None,
     )
-    row = SimpleNamespace(
+    row = job_row(
         trigger="hf-daily-cron",
         status="failed",
         error="[awaiting_markdown] Awaiting paper Markdown extraction: 2608.00042",
@@ -391,12 +396,8 @@ def test_awaiting_markdown_is_not_counted_as_a_curation_failure():
 
 
 def test_unstarted_job_rebinds_to_the_active_bootstrap_release(monkeypatch):
-    from backend.services import codex_add_evals_service
-
     active_revision = "f" * 40
-    monkeypatch.setattr(
-        codex_add_evals_service, "_git_revision", lambda: active_revision
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: active_revision)
     settings = get_settings().model_copy(
         update={
             "codex_jobs_model": "gpt-5.6-sol",
@@ -404,7 +405,7 @@ def test_unstarted_job_rebinds_to_the_active_bootstrap_release(monkeypatch):
             "codex_jobs_cli_version": "0.75.0",
         }
     )
-    row = SimpleNamespace(
+    row = job_row(
         id=uuid.uuid4(),
         kind="add-evals",
         repository_sha="e" * 40,
@@ -416,8 +417,8 @@ def test_unstarted_job_rebinds_to_the_active_bootstrap_release(monkeypatch):
         bootstrap_bundle_sha256="a" * 64,
     )
     stored = []
-    monkeypatch.setattr(
-        codex_add_evals_service,
+    patch_everywhere(
+        monkeypatch,
         "_store_bootstrap_bundle",
         lambda db, revision: stored.append(revision) or "b" * 64,
     )
@@ -667,9 +668,7 @@ def test_empty_add_evals_apply_is_an_explicit_no_op(monkeypatch):
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="add-evals", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="add-evals", status="running", applied_at=None, paper_id=42)
 
     class Database:
         commits = 0
@@ -705,9 +704,7 @@ def test_scoped_worker_can_apply_discovered_evaluation(monkeypatch):
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="add-evals", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="add-evals", status="running", applied_at=None, paper_id=42)
     created = []
 
     class Query:
@@ -783,9 +780,7 @@ def test_scoped_enrichment_queues_thumbnail_without_web_process_mutation(monkeyp
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="enrich-paper", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="enrich-paper", status="running", applied_at=None, paper_id=42)
     paper = SimpleNamespace(thumbnail_url=None, urls_extracted=False)
 
     class Database:
@@ -844,9 +839,7 @@ def test_enrichment_relations_and_thumbnail_enqueue_commit_atomically(monkeypatc
     from backend.routers import codex_curation_callbacks
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
-    row = SimpleNamespace(
-        kind="enrich-paper", status="running", applied_at=None, paper_id=42
-    )
+    row = job_row(kind="enrich-paper", status="running", applied_at=None, paper_id=42)
     paper = SimpleNamespace(thumbnail_url=None, urls_extracted=False)
     calls = []
 
@@ -906,7 +899,17 @@ def test_late_invalid_enrichment_input_rolls_back_before_enqueue(monkeypatch):
 
     settings = get_settings().model_copy(update={"codex_jobs_enabled": True})
     row = SimpleNamespace(
-        kind="enrich-paper", status="running", applied_at=None, paper_id=42
+        kind="enrich-paper",
+        status="running",
+        applied_at=None,
+        paper_id=42,
+        trigger="admin",
+        runner="codex",
+        parent_workflow_id=None,
+        context_snapshot=None,
+        url_candidates=None,
+        validation_summary=None,
+        submitted_at=None,
     )
     paper = SimpleNamespace(
         thumbnail_url=None, urls_extracted=False, tasks_changed=False
@@ -966,7 +969,7 @@ def test_late_invalid_enrichment_input_rolls_back_before_enqueue(monkeypatch):
     assert database.commits == 0
     assert paper.tasks_changed is False
     assert not hasattr(row, "thumbnail_status")
-    assert not hasattr(row, "submitted_at")
+    assert row.submitted_at is None
 
 
 def test_admin_can_list_curation_queue(monkeypatch):
@@ -1042,7 +1045,7 @@ def _reconcile_settings():
 
 def test_reconcile_ends_read_transaction_before_listing_hub_jobs():
     events = []
-    row = SimpleNamespace(id=uuid.uuid4(), hf_job_id="hf-running", status="running")
+    row = job_row(id=uuid.uuid4(), hf_job_id="hf-running", status="running")
     service = CodexPaperJobService(_ReconcileApi(events, {"hf-running": "RUNNING"}))
 
     service.reconcile(_ReconcileDb(events, [row]), _reconcile_settings())
@@ -1053,10 +1056,8 @@ def test_reconcile_ends_read_transaction_before_listing_hub_jobs():
 
 def test_reconcile_marks_jobs_that_ended_without_a_callback(monkeypatch):
     events = []
-    failed = SimpleNamespace(id=uuid.uuid4(), hf_job_id="hf-error", status="running")
-    canceled = SimpleNamespace(
-        id=uuid.uuid4(), hf_job_id="hf-canceled", status="running"
-    )
+    failed = job_row(id=uuid.uuid4(), hf_job_id="hf-error", status="running")
+    canceled = job_row(id=uuid.uuid4(), hf_job_id="hf-canceled", status="running")
     service = CodexPaperJobService(
         _ReconcileApi(events, {"hf-error": "ERROR", "hf-canceled": "CANCELED"})
     )
@@ -1081,7 +1082,7 @@ def test_polled_reads_share_one_reconcile_per_interval(monkeypatch):
     monkeypatch.setattr(service, "reconcile", lambda *_args: calls.append(1))
     clock = iter([100.0, 100.0, 110.0, 131.0, 131.0])
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.time.monotonic",
+        "backend.services.curation_job_lifecycle.time.monotonic",
         lambda: next(clock),
     )
 
