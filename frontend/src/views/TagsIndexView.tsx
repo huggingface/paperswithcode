@@ -1,3 +1,4 @@
+import { taskPath } from "@/lib/routes";
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ const TagsIndexView: React.FC = () => {
     return trendingQ.data?.results.map((task) => ({
       id: task.id,
       name: displayTaskName(task.name, task.slug),
-      href: `/tasks/${task.slug}`,
+      href: taskPath(task),
       icon: taskIcon(task.slug ?? "", task.parent_id ? taskSlugs.get(task.parent_id) : undefined),
       iconColor: chipColors(hueFromSlug(task.slug ?? "")).dot,
       areaName: task.area_id ? areaNames.get(task.area_id) : undefined,
@@ -103,7 +104,7 @@ const TagsIndexView: React.FC = () => {
                 const c = chipColors(hueFromSlug(slug));
                 const Icon = taskIcon(slug);
                 return (
-                  <Link key={t.id} to={`/tasks/${slug}`} className="tag-cell">
+                  <Link key={t.id} to={taskPath(slug)} className="tag-cell">
                     <div className="name">
                       <span className="task-icon" style={{ color: c.dot }}>
                         <Icon size={16} strokeWidth={2} aria-hidden="true" />

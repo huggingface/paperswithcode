@@ -1,3 +1,4 @@
+import { taskPath, benchmarkPath } from "@/lib/routes";
 import ResearchFollowButton from "@/components/ResearchFollowButton";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -107,7 +108,7 @@ export const TaskBreadcrumb: React.FC<{
     {[...parents].reverse().map((parent) => (
       <React.Fragment key={parent.id}>
         <span className="sep">/</span>
-        <Link to={`/tasks/${parent.slug || parent.id}`}>
+        <Link to={taskPath(parent)}>
           {displayTaskName(parent.name, parent.slug)}
         </Link>
       </React.Fragment>
@@ -209,14 +210,6 @@ const TagBrowseView: React.FC = () => {
   const [expandedSubtasks, setExpandedSubtasks] = useState<Set<string>>(() => new Set());
   const { preferences } = usePreferences();
 
-  const benchmarkPath = (datasetSlug: string, taskContext?: string) => {
-    const slug = datasetSlug || "";
-    if (taskContext) {
-      return `/benchmark/${slug}?task=${encodeURIComponent(taskContext)}`;
-    }
-    return `/benchmark/${slug}`;
-  };
-
   const bestModelIsOpen = preferences.hide_closed_source_evals ? true : undefined;
 
   // One bundled request for the whole task-page shell: task detail, parent
@@ -234,7 +227,7 @@ const TagBrowseView: React.FC = () => {
     if (!taskSlug || !canonicalSlug || canonicalSlug === taskSlug) return;
 
     const query = searchParams.toString();
-    navigate(`/tasks/${canonicalSlug}${query ? `?${query}` : ""}`, { replace: true });
+    navigate(`${taskPath(canonicalSlug)}${query ? `?${query}` : ""}`, { replace: true });
   }, [navigate, pageQ.data?.task.slug, searchParams, taskSlug]);
 
   const benchmarkTrendsQ = useQuery(catalogQueries.taskBenchmarkTrends(taskSlug, {
@@ -521,7 +514,7 @@ const TagBrowseView: React.FC = () => {
                     <div className="benchmark-trend-benchmark" role="cell">
                       <Link
                         className="bench-row-name"
-                        to={benchmarkPath(benchmark.slug || benchmark.id, taskSlug)}
+                        to={benchmarkPath(benchmark, { task: taskSlug })}
                       >
                         {benchmark.name}
                       </Link>
@@ -590,7 +583,7 @@ const TagBrowseView: React.FC = () => {
                     </div>
                     <div className="bench-row-compare" role="cell">
                       <Link
-                        to={benchmarkPath(benchmark.slug || benchmark.id, taskSlug)}
+                        to={benchmarkPath(benchmark, { task: taskSlug })}
                         aria-label={`Compare ${benchmark.best_model_name || "the best model"} with all results on ${benchmark.name}`}
                       >
                         <span>See all</span>
@@ -639,7 +632,7 @@ const TagBrowseView: React.FC = () => {
                   return (
                     <div key={s.id} className="subtask-section">
                       <div className="subtask-head">
-                        <Link to={`/tasks/${s.slug || s.id}`} className="subtask-head-name">
+                        <Link to={taskPath(s)} className="subtask-head-name">
                           {displayTaskName(s.name, s.slug)}
                         </Link>
                         <span className="subtask-head-meta">
@@ -653,7 +646,7 @@ const TagBrowseView: React.FC = () => {
                           <div
                             key={d.id}
                             className="bench-row"
-                            onClick={() => navigate(benchmarkPath(d.slug || d.id, s.slug || s.id))}
+                            onClick={() => navigate(benchmarkPath(d, { task: String(s.slug || s.id) }))}
                           >
                             <div className="bench-row-num">{String(i + 1).padStart(2, "0")}</div>
                             <div className="bench-row-main">
@@ -670,7 +663,7 @@ const TagBrowseView: React.FC = () => {
                           </div>
                         ))
                       ) : (
-                        <Link to={`/tasks/${s.slug || s.id}`} className="subtask-summary">
+                        <Link to={taskPath(s)} className="subtask-summary">
                           <span>{(s.paper_count ?? 0).toLocaleString()} papers</span>
                           {s.description && (
                             <span className="subtask-summary-desc">{s.description}</span>
@@ -715,7 +708,7 @@ const TagBrowseView: React.FC = () => {
               <div className="side-block-num">01/</div>
               <div className="side-block-label">Sister Tasks</div>
               {sisters.slice(0, 8).map((s) => (
-                <Link key={s.id} to={`/tasks/${s.slug || s.id}`} className="side-link-row">
+                <Link key={s.id} to={taskPath(s)} className="side-link-row">
                   <span>{displayTaskName(s.name, s.slug)}</span>
                   {s.paper_count != null && <span className="count">{s.paper_count.toLocaleString()}</span>}
                 </Link>

@@ -1,6 +1,8 @@
+import { useSearchParamState } from "@/hooks/useSearchParamState";
+import { taskPath } from "@/lib/routes";
 import ResearchFollowButton from "@/components/ResearchFollowButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { catalogQueries, evaluationQueries } from "@/lib/api/queries";
@@ -51,7 +53,7 @@ function renderBenchmarkPaperTitle(
 
 const BenchmarkDetailView: React.FC = () => {
   const { datasetSlug } = useParams<{ datasetSlug: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, updateSearchParams } = useSearchParamState();
   // The "See all" button on PaperDetailView's evaluation card links here
   // with `?task=<slug>` so we can keep that task as the breadcrumb context
   // for benchmarks linked to multiple tasks (e.g. COCO val2017).
@@ -185,28 +187,14 @@ const BenchmarkDetailView: React.FC = () => {
   const dataset = datasetQ.data;
   const showHarness = Boolean(dataset.supports_harness);
   const setParameterFilter = (bound: number | undefined) => {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      if (bound === undefined) next.delete("max_parameters_exclusive");
-      else next.set("max_parameters_exclusive", String(bound));
-      return next;
-    });
+    updateSearchParams({ max_parameters_exclusive: bound === undefined ? null : String(bound) });
   };
   const setOpenSourceOnly = (openSourceOnly: boolean) => {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      if (openSourceOnly) next.set(OPEN_SOURCE_FILTER_PARAM, OPEN_SOURCE_FILTER_VALUE);
-      else next.delete(OPEN_SOURCE_FILTER_PARAM);
-      return next;
-    });
+    updateSearchParams({ [OPEN_SOURCE_FILTER_PARAM]: openSourceOnly ? OPEN_SOURCE_FILTER_VALUE : null });
     setHideClosedSourceEvals(openSourceOnly);
   };
   const setMetric = (metric: string) => {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set("metric", metric);
-      return next;
-    });
+    updateSearchParams({ metric });
   };
   const introducingPaper = dataset.introducing_paper ?? undefined;
   const sourcePaperRouteId =
@@ -238,7 +226,7 @@ const BenchmarkDetailView: React.FC = () => {
           {primaryTask && (
             <>
               <span className="sep">/</span>
-              <Link to={`/tasks/${primaryTask.slug || primaryTask.id}`}>
+              <Link to={taskPath(primaryTask)}>
                 {primaryTask.name}
               </Link>
             </>

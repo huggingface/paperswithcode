@@ -10,7 +10,7 @@ import {
   parsePendingPaperEdit,
   parsePendingPaperEditsResponse,
 } from "../pendingEdits";
-import { apiRequest } from "./request";
+import { apiRequest, withQuery } from "./request";
 
 export class SubmissionsApi {
   constructor(private readonly request: ApiRequest) {}
@@ -30,12 +30,7 @@ export class SubmissionsApi {
     limit?: number;
     offset?: number;
   }): Promise<PendingPaperEditsResponse> {
-    const searchParams = new URLSearchParams();
-    for (const [key, value] of Object.entries(params ?? {})) {
-      if (value !== undefined) searchParams.set(key, String(value));
-    }
-    const query = searchParams.toString();
-    return this.request<unknown>(`/admin/paper-edits${query ? `?${query}` : ""}`)
+    return this.request<unknown>(withQuery("/admin/paper-edits", params))
       .then(parsePendingPaperEditsResponse);
   }
 

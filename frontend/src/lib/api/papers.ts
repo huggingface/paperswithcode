@@ -15,7 +15,7 @@ import type {
 import type { PaginatedResponse, PaperSearchFeedPage, SearchPage } from "./shared.types";
 import type { ApiRequest } from "../apiTransport";
 import { paperCuration } from "./curation";
-import { apiRequest, apiRequestOrNull, apiResponse } from "./request";
+import { apiRequest, apiRequestOrNull, apiResponse, withQuery } from "./request";
 
 export interface ListPapersParams {
   page?: number;
@@ -63,25 +63,11 @@ export interface PaperSearchFeedParams {
   mode?: PaperSearchMode;
 }
 
-function query(params?: object): string {
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined && value !== "") searchParams.set(key, String(value));
-  }
-  const value = searchParams.toString();
-  return value ? `?${value}` : "";
-}
-
 export class PapersApi {
   constructor(private readonly request: ApiRequest) {}
 
   list(params?: ListPapersParams): Promise<PaginatedResponse<Paper>> {
-    const searchParams = new URLSearchParams();
-    for (const [key, value] of Object.entries(params ?? {})) {
-      if (value !== undefined && value !== "") searchParams.set(key, String(value));
-    }
-    const query = searchParams.toString();
-    return this.request<PaginatedResponse<Paper>>(`/papers/${query ? `?${query}` : ""}`, {
+    return this.request<PaginatedResponse<Paper>>(withQuery("/papers/", params), {
       cache: "no-cache",
     });
   }
@@ -109,7 +95,7 @@ export class PapersApi {
   }
 
   searchFeed(params: PaperSearchFeedParams): Promise<PaperSearchFeedPage<Paper>> {
-    return this.request(`/papers/search/feed${query(params)}`, { cache: "no-cache" });
+    return this.request(withQuery("/papers/search/feed", params), { cache: "no-cache" });
   }
 
   get(id: string, includeResources = true): Promise<Paper> {
@@ -163,12 +149,7 @@ export class PapersApi {
   }
 
   trending(params?: { limit?: number; max_age_days?: number; min_velocity?: number }): Promise<TrendingPaper[]> {
-    const searchParams = new URLSearchParams();
-    for (const [key, value] of Object.entries(params ?? {})) {
-      if (value !== undefined) searchParams.set(key, String(value));
-    }
-    const query = searchParams.toString();
-    return this.request<TrendingPaper[]>(`/papers/trending${query ? `?${query}` : ""}`, {
+    return this.request<TrendingPaper[]>(withQuery("/papers/trending", params), {
       cache: "no-store",
     });
   }
@@ -177,14 +158,14 @@ export class PapersApi {
     taskId: string,
     params?: PaperFeedParams & { repository_limit?: number },
   ): Promise<PaginatedResponse<Paper>> {
-    return this.request(`/tasks/${taskId}/papers${query(params)}`);
+    return this.request(withQuery(`/tasks/${taskId}/papers`, params));
   }
 
   forMethod(
     methodId: string,
     params?: PaperFeedParams & { repository_limit?: number },
   ): Promise<PaginatedResponse<Paper>> {
-    return this.request(`/methods/${encodeURIComponent(methodId)}/papers${query(params)}`);
+    return this.request(withQuery(`/methods/${encodeURIComponent(methodId)}/papers`, params));
   }
 
   forConference(
@@ -194,14 +175,14 @@ export class PapersApi {
       presentation?: "oral" | "spotlight" | "outstanding" | "best_paper_finalist";
     },
   ): Promise<PaginatedResponse<Paper>> {
-    return this.request(`/conferences/${slug}/papers${query(params)}`);
+    return this.request(withQuery(`/conferences/${slug}/papers`, params));
   }
 
   forOrganization(
     slug: string,
     params?: PaperFeedParams & { task?: string },
   ): Promise<PaginatedResponse<Paper>> {
-    return this.request(`/organizations/${slug}/papers${query(params)}`);
+    return this.request(withQuery(`/organizations/${slug}/papers`, params));
   }
 
   getAuthor(id: string): Promise<Author> {
@@ -209,7 +190,7 @@ export class PapersApi {
   }
 
   searchAuthors(search: string, pageSize: number): Promise<PaginatedResponse<Author>> {
-    return this.request(`/authors/${query({ search, page_size: pageSize })}`);
+    return this.request(withQuery("/authors/", { search, page_size: pageSize }));
   }
 
   primeCurationState(paperId: string, force = false) {

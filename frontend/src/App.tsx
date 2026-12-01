@@ -3,6 +3,7 @@
  * browser back button works as expected.
  */
 
+import { taskPath } from "@/lib/routes";
 import React from "react";
 import {
   BrowserRouter,
@@ -134,7 +135,7 @@ const LegacyPaperRedirect: React.FC = () => {
 
 const LegacyTaskRedirect: React.FC = () => {
   const { taskSlug } = useParams();
-  return <Navigate to={taskSlug ? `/tasks/${taskSlug}` : "/tasks"} replace />;
+  return <Navigate to={taskSlug ? taskPath(taskSlug) : "/tasks"} replace />;
 };
 
 // On the Hugging Face Space mirror (`VITE_DISABLE_AUTH=1`) the HF OAuth
