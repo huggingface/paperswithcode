@@ -363,6 +363,14 @@ class HFDailyCurationService:
             applied_at=None,
             trace_status="disabled",
             url_candidates=row.url_candidates,
+            candidate_id=None,
+            context_snapshot=None,
+            parent_workflow_id=None,
+            policy_version=None,
+            release_signal_id=None,
+            retry_of_id=None,
+            thumbnail_requested_at=None,
+            validation_summary=None,
         )
         accepted_gaps, rejected_gaps = BenchmarkGapService(self.db).validate(
             body.benchmark_gaps,
