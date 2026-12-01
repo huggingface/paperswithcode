@@ -124,9 +124,11 @@ class LiveLeaderboard:
 
     @property
     def managed_label(self) -> re.Pattern[str]:
-        """Match a managed methodology, capturing the upstream entry label."""
+        """Match a managed methodology, capturing the upstream entry label and,
+        for a board with stable ids, the entry's upstream id."""
         return re.compile(
-            f'{re.escape(self.managed_prefix)} Official leaderboard entry "(?P<label>.*?)": '
+            f"{re.escape(self.managed_prefix)} Official leaderboard entry "
+            r'"(?P<label>.*?)"(?: \[upstream id (?P<upstream_id>[^\]]+)\])?: '
         )
 
 
@@ -236,9 +238,10 @@ class LiveLeaderboardSyncService:
 
     def _methodology(self, entry: LeaderboardEntry, notes: str) -> str:
         board = self.board
+        upstream_id = f" [upstream id {entry.upstream_id}]" if entry.upstream_id else ""
         parts = [
             f"{board.managed_prefix} Official leaderboard entry "
-            f'"{entry.label}": {entry.detail}, listed at {board.url}.',
+            f'"{entry.label}"{upstream_id}: {entry.detail}, listed at {board.url}.',
             board.protocol,
             notes,
         ]
@@ -252,12 +255,16 @@ class LiveLeaderboardSyncService:
     def _row_label(self, row: Evaluation, labels_by_key: dict[str, str]) -> str | None:
         """Return the upstream label a managed row publishes, or None if unmanaged.
 
-        A pre-engine row whose key left the board gets its bare key, which is
-        not an upstream label, so it retires like any other managed row.
+        A row that records an upstream id, or a pre-engine row's key, maps to
+        that entry's current label, so a renamed entry keeps its row. A key
+        that left the board stays bare, which is not an upstream label, so the
+        row retires like any other managed row.
         """
         board = self.board
         methodology = row.methodology or ""
         if label := board.managed_label.match(methodology):
+            if upstream_id := label["upstream_id"]:
+                return labels_by_key.get(upstream_id, upstream_id)
             return label["label"]
         if board.legacy_key is None or not methodology.startswith(board.managed_prefix):
             return None

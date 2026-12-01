@@ -162,7 +162,8 @@ def test_engine_adopts_legacy_rows_by_upstream_id_and_retires_dropped_ids():
     assert (fable.id, fable.metrics) == (fable_id, {METRIC_NAME: 1043.877})
     assert fable.evaluated_on == date(2026, 11, 1)
     assert fable.methodology.startswith(
-        f'{LEGACY_PREFIX} Official leaderboard entry "Claude Fable 5": Elo 1043.9'
+        f'{LEGACY_PREFIX} Official leaderboard entry "Claude Fable 5" '
+        "[upstream id fable-5]: Elo 1043.9"
     )
     assert rows["Kimi K3"].is_open is True
     assert {pt.paper_id for pt in session.query(PaperTask)} == {1, 2}
@@ -258,3 +259,39 @@ def test_parse_accepts_rows_without_provider_model_field():
         row.pop("model", None)
     entries = parse_coarena_leaderboard(payload)
     assert [entry.id for entry in entries] == [f"model-{i}" for i in range(6)]
+
+
+def test_renamed_entry_keeps_its_row_by_upstream_id():
+    session = _session()
+    session.add(
+        Paper(
+            id=3,
+            title="Introducing Nova Agent 2",
+            source="external",
+            source_url="https://example.com/nova-agent-2",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 3)
+    session.commit()
+    fable = _entry("fable-5", "Claude Fable 5", 1040)
+    LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries([fable, _entry("nova-agent-2", "Nova Agent 2", 1100)])
+    )
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
+    assert '"Nova Agent 2" [upstream id nova-agent-2]: ' in row.methodology
+    row.methodology += " Reviewer note."
+    row.evaluated_on = date(2026, 11, 1)
+    session.commit()
+    row_id = row.id
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries([fable, _entry("nova-agent-2", "Nova Agent Two", 1110)])
+    )
+
+    assert stats.deleted == []
+    assert stats.missing_upstream == []
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
+    assert (row.id, row.evaluated_on) == (row_id, date(2026, 11, 1))
+    assert row.methodology.endswith("Reviewer note.")

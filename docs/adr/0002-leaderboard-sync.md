@@ -84,7 +84,7 @@ Code: `backend/services/coarena_sync_service.py::MODEL_PAPER_IDENTITIES`
 
 ## CoArena rows are keyed by stable id after upstream dropped model
 
-On 2026-11-13 CoArena removed the provider model field from its leaderboard rows. The parser treats the stable id as the paper-identity key (`LeaderboardEntry.upstream_id`) and the name as the display label the engine publishes; both are required and must be unique.
+On 2026-11-13 CoArena removed the provider model field from its leaderboard rows. The parser treats the stable id as the paper-identity key (`LeaderboardEntry.upstream_id`) and the name as the display label the engine publishes; both are required and must be unique. The engine records the id in each managed methodology (`[upstream id …]`) and matches rows by it, so a display rename revises the existing row instead of retiring it.
 
 Code: `backend/services/coarena_sync_service.py::parse_coarena_leaderboard`, `backend/services/live_leaderboard_sync.py::LeaderboardEntry.key`
 
