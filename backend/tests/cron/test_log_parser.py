@@ -129,7 +129,7 @@ def test_evaluate_job_health_does_not_mark_recent_run_as_stuck():
     job = get_cron_job("extract_urls")
     assert job is not None
     recent = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    with patch("backend.services.cron_health.is_process_running", return_value=True):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=True):
         evaluated = evaluate_job_health(
             job,
             {
@@ -397,7 +397,7 @@ def test_merge_duplicate_authors_run_log_reads_as_a_finished_run(monkeypatch, tm
     assert status["status"] in {"success", "success_no_work"}
     assert status["last_run"] is not None
 
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             get_cron_job("merge_duplicate_authors"),
             status,

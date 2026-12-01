@@ -122,6 +122,10 @@ class CronJobDefinition:
     enablement_settings: Tuple[str, ...] = ()
     lock_skip_misses_work: bool = False
     failure_alert_after: Optional[int] = None
+    health_record: bool = False
+    enablement_operator: Optional[str] = None
+    schedule_state_file: Optional[str] = None
+    duty_name: Optional[str] = None
 
     def __post_init__(self) -> None:
         names = {"id": self.id, "unit": self.id.replace("_", "-")}
@@ -142,16 +146,20 @@ class CronJobDefinition:
             pairs = ((self.systemd_timer, self.systemd_service),)
         return pairs + self.systemd_extra_units
 
+    def schedule_slots(self, now: datetime) -> Optional[Tuple[datetime, datetime]]:
+        """Return the latest due slot and the next slot across every policy."""
+
+        if not self.schedule_policies:
+            return None
+        pairs = [policy.slots(now) for policy in self.schedule_policies]
+        return max(pair[0] for pair in pairs), min(pair[1] for pair in pairs)
+
     @property
     def evidence_contract(self) -> CronEvidenceContract:
         """Return the seven-plane contract used by deterministic probes."""
 
         evaluator = self.output_evaluator or "generic"
-        health_record = evaluator in {
-            "autonomous_cron_operator",
-            "chat_alert_monitor",
-            "submission_review",
-        }
+        health_record = self.health_record
         return CronEvidenceContract(
             scheduler=self.scheduler,
             schedule_policies=self.schedule_policies,

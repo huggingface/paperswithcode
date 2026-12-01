@@ -12,8 +12,8 @@ from backend.services.autonomous_cron_probe import (
     FindingState,
     build_job_findings,
 )
+from backend.services.cron.evidence import _persistent_execution_paths
 from backend.services.cron_health import (
-    _persistent_execution_paths,
     evaluate_job_health,
     fetch_persistent_execution,
     fetch_submission_review_output,

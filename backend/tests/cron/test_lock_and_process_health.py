@@ -20,7 +20,7 @@ def _job(job_id: str):
 
 def test_stale_lock_with_fresh_db_is_healthy():
     job = _job("update_github_stars")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "unknown", "is_running": False, "work_metrics": {}},
@@ -46,7 +46,7 @@ def test_stale_lock_with_fresh_db_is_healthy():
 def test_stale_lock_with_stale_db_is_broken():
     job = _job("update_github_stars")
     stale_time = datetime.now(timezone.utc) - timedelta(hours=8)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "unknown", "is_running": False, "work_metrics": {}},
@@ -68,7 +68,7 @@ def test_stale_lock_with_stale_db_is_broken():
 
 def test_running_process_within_expected_runtime():
     job = _job("calculate_trending_scores")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {

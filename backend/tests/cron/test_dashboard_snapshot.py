@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from backend.services import cron_health
+from backend.services.cron import evidence
 from backend.services.cron_dashboard_snapshot_service import (
     CronDashboardSnapshotService,
 )
@@ -139,7 +140,7 @@ def test_invalid_builder_payload_does_not_create_snapshot(tmp_path):
 def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
     import sys
 
-    workflows = cron_health.WORKFLOWS_DIR
+    workflows = evidence.WORKFLOWS_DIR
     if str(workflows) not in sys.path:
         sys.path.insert(0, str(workflows))
     from scripts.utils import cron_helpers
@@ -158,11 +159,9 @@ def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
         calls["thumbnail"] += 1
         return {"file_count": 0, "last_write": None, "recent_writes": 0}
 
-    monkeypatch.setattr(cron_health, "_capture_processes", process_snapshot)
-    monkeypatch.setattr(cron_health, "fetch_db_freshness_batch", database_snapshot)
-    monkeypatch.setattr(
-        cron_health, "fetch_thumbnail_cache_freshness", thumbnail_snapshot
-    )
+    monkeypatch.setattr(evidence, "_capture_processes", process_snapshot)
+    monkeypatch.setattr(evidence, "fetch_db_freshness_batch", database_snapshot)
+    monkeypatch.setattr(evidence, "fetch_thumbnail_cache_freshness", thumbnail_snapshot)
     monkeypatch.setattr(
         cron_helpers,
         "get_cron_job_status",
@@ -178,7 +177,7 @@ def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
 def test_unreadable_log_directory_breaks_only_that_job(monkeypatch):
     import sys
 
-    workflows = cron_health.WORKFLOWS_DIR
+    workflows = evidence.WORKFLOWS_DIR
     if str(workflows) not in sys.path:
         sys.path.insert(0, str(workflows))
     from scripts.utils import cron_helpers
@@ -190,10 +189,10 @@ def test_unreadable_log_directory_breaks_only_that_job(monkeypatch):
             raise PermissionError(13, "Permission denied")
         return {"exists": False, "status": "unknown"}
 
-    monkeypatch.setattr(cron_health, "_capture_processes", lambda: ([], set()))
-    monkeypatch.setattr(cron_health, "fetch_db_freshness_batch", lambda _jobs: {})
+    monkeypatch.setattr(evidence, "_capture_processes", lambda: ([], set()))
+    monkeypatch.setattr(evidence, "fetch_db_freshness_batch", lambda _jobs: {})
     monkeypatch.setattr(
-        cron_health,
+        evidence,
         "fetch_thumbnail_cache_freshness",
         lambda: {"file_count": 0, "last_write": None, "recent_writes": 0},
     )
@@ -244,7 +243,7 @@ def test_database_freshness_batch_reuses_one_connection(monkeypatch):
         connections.append(connection)
         return connection
 
-    monkeypatch.setattr(cron_health.psycopg2, "connect", connect)
+    monkeypatch.setattr(evidence.psycopg2, "connect", connect)
 
     result = cron_health.fetch_db_freshness_batch(jobs)
 
@@ -258,11 +257,7 @@ def test_database_freshness_batch_reuses_one_connection(monkeypatch):
 def test_operator_enablement_uses_one_bounded_query_for_both_duties(
     monkeypatch, enabled
 ):
-    jobs = [
-        job
-        for job in list_cron_jobs()
-        if job.output_evaluator == "autonomous_cron_operator"
-    ]
+    jobs = [job for job in list_cron_jobs() if job.enablement_operator]
     queries = []
 
     class Cursor:
@@ -272,8 +267,8 @@ def test_operator_enablement_uses_one_bounded_query_for_both_duties(
         def __exit__(self, *_args):
             pass
 
-        def execute(self, query):
-            queries.append(query)
+        def execute(self, query, parameters=None):
+            queries.append((query, parameters))
 
         def fetchone(self):
             return {"enabled": enabled} if enabled is not None else None
@@ -285,8 +280,9 @@ def test_operator_enablement_uses_one_bounded_query_for_both_duties(
         def close(self):
             pass
 
-    monkeypatch.setattr(cron_health.psycopg2, "connect", lambda **_kwargs: Connection())
+    monkeypatch.setattr(evidence.psycopg2, "connect", lambda **_kwargs: Connection())
     result = cron_health.fetch_db_freshness_batch(jobs)
     assert len(queries) == 1
-    assert "WHERE operator = 'cron_health'" in queries[0]
+    assert queries[0][1] == ("cron_health",)
+    assert "WHERE operator = %s" in queries[0][0]
     assert result == {job.id: {"operator_enabled": enabled} for job in jobs}

@@ -10,10 +10,8 @@ from fastapi.testclient import TestClient
 
 from backend.config import get_settings
 from backend.main import create_app
-from backend.services.cron_health import (
-    _dashboard_job_summary,
-    _normalize_db_metric,
-)
+from backend.services.cron.dashboard import _dashboard_job_summary
+from backend.services.cron.evidence import _normalize_db_metric
 
 
 @pytest.fixture

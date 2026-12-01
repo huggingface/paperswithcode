@@ -20,8 +20,8 @@ def test_process_detection_ignores_health_command_and_its_parent():
     )
 
     with (
-        patch("backend.services.cron_health.os.getpid", return_value=100),
-        patch("backend.services.cron_health.subprocess.run", return_value=output),
+        patch("backend.services.cron.evidence.os.getpid", return_value=100),
+        patch("backend.services.cron.evidence.subprocess.run", return_value=output),
     ):
         assert not is_process_running(("backfill_method_references",))
 
@@ -34,8 +34,8 @@ def test_process_detection_finds_an_independent_worker():
     )
 
     with (
-        patch("backend.services.cron_health.os.getpid", return_value=100),
-        patch("backend.services.cron_health.subprocess.run", return_value=output),
+        patch("backend.services.cron.evidence.os.getpid", return_value=100),
+        patch("backend.services.cron.evidence.subprocess.run", return_value=output),
     ):
         assert is_process_running(("backfill_method_references",))
 
@@ -44,8 +44,8 @@ def test_process_detection_does_not_match_a_longer_job_name():
     output = _processes("200 1 python -m scripts.hourly.sync_parsebench_2")
 
     with (
-        patch("backend.services.cron_health.os.getpid", return_value=100),
-        patch("backend.services.cron_health.subprocess.run", return_value=output),
+        patch("backend.services.cron.evidence.os.getpid", return_value=100),
+        patch("backend.services.cron.evidence.subprocess.run", return_value=output),
     ):
         assert not is_process_running(("scripts.hourly.sync_parsebench",))
         assert is_process_running(("scripts.hourly.sync_parsebench_2",))
@@ -92,7 +92,7 @@ def test_actively_held_file_uses_kernel_evidence(tmp_path):
 def test_permission_denied_lock_probe_is_unknown(tmp_path):
     lock = tmp_path / "unknown.lock"
     lock.touch()
-    with patch("backend.services.cron_health.os.open", side_effect=PermissionError):
+    with patch("backend.services.cron.evidence.os.open", side_effect=PermissionError):
         state = get_lock_state(str(lock), expected_runtime_minutes=10)
     assert state["probe_status"] == "unknown"
     assert state["held"] is None

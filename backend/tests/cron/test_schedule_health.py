@@ -39,7 +39,7 @@ def test_schedule_grace_transitions_are_deterministic():
         "next_trigger_at": "2026-08-14T12:30:00Z",
         "service_active": False,
     }
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         during_grace = evaluate_job_health(
             job,
             log,
@@ -74,7 +74,7 @@ def test_failed_scheduled_run_wins_over_fresh_manual_recovery_output():
         "next_trigger_at": "2026-08-14T12:30:00Z",
         "service_active": False,
     }
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": now, "is_running": False},
@@ -98,7 +98,7 @@ def test_failed_scheduled_run_wins_over_fresh_manual_recovery_output():
 def test_unavailable_scheduler_evidence_fails_closed_to_unknown():
     job = _job("update_citations")
     now = datetime(2026, 8, 14, 12, 40, tzinfo=timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -130,7 +130,7 @@ def test_systemd_timer_failure_and_success_are_independent_of_output():
         "next_trigger_at": "2026-08-14T12:20:05Z",
         "service_active": False,
     }
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         healthy = evaluate_job_health(
             job,
             {
@@ -170,7 +170,7 @@ def test_systemd_timer_failure_and_success_are_independent_of_output():
 def test_successful_systemd_run_is_output_evidence_without_logs_or_database():
     job = _job("preload_thumbnails")
     now = datetime(2026, 8, 14, 13, 1, tzinfo=timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "unknown", "is_running": False},
@@ -198,7 +198,7 @@ def test_stale_successful_workflow_cannot_mask_fresh_database_writes():
     job = _job("update_citations")
     fresh_time = datetime.now(timezone.utc) - timedelta(minutes=5)
     stale_completion = datetime.now(timezone.utc) - timedelta(hours=3)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": fresh_time, "is_running": False},

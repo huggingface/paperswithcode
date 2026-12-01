@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.services import cron_health
-from backend.services.cron_health import (
+from backend.services.cron.evidence import (
+    _merge_paper_markdown_monitor_metrics,
     _paper_markdown_monitor_snapshot,
-    evaluate_job_health,
 )
+from backend.services.cron_health import evaluate_job_health
 from backend.services.cron_registry import get_cron_job
 
 
@@ -34,7 +34,7 @@ def test_chat_monitor_surfaces_dormant_and_undelivered_states():
         "last_completed_at": "2026-08-14T12:19:05Z",
         "service_active": False,
     }
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         dormant = evaluate_job_health(
             job,
             {
@@ -74,7 +74,7 @@ def test_chat_monitor_surfaces_dormant_and_undelivered_states():
 def test_github_stars_health_identifies_failed_fresh_credential():
     job = _job("update_github_stars")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -107,7 +107,7 @@ def test_github_stars_health_identifies_failed_fresh_credential():
 def test_hot_health_allows_recent_no_work_when_population_is_empty():
     job = _job("update_hot_github_trending")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -133,7 +133,7 @@ def test_hot_health_allows_recent_no_work_when_population_is_empty():
 def test_hot_zero_seed_does_not_mark_paper_propagation_stale():
     job = _job("update_hot_github_trending")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -159,7 +159,7 @@ def test_hot_zero_seed_does_not_mark_paper_propagation_stale():
 def test_hot_health_alerts_on_rate_reserve_violation():
     job = _job("update_hot_github_trending")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -188,7 +188,7 @@ def test_hot_health_alerts_on_rate_reserve_violation():
 def test_log_success_with_stale_db_is_broken_for_critical_writer():
     job = _job("calculate_trending_scores")
     stale_time = datetime.now(timezone.utc) - timedelta(hours=8)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -213,7 +213,7 @@ def test_log_success_with_stale_db_is_broken_for_critical_writer():
 
 def test_success_no_work_allowed_for_fresh_incremental_jobs():
     citations_job = _job("update_citations")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         allowed = evaluate_job_health(
             citations_job,
             {"status": "success_no_work", "is_running": False, "work_metrics": {}},
@@ -227,7 +227,7 @@ def test_success_no_work_allowed_for_fresh_incremental_jobs():
     assert allowed["status"] == "unknown"
 
     trending_job = _job("calculate_trending_scores")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         allowed_trending = evaluate_job_health(
             trending_job,
             {
@@ -250,7 +250,7 @@ def test_trending_database_output_is_healthy_without_log_counters():
     job = _job("calculate_paper_trending_scores")
     fresh_time = datetime.now(timezone.utc) - timedelta(minutes=5)
 
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "unknown", "is_running": False, "work_metrics": {}},
@@ -270,7 +270,7 @@ def test_trending_database_output_is_healthy_without_log_counters():
 def test_extract_urls_manual_run_with_fresh_writes_is_healthy():
     job = _job("extract_urls")
     fresh_time = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -294,7 +294,7 @@ def test_import_hf_daily_papers_recent_log_is_healthy_without_false_db_provenanc
     job = _job("import_hf_daily_papers")
     stale_time = datetime.now(timezone.utc) - timedelta(hours=9)
     recent_log_time = datetime.now(timezone.utc) - timedelta(minutes=15)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -319,7 +319,7 @@ def test_import_hf_daily_papers_recent_log_is_healthy_without_false_db_provenanc
 def test_import_hf_daily_papers_failed_counter_is_broken_even_after_success():
     job = _job("import_hf_daily_papers")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -344,7 +344,7 @@ def test_import_hf_daily_papers_failed_counter_is_broken_even_after_success():
 def test_recent_weekly_task_keyword_log_is_healthy_without_db_timestamp():
     job = _job("link_papers_by_task_keywords")
     recent_log_time = datetime.now(timezone.utc) - timedelta(days=6)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -364,7 +364,7 @@ def test_recent_weekly_task_keyword_log_is_healthy_without_db_timestamp():
 def test_hf_artifacts_fresh_db_metrics_are_healthy():
     job = _job("update_hf_artifacts")
     fresh_time = datetime.now(timezone.utc) - timedelta(minutes=20)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -445,7 +445,7 @@ def test_hf_artifacts_fresh_db_metrics_are_healthy():
 )
 def test_paper_markdown_semantic_contract(metrics, expected, reason):
     job = _job("paper_markdown_backfill")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -493,14 +493,7 @@ def test_paper_markdown_monitor_snapshot_refreshes_only_a_cold_cache():
 
 
 def test_partial_remote_monitor_evidence_preserves_confirmed_shard_failures():
-    merge_remote_metrics = getattr(
-        cron_health,
-        "_merge_paper_markdown_monitor_metrics",
-        None,
-    )
-    assert merge_remote_metrics is not None
-
-    metrics = merge_remote_metrics(
+    metrics = _merge_paper_markdown_monitor_metrics(
         {"mode": "live"},
         {
             "available": False,
@@ -521,7 +514,7 @@ def test_partial_remote_monitor_evidence_preserves_confirmed_shard_failures():
     assert metrics["remote_progress_evidence_timeouts"] == 1
     assert metrics["terminal_shard_failures"] == 1
     assert metrics["unresolved_mount_failures"] == 1
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             _job("paper_markdown_backfill"),
             {
@@ -533,7 +526,7 @@ def test_partial_remote_monitor_evidence_preserves_confirmed_shard_failures():
         )
     assert evaluated["output_health"]["status"] == "broken"
 
-    preserved = merge_remote_metrics(
+    preserved = _merge_paper_markdown_monitor_metrics(
         {
             "terminal_shard_failures": 2,
             "unresolved_mount_failures": 1,
@@ -547,7 +540,7 @@ def test_partial_remote_monitor_evidence_preserves_confirmed_shard_failures():
 def test_embedding_no_work_is_broken_when_eligible_rows_are_missing():
     job = _job("refresh_paper_embeddings")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -565,7 +558,7 @@ def test_embedding_no_work_is_broken_when_eligible_rows_are_missing():
 def test_embedding_no_work_is_broken_when_content_hashes_are_stale():
     job = _job("refresh_paper_embeddings")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -588,7 +581,7 @@ def test_embedding_no_work_is_broken_when_content_hashes_are_stale():
 def test_backfill_contract_separates_stale_run_and_provider_throttling():
     job = _job("backfill_method_references")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -607,7 +600,7 @@ def test_backfill_contract_separates_stale_run_and_provider_throttling():
 def test_method_keyword_backfill_fresh_checkpoint_is_resumable_not_stale():
     job = _job("backfill_method_keywords")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": now, "is_running": False},
@@ -627,7 +620,7 @@ def test_method_keyword_backfill_fresh_checkpoint_is_resumable_not_stale():
 def test_daily_curation_pause_condition_is_broken():
     job = _job("enqueue_hf_daily_paper_curation")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": now, "is_running": False},
@@ -644,7 +637,7 @@ def test_daily_curation_pause_condition_is_broken():
 def test_daily_curation_old_queue_age_is_unhealthy():
     job = _job("enqueue_hf_daily_paper_curation")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": now, "is_running": False},
@@ -664,7 +657,7 @@ def test_daily_curation_old_queue_age_is_unhealthy():
 def test_daily_curation_partial_workflow_is_broken(job_id):
     job = _job(job_id)
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": now, "is_running": False},
@@ -692,7 +685,7 @@ def test_trending_curation_failed_resolution_overrides_fresh_discovery():
 def test_managed_organization_snapshot_gap_degrades_output():
     job = _job("calculate_organization_trending_scores")
     now = datetime.now(timezone.utc)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -714,7 +707,7 @@ def test_managed_organization_snapshot_gap_degrades_output():
 
 def test_thumbnail_preload_bounded_failures_degrade_output():
     job = _job("preload_thumbnails")
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -730,7 +723,7 @@ def test_thumbnail_preload_bounded_failures_degrade_output():
 def test_hot_health_reserve_stop_on_contended_token_is_degraded_not_broken():
     job = _job("update_hot_github_trending")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {
@@ -762,7 +755,7 @@ def test_coverage_only_query_without_write_timestamp_trusts_the_run_log():
     job = _job("link_openalex_organizations")
     assert job.db_freshness_reports_writes is False
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": recent, "is_running": False},
@@ -776,7 +769,7 @@ def test_coverage_only_query_without_write_timestamp_trusts_the_run_log():
 def test_merge_duplicate_authors_alias_count_trusts_the_run_log():
     job = _job("merge_duplicate_authors")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         evaluated = evaluate_job_health(
             job,
             {"status": "success", "last_run": recent, "is_running": False},
@@ -790,7 +783,7 @@ def test_merge_duplicate_authors_alias_count_trusts_the_run_log():
 def _digest_health(db_metrics: dict) -> dict:
     job = _job("send_research_digests")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
         return evaluate_job_health(
             job,
             {"status": "unknown", "last_run": None, "is_running": False},

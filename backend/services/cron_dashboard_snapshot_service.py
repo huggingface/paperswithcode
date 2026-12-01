@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from backend.config import get_settings
-from backend.services.cron_health import build_cron_dashboard, to_iso8601
+from backend.services.autonomous_cron_probe import AutonomousCronProbe
+from backend.services.cron.timestamps import parse_timestamp, to_iso8601
+from backend.services.cron_health import build_cron_dashboard
 from backend.services.cron_registry import CronJobDefinition
 
 logger = logging.getLogger(__name__)
@@ -154,8 +156,6 @@ class CronDashboardSnapshotService:
     ) -> dict[str, Any]:
         """Persist one strict, content-free deterministic operator snapshot."""
 
-        from backend.services.autonomous_cron_probe import AutonomousCronProbe
-
         dashboard = self.refresh(force=True, blocking=True)
         if dashboard is None:
             raise CronDashboardSnapshotError("strict CRON snapshot is unavailable")
@@ -188,9 +188,7 @@ class CronDashboardSnapshotService:
         ):
             logger.warning("cron_dashboard_snapshot invalid_schema")
             return None
-        try:
-            datetime.fromisoformat(value["generated_at"].replace("Z", "+00:00"))
-        except ValueError:
+        if parse_timestamp(value["generated_at"]) is None:
             logger.warning("cron_dashboard_snapshot invalid_timestamp")
             return None
         return value
@@ -198,9 +196,7 @@ class CronDashboardSnapshotService:
     def _decorate(
         self, envelope: dict[str, Any], *, refreshing: bool
     ) -> dict[str, Any]:
-        generated = datetime.fromisoformat(
-            envelope["generated_at"].replace("Z", "+00:00")
-        )
+        generated = parse_timestamp(envelope["generated_at"])
         age_seconds = max(0.0, (self.now() - generated).total_seconds())
         return {
             **envelope["payload"],
