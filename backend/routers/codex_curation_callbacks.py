@@ -33,14 +33,14 @@ from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.codex_add_evals_service import (
-    BENCHMARK_GAP_KINDS,
+from backend.models.curation_jobs import (
     CodexPaperJob,
     CodexPaperJobsResponse,
     PaperCurationHistoryResponse,
-    codex_paper_job_service,
-    is_pi_shadow,
 )
+from backend.services.curation_job_policy import BENCHMARK_GAP_KINDS
+from backend.services.curation_runner import is_pi_shadow
+from backend.services.paper_curation_jobs import codex_paper_job_service
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
     CodexCurationEnrichmentNotAllowedError,
@@ -57,6 +57,7 @@ from backend.services.evaluation_service import EvaluationService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
 from backend.services.paper_association_service import PaperAssociationService
 from backend.services.paper_service import PaperService
+from backend.services.curation_scheduler_pause import pause_scheduler
 from backend.utils.auth import require_hf_admin
 
 router = APIRouter(prefix="/admin/codex-curation/jobs", tags=["admin"])
@@ -492,9 +493,11 @@ def _record_trace_failure(
     if first_failure and state and row.trigger != "admin" and not is_pi_shadow(row):
         state.consecutive_trace_failures += 1
         if state.consecutive_trace_failures >= 3:
-            state.paused_at = datetime.now(UTC)
-            state.pause_condition = "trace_upload_failures"
-            state.pause_reason = "Three consecutive scheduled jobs failed trace uploads"
+            pause_scheduler(
+                state,
+                "trace_upload_failures",
+                "Three consecutive scheduled jobs failed trace uploads",
+            )
             logger.error(
                 "paper curation dispatch paused condition=trace_upload_failures"
             )

@@ -25,11 +25,11 @@ from backend.models.database import (
     PaperRelation,
 )
 from backend.services import model_release_signal_service as signals
-from backend.services.codex_add_evals_service import (
+from backend.services.curation_job_policy import (
     RADAR_POLICY_VERSION,
     RADAR_TRIGGER,
-    CodexPaperJobService,
 )
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
 )

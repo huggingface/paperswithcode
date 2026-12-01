@@ -13,11 +13,10 @@ from sqlalchemy.orm import Session
 from backend.config import get_settings
 from backend.models.database import PaperCurationJob
 from backend.routers.codex_add_evals import StartCodexAddEvalsRequest
-from backend.services import codex_add_evals_service as jobs_module
-from backend.services.codex_add_evals_service import (
-    PI_SHADOW_TRIGGER,
-    CodexPaperJobService,
-)
+from backend.services import curation_job_policy as jobs_module
+from backend.services.curation_job_policy import PI_SHADOW_TRIGGER
+from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.tests.curation.curation_patches import patch_everywhere
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
 )
@@ -46,8 +45,8 @@ def _settings():
 
 
 def _enqueue(db, monkeypatch, **overrides):
-    monkeypatch.setattr(jobs_module, "_git_revision", lambda: "b" * 40)
-    monkeypatch.setattr(jobs_module, "_store_bootstrap_bundle", lambda *_a: "d" * 64)
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "b" * 40)
+    patch_everywhere(monkeypatch, "_store_bootstrap_bundle", lambda *_a: "d" * 64)
     monkeypatch.setattr(CodexPaperJobService, "serialize", lambda _s, row, _st: row)
     values = {
         "kind": "add-evals",
@@ -191,7 +190,7 @@ def test_model_shadow_does_not_fill_the_pi_pool(db, monkeypatch):
 def test_release_rebind_keeps_the_shadow_model(db, monkeypatch):
     primary = _enqueue(db, monkeypatch)
     shadow = _shadow(db, primary)
-    monkeypatch.setattr(jobs_module, "_git_revision", lambda: "e" * 40)
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "e" * 40)
 
     CodexPaperJobService._bind_active_release(db, shadow, _settings())
     CodexPaperJobService._bind_active_release(db, primary, _settings())

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.codex_add_evals_service import CanaryDispatchFailed
+from backend.services.curation_job_policy import CanaryDispatchFailed
 from backend.models.database import PaperCurationJob
 from backend.services.curation_trace_service import CurationTraceService
 from backend.services.external_paper_curation_service import (

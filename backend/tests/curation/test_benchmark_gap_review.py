@@ -51,7 +51,7 @@ from backend.services.benchmark_gap_service import (
     BenchmarkGapService,
     benchmark_candidate_identity_key,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
     _retryable_validation,
