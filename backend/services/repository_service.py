@@ -732,24 +732,17 @@ class RepositoryService:
                 batch_updated = 0
 
                 for repo in batch:
-                    try:
-                        owner, name = parse_github_url(repo.url)
+                    owner, name = parse_github_url(repo.url)
 
-                        if owner and name:
-                            repo.owner = owner
-                            repo.name = name
-                            batch_updated += 1
-                            stats["updated"] += 1
-                        else:
-                            stats["skipped"] += 1
-                            logger.debug(
-                                f"Skipped repository ID {repo.id}: Unable to parse owner/name from {repo.url}"
-                            )
-
-                    except Exception as e:
-                        stats["failed"] += 1
-                        logger.error(
-                            f"Error processing repository ID {repo.id}: {str(e)}"
+                    if owner and name:
+                        repo.owner = owner
+                        repo.name = name
+                        batch_updated += 1
+                        stats["updated"] += 1
+                    else:
+                        stats["skipped"] += 1
+                        logger.debug(
+                            f"Skipped repository ID {repo.id}: Unable to parse owner/name from {repo.url}"
                         )
 
                 try:

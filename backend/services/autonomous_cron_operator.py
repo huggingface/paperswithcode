@@ -29,7 +29,12 @@ from backend.services.autonomous_cron_probe import (
     FindingState,
     HealthFinding,
 )
-from backend.services.autonomous_operations_repository import RunContext
+from backend.services.autonomous_operations_repository import (
+    DryRunMutation,
+    ManualModeEnabled,
+    OperatorDisabled,
+    RunContext,
+)
 from backend.services.autonomous_release_service import ReleaseVerificationError
 from backend.services.autonomous_source_repair import (
     AutonomousSourceRepairService,
@@ -1007,7 +1012,7 @@ class AutonomousCronOperator:
             )
         try:
             self.repository.assert_mutation_allowed(self.db, context)
-        except Exception as error:
+        except (DryRunMutation, ManualModeEnabled, OperatorDisabled) as error:
             return self._blocked(
                 job_name,
                 type(error).__name__.lower(),

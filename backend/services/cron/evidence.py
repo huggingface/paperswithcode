@@ -231,7 +231,7 @@ def fetch_db_freshness_batch(
                         if key != "last_write":
                             metrics[key] = _normalize_db_metric(key, value)
                     results[job.id] = metrics
-                except Exception as exc:
+                except psycopg2.Error as exc:
                     results[job.id] = {
                         "freshness_error": _sanitized_adapter_error(
                             exc, "database freshness"
