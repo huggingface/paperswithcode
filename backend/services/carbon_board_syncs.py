@@ -36,11 +36,14 @@ from backend.services import mmeb_sync_service as mmeb
 from backend.services import mmteb_sync_service as mmteb
 from backend.services import open_asr_board as open_asr
 from backend.services import open_tts_sync_service as open_tts
+from backend.services import physics_iq_verified_sync_service as physics_iq_verified
 from backend.services import parsebench_sync_service as parsebench
 from backend.services import programbench_sync_service as programbench
 from backend.services import rsi_exam_sync_service as rsi_exam
+from backend.services import rsi_inference_sync_service as rsi_inference
 from backend.services import rsi_infra_sync_service as rsi_infra
 from backend.services import surge_chartography_sync_service as surge_chartography
+from backend.services import sle_sync_service as sle
 from backend.services import swe_marathon_sync_service as swe_marathon
 from backend.services import tabarena_sync_service as tabarena
 from backend.services import three_d_arena_sync_service as three_d_arena
@@ -902,6 +905,18 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync | FeedSync] = {
     "sync_open_asr": FeedSync(
         boards=(open_asr.ENGLISH_BOARD, *open_asr.LANGUAGE_BOARDS_BY_SLUG.values()),
         feeds=(open_asr.fetch_english, open_asr.fetch_languages),
+    ),
+    "sync_physics_iq_verified": FeedSync(
+        boards=tuple(physics_iq_verified.BOARDS.values()),
+        feeds=(physics_iq_verified.fetch_physics_iq_boards,),
+    ),
+    "sync_rsi_inference": FeedSync(
+        boards=rsi_inference.BOARDS,
+        feeds=(rsi_inference.fetch_rsi_inference_boards,),
+    ),
+    "sync_sle": FeedSync(
+        boards=tuple(sle.BOARDS.values()),
+        feeds=(sle.fetch_sle_boards,),
     ),
     "sync_arc_prize": FeedSync(
         boards=tuple(arc_prize.BOARDS.values()),

@@ -1,5 +1,6 @@
 """Parsing and sync tests for the frontier boards added with Gemini 4 Carbon."""
 
+import re
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -402,6 +403,9 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_mmeb_v2",
         "sync_mmeb_v3",
         "sync_open_asr",
+        "sync_physics_iq_verified",
+        "sync_rsi_inference",
+        "sync_sle",
     }
     for sync in boards.BOARD_SYNCS.values():
         for board in sync.boards:
@@ -968,3 +972,23 @@ def test_collapse_floor_counts_distinct_models_not_labels():
     ]
     with pytest.raises(RuntimeError, match="only 2 reviewed models"):
         LiveLeaderboardSyncService(session, board).sync(entries)
+
+
+def test_every_shared_job_script_names_a_registered_sync():
+    """A script on the shared job must name a BOARD_SYNCS job (one per lane
+    for scripts that take a lane), or the job fails before fetching."""
+    scripts = Path(__file__).parents[3] / ".github/workflows/scripts/hourly"
+    for script in sorted(scripts.glob("*.py")):
+        source = script.read_text()
+        if "live_leaderboard_job import" not in source:
+            continue
+        call = re.search(r'main\(\s*"([a-z0-9_]+)"', source)
+        assert call, script.name
+        lanes = re.search(r"lanes=\(([^)]*)\)", source)
+        names = (
+            [f"{call[1]}_{lane}" for lane in re.findall(r'"([a-z0-9]+)"', lanes[1])]
+            if lanes
+            else [call[1]]
+        )
+        for name in names:
+            assert name in boards.BOARD_SYNCS, (script.name, name)
