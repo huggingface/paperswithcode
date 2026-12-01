@@ -1,61 +1,62 @@
-"""Validation and idempotency tests for the living Open ASR sync."""
+"""Contract and engine tests for the living Open ASR English board."""
 
-import asyncio
-from datetime import UTC, datetime
+import json
+import sqlite3
 from types import SimpleNamespace
 
+import httpx
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
+from huggingface_hub.errors import HfHubHTTPError
 
 from backend.models.database import (
-    Base,
-    Dataset,
     Evaluation,
-    HfArtifact,
     Metric,
-    ModelProviderAlias,
-    ModelRelease,
-    ModelReleaseArtifact,
     ModelReleaseSignal,
     Paper,
-    PaperHfArtifact,
     PaperTask,
-    Task,
-    TaskDataset,
-    TaskDatasetMetric,
+)
+from backend.services import open_asr_board
+from backend.services.carbon_board_syncs import BOARD_SYNCS
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.open_asr_board import (
+    ENGLISH_BOARD,
+    LANGUAGE_BOARDS_BY_SLUG,
+    _run_board,
+    english_resolver,
+    hub_paper,
+)
+from backend.services.open_asr_language_sync_service import (
+    LANGUAGE_BOARDS,
+    language_dataset_slug,
 )
 from backend.services.open_asr_sync_service import (
-    LEGACY_SOURCE_URL,
-    MANAGED_METHODOLOGY_PREFIX,
     SPACE_APP_URL,
     SPACE_SOURCE_URL,
-    OpenAsrDiscoveredPaper,
     OpenAsrEntry,
-    OpenAsrPaperDiscoveryResult,
-    OpenAsrPaperDiscoveryService,
-    OpenAsrSyncService,
     _model_identity_matches_paper,
+    best_runtime_variants,
     default_table_columns,
     display_model_names,
     fetch_open_asr_leaderboard,
+    hub_model_id,
     parse_open_asr_leaderboard,
+)
+from backend.tests.evaluation.live_board_db import (
+    DATASET_ID,
+    TASK_ID,
+    board_session,
+    legacy_row,
+    rows_by_name,
 )
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
+sqlite3.register_adapter(list, json.dumps)
 
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+DISTIL = "distil-whisper/distil-large-v3.5"
+DISTIL_ARXIV = "2311.00430"
+HEAD = "Managed by the Papers with Code Open ASR live sync."
+ARK_TITLE = "Data-Efficient On-Policy Distillation for Automatic Speech Recognition"
+ARK_ABSTRACT = "We study Ark-ASR, a 0.6B-parameter audio-conditioned model."
 
 
 def _payload(count: int = 40):
@@ -74,68 +75,6 @@ def _payload(count: int = 40):
     }
 
 
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDataset.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            PaperTask.__table__,
-            HfArtifact.__table__,
-            PaperHfArtifact.__table__,
-            ModelRelease.__table__,
-            ModelReleaseArtifact.__table__,
-            ModelProviderAlias.__table__,
-            ModelReleaseSignal.__table__,
-        ],
-    )
-    session = Session(engine)
-    task = Task(
-        id=12, name="Automatic Speech Recognition", slug="automatic-speech-recognition"
-    )
-    dataset = Dataset(id=181, name="Open ASR Leaderboard", slug="open-asr-leaderboard")
-    wer = Metric(id=1, name="WER", direction="lower_is_better")
-    rtfx = Metric(id=38, name="RTFx", direction="higher_is_better")
-    session.add_all([task, dataset, wer, rtfx])
-    session.add(TaskDataset(task_id=task.id, dataset_id=dataset.id))
-    session.add_all(
-        [
-            TaskDatasetMetric(task_id=task.id, dataset_id=dataset.id, metric_id=wer.id),
-            TaskDatasetMetric(
-                task_id=task.id, dataset_id=dataset.id, metric_id=rtfx.id
-            ),
-        ]
-    )
-    session.add_all(
-        [
-            Paper(
-                id=1,
-                title="Model paper",
-                arxiv_id="2311.00430",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=2,
-                title="Legacy external model",
-                source="external",
-                source_url="https://vendor.example/legacy-technical-report.pdf",
-                version="v1",
-                is_latest_version=True,
-            ),
-        ]
-    )
-    session.commit()
-    return session
-
-
 SPACE_DEFAULT_COLUMNS = ["RTFx ⬆️️", "AMI-Cleaned", "SPGISpeech"]
 
 
@@ -146,6 +85,81 @@ def _view_api(*, return_format, print_info, default=SPACE_DEFAULT_COLUMNS):
         {"parameter_name": "selected_columns", "parameter_default": list(default)},
     ]
     return {"named_endpoints": {"/_main_table_update": {"parameters": parameters}}}
+
+
+def _hub_error() -> HfHubHTTPError:
+    request = httpx.Request("GET", "https://huggingface.co/api/models/x")
+    return HfHubHTTPError("not found", response=httpx.Response(404, request=request))
+
+
+class StubHfApi:
+    """Answers ``model_info`` from a map of Hub id to tags; others 404, and
+    ids in ``timeouts`` time out."""
+
+    def __init__(
+        self,
+        tags: dict[str, list[str]] | None = None,
+        *,
+        parameters: dict[str, int] | None = None,
+        timeouts: tuple[str, ...] = (),
+    ):
+        self.tags = tags or {}
+        self.parameters = parameters or {}
+        self.timeouts = timeouts
+        self.calls: list[str] = []
+
+    def model_info(self, model_id, **_kwargs):
+        self.calls.append(model_id)
+        if model_id in self.timeouts:
+            raise httpx.ReadTimeout("timed out")
+        if model_id not in self.tags:
+            raise _hub_error()
+        safetensors = (
+            {"total": self.parameters[model_id]}
+            if model_id in self.parameters
+            else None
+        )
+        return SimpleNamespace(
+            id=model_id, tags=self.tags[model_id], safetensors=safetensors
+        )
+
+
+def _session(papers: dict[int, str] | None = None, *boards):
+    session = board_session(
+        (ENGLISH_BOARD, *boards),
+        {
+            1: DISTIL_ARXIV,
+            2: "https://vendor.example/legacy-report.pdf",
+            **(papers or {}),
+        },
+    )
+    session.query(Metric).filter(
+        Metric.name == "WER"
+    ).one().direction = "lower_is_better"
+    session.commit()
+    return session
+
+
+def _sync(session, entries: list[OpenAsrEntry], hf_api: StubHfApi | None = None):
+    hf_api = hf_api or StubHfApi()
+    board, published = _run_board(
+        ENGLISH_BOARD, entries, english_resolver(lambda: hf_api)
+    )
+    return LiveLeaderboardSyncService(session, board).sync(published)
+
+
+def _legacy(paper_id: int, model_id: str, rank: int = 1, **fields) -> Evaluation:
+    return legacy_row(
+        ENGLISH_BOARD,
+        paper_id,
+        fields.pop("model_name", model_id),
+        methodology=(
+            f"{HEAD} Upstream model {model_id}; rank {rank}; default Average WER; "
+            "fetched 2026-11-01T12:00:00+00:00."
+        ),
+        metrics=fields.pop("metrics", {"WER": 9.0}),
+        **fields,
+    )
 
 
 def test_default_columns_follow_space_and_keep_license_once():
@@ -228,295 +242,24 @@ def test_parser_rejects_truncated_or_noncontiguous_data():
         parse_open_asr_leaderboard(payload)
 
 
+def test_parse_ignores_open_weights_badge_after_model_link():
+    payload = _payload()
+    payload["data"][3][1] += ' <span title="Open weights">🤗</span>'
+
+    entries = parse_open_asr_leaderboard(payload)
+
+    assert entries[3].model_id == "org/model-4"
+
+
 def test_model_identity_requires_family_and_exact_size_or_version():
-    title = "Data-Efficient On-Policy Distillation for Automatic Speech Recognition"
-    abstract = "We study Ark-ASR, a 0.6B-parameter audio-conditioned model."
-
-    assert _model_identity_matches_paper("org/ARK-ASR-0.6B", title, abstract)
-    assert not _model_identity_matches_paper("org/ARK-ASR-3B", title, abstract)
-    assert not _model_identity_matches_paper("org/Audio8-ASR-0.1B", title, abstract)
-    assert not _model_identity_matches_paper("org/ARK-ASR-0.6B-v2", title, abstract)
-
-
-def test_discovery_indexes_only_single_tag_with_exact_ownership():
-    session = _session()
-    metadata = SimpleNamespace(
-        success=True,
-        error_type=None,
-        title="Data-Efficient On-Policy Distillation for Automatic Speech Recognition",
-        abstract="We study Ark-ASR, a 0.6B-parameter audio-conditioned model.",
+    assert _model_identity_matches_paper("org/ARK-ASR-0.6B", ARK_TITLE, ARK_ABSTRACT)
+    assert not _model_identity_matches_paper("org/ARK-ASR-3B", ARK_TITLE, ARK_ABSTRACT)
+    assert not _model_identity_matches_paper(
+        "org/Audio8-ASR-0.1B", ARK_TITLE, ARK_ABSTRACT
     )
-
-    class FakeHfApi:
-        def model_info(self, model_id, **_kwargs):
-            from huggingface_hub.utils import validate_repo_id
-
-            validate_repo_id(model_id)
-            return SimpleNamespace(
-                id=model_id,
-                tags=["arxiv:2605.28139"],
-                safetensors=SimpleNamespace(total=1_299_463_168),
-            )
-
-    class FakeArxivService:
-        async def get_paper_metadata(self, arxiv_id):
-            assert arxiv_id == "2605.28139"
-            return metadata
-
-    class FakeIngestionService:
-        async def get_or_import_arxiv_paper(self, arxiv_id):
-            paper = Paper(
-                id=3,
-                title=metadata.title,
-                abstract=metadata.abstract,
-                arxiv_id=arxiv_id,
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            )
-            session.add(paper)
-            session.flush()
-            return paper, True
-
-    result = asyncio.run(
-        OpenAsrPaperDiscoveryService(
-            session,
-            hf_api=FakeHfApi(),
-            arxiv_service=FakeArxivService(),
-            ingestion_service=FakeIngestionService(),
-        ).discover(
-            [
-                "org/ARK-ASR-0.6B",
-                "sophea/asr-k1 (preview)",
-                "org/ARK-ASR-3B",
-                "org/Audio8-ASR-0.1B",
-            ]
-        )
+    assert not _model_identity_matches_paper(
+        "org/ARK-ASR-0.6B-v2", ARK_TITLE, ARK_ABSTRACT
     )
-
-    discovered = result.resolved["org/ark-asr-0.6b"]
-    assert discovered.paper_id == 3
-    assert discovered.arxiv_id == "2605.28139"
-    assert discovered.hf_model_url == "https://huggingface.co/org/ARK-ASR-0.6B"
-    assert discovered.num_parameters == 1_299_463_168
-    assert result.indexed_papers == ["2605.28139"]
-    assert result.unavailable_models == ["sophea/asr-k1 (preview)"]
-    assert result.rejected_papers == [
-        "org/ARK-ASR-3B:2605.28139",
-        "org/Audio8-ASR-0.1B:2605.28139",
-    ]
-    session.flush()
-    session.expire_all()
-    assert session.get(Paper, 3).hf_models == [
-        "https://huggingface.co/org/ARK-ASR-0.6B"
-    ]
-
-
-def test_discovery_rejects_multiple_arxiv_tags_without_importing():
-    session = _session()
-
-    class FakeHfApi:
-        def model_info(self, _model_id, **_kwargs):
-            return SimpleNamespace(
-                id="org/ambiguous",
-                tags=["arxiv:2605.28139", "arxiv:2601.21337"],
-                safetensors=None,
-            )
-
-    result = asyncio.run(
-        OpenAsrPaperDiscoveryService(session, hf_api=FakeHfApi()).discover(
-            ["org/ambiguous"], persist=False
-        )
-    )
-
-    assert result.resolved == {}
-    assert result.ambiguous_models == ["org/ambiguous"]
-
-
-def test_sync_replaces_legacy_and_only_deletes_stale_managed_rows(monkeypatch):
-    session = _session()
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=2,
-                task_id=12,
-                dataset_id=181,
-                model_name="Legacy",
-                methodology=(
-                    "Open ASR Leaderboard rank 1; sourced from "
-                    "vendor/legacy/.eval_results/open_asr_leaderboard.yaml (main)"
-                ),
-                metrics={"WER": 9.0},
-                best_metric="WER",
-                source_url=LEGACY_SOURCE_URL,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=12,
-                dataset_id=181,
-                model_name="gone/model",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-                metrics={"WER": 10.0},
-                best_metric="WER",
-                source_url=SPACE_SOURCE_URL,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=12,
-                dataset_id=181,
-                model_name="Manual paper result",
-                methodology="Human curated",
-                metrics={"WER": 3.0},
-                best_metric="WER",
-            ),
-        ]
-    )
-    session.commit()
-    monkeypatch.setitem(
-        __import__(
-            "backend.services.open_asr_sync_service", fromlist=["MODEL_PAPER_ARXIV_IDS"]
-        ).MODEL_PAPER_ARXIV_IDS,
-        "distil-whisper/distil-large-v3.5",
-        "2311.00430",
-    )
-    entries = [
-        OpenAsrEntry("vendor/legacy", 1, 5.0, None, False),
-        OpenAsrEntry("distil-whisper/distil-large-v3.5", 2, 6.0, 100.0, True),
-        OpenAsrEntry("vendor/unmatched", 3, 7.0, 50.0, False),
-    ]
-    now = datetime(2026, 8, 4, 12, 0, tzinfo=UTC)
-    stats = OpenAsrSyncService(session).sync(entries, fetched_at=now)
-
-    assert stats.to_dict() == {
-        "fetched": 3,
-        "matched": 2,
-        "created": 2,
-        "updated": 0,
-        "deleted": 2,
-        "auto_matched": [],
-        "unmatched_models": ["vendor/unmatched"],
-        "missing_papers": [],
-        "no_paper_models": [],
-        "runtime_variants": [],
-    }
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert set(rows) == {"legacy", "distil-large-v3.5", "Manual paper result"}
-    assert rows["legacy"].paper_id == 2
-    assert rows["legacy"].metrics == {"WER": 5.0}
-    assert rows["distil-large-v3.5"].hf_model_url == (
-        "https://huggingface.co/distil-whisper/distil-large-v3.5"
-    )
-    assert rows["distil-large-v3.5"].metrics == {
-        "WER": 6.0,
-        "RTFx": 100.0,
-    }
-    assert rows["Manual paper result"].best_rank == 1
-
-    second = OpenAsrSyncService(session).sync(entries, fetched_at=now)
-    assert second.created == 0
-    assert second.updated == 2
-    assert second.deleted == 0
-    assert session.query(Evaluation).count() == 3
-
-
-def test_sync_refreshes_throughput_rank_on_preserved_paper_native_rows(monkeypatch):
-    session = _session()
-    manual = Evaluation(
-        paper_id=1,
-        task_id=12,
-        dataset_id=181,
-        model_name="Paper-native throughput",
-        methodology="Paper Table 2",
-        metrics={"RTFx": 150.0},
-        best_metric="RTFx",
-        best_rank=21,
-    )
-    session.add(manual)
-    session.commit()
-    monkeypatch.setitem(
-        __import__(
-            "backend.services.open_asr_sync_service", fromlist=["MODEL_PAPER_ARXIV_IDS"]
-        ).MODEL_PAPER_ARXIV_IDS,
-        "vendor/legacy",
-        "2311.00430",
-    )
-    service = OpenAsrSyncService(session)
-    service.sync([OpenAsrEntry("vendor/legacy", 1, 5.0, 200.0, False)])
-    assert manual.best_rank == 2
-    assert manual.metrics == {"RTFx": 150.0}
-    service.sync([OpenAsrEntry("vendor/legacy", 1, 5.0, None, False)])
-    assert manual.best_rank == 1
-
-
-def test_discovered_paper_creates_managed_row_and_task_link():
-    session = _session()
-    paper = Paper(
-        id=3,
-        title="New model paper",
-        arxiv_id="2605.28139",
-        source="arxiv",
-        version="v1",
-        is_latest_version=True,
-    )
-    session.add(paper)
-    session.commit()
-    discovery = OpenAsrPaperDiscoveryResult(
-        resolved={
-            "org/new-model-0.6b": OpenAsrDiscoveredPaper(
-                paper_id=paper.id,
-                arxiv_id="2605.28139",
-                hf_model_url="https://huggingface.co/org/new-model-0.6B",
-                num_parameters=600_000_000,
-            )
-        }
-    )
-
-    stats = OpenAsrSyncService(session).sync(
-        [OpenAsrEntry("org/new-model-0.6B", 1, 5.5, 200.0, True)],
-        discovery=discovery,
-        fetched_at=datetime(2026, 8, 7, 10, 0, tzinfo=UTC),
-    )
-
-    assert stats.created == 1
-    row = session.query(Evaluation).filter(Evaluation.paper_id == paper.id).one()
-    assert row.metrics == {"WER": 5.5, "RTFx": 200.0}
-    assert row.hf_model_url == "https://huggingface.co/org/new-model-0.6B"
-    assert row.num_parameters == 600_000_000
-    task_link = session.query(PaperTask).filter(PaperTask.paper_id == paper.id).one()
-    assert task_link.task_id == 12
-    assert task_link.source == "auto"
-
-
-def test_unknown_models_match_announcements_or_become_radar_signals():
-    session = _session()
-    session.add(
-        Paper(
-            id=3,
-            title="Introducing Scribe v3",
-            source="external",
-            source_url="https://example.com/scribe-v3.pdf",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    add_release_evidence(session, 3)
-    session.commit()
-
-    stats = OpenAsrSyncService(session).sync(
-        [
-            OpenAsrEntry("vendor/scribe-v3", 1, 4.1, None, False),
-            OpenAsrEntry("other-lab/Ear-2", 2, 4.9, None, False),
-        ],
-        fetched_at=datetime(2026, 11, 9, 12, 0, tzinfo=UTC),
-    )
-
-    assert stats.auto_matched == ["vendor/scribe-v3"]
-    assert stats.unmatched_models == ["other-lab/Ear-2"]
-    row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
-    assert (row.model_name, row.metrics) == ("scribe-v3", {"WER": 4.1})
-    assert session.query(PaperTask).filter(PaperTask.paper_id == 3).one().task_id == 12
-    signal = session.query(ModelReleaseSignal).one()
-    assert (signal.lab, signal.model_name) == ("other-lab", "Ear-2")
 
 
 def test_display_names_drop_org_and_hf_suffix_but_keep_runtime_and_collisions():
@@ -541,164 +284,348 @@ def test_display_names_drop_org_and_hf_suffix_but_keep_runtime_and_collisions():
     }
 
 
-def test_sync_renames_old_rows_and_supersedes_stale_curated_scores(monkeypatch):
-    session = _session()
-    old_managed = Evaluation(
-        paper_id=1,
-        task_id=12,
-        dataset_id=181,
-        model_name="org/model-hf",
-        methodology=f"{MANAGED_METHODOLOGY_PREFIX} Upstream rank 3; old.",
-        metrics={"WER": 9.0},
-        best_metric="WER",
-        source_url=SPACE_SOURCE_URL,
+def test_hub_model_id_and_runtime_variants_keep_the_lowest_wer():
+    assert hub_model_id("org/model (fast-gpu-asr)") == "org/model"
+    assert hub_model_id("org/model") == "org/model"
+    kept, dropped = best_runtime_variants(
+        [
+            OpenAsrEntry("org/model", 1, 5.5, 300.0, True),
+            OpenAsrEntry("org/model (gpu)", 2, 5.0, 900.0, True),
+            OpenAsrEntry("other/model", 3, 6.0, None, True),
+        ]
     )
-    stale_paper_score = Evaluation(
-        paper_id=2,
-        task_id=12,
-        dataset_id=181,
-        model_name="vendor/api (preview)",
-        methodology="Paper reports the board average as of an older version.",
-        metrics={"WER": 4.2},
-        best_metric="WER",
-    )
-    session.add_all([old_managed, stale_paper_score])
-    session.commit()
-    module = __import__(
-        "backend.services.open_asr_sync_service",
-        fromlist=["MODEL_PAPER_ARXIV_IDS"],
-    )
+    assert [entry.model_id for entry in kept] == ["org/model (gpu)", "other/model"]
+    assert dropped == ["org/model"]
+
+
+def test_boards_rank_by_wer_with_rtfx_secondary_and_feed_order():
+    sync = BOARD_SYNCS["sync_open_asr"]
+    assert sync.feeds == (open_asr_board.fetch_english, open_asr_board.fetch_languages)
+    assert [board.dataset_slug for board in sync.boards] == [
+        "open-asr-leaderboard",
+        *(language_dataset_slug(label) for label in LANGUAGE_BOARDS),
+    ]
+    assert set(LANGUAGE_BOARDS_BY_SLUG) == {
+        language_dataset_slug(label) for label in LANGUAGE_BOARDS
+    }
+    for board in sync.boards:
+        assert (board.metric, board.extra_metrics) == ("WER", ("RTFx",))
+        assert board.lower_is_better
+        assert board.paper_backed_only
+        assert board.url == SPACE_SOURCE_URL
+
+
+def test_fetch_english_keys_entries_by_hub_id(monkeypatch):
     monkeypatch.setattr(
-        module,
-        "MODEL_PAPER_ARXIV_IDS",
-        {"org/model-hf": "2311.00430", "org/model": "2311.00430"},
+        open_asr_board,
+        "fetch_open_asr_leaderboard",
+        lambda: [
+            OpenAsrEntry(f"{DISTIL} (gpu)", 1, 6.0, 100.0, True),
+            OpenAsrEntry(DISTIL, 2, 6.5, 50.0, True),
+            OpenAsrEntry("vendor/api", 3, 7.0, None, False),
+        ],
     )
-    entries = [
-        OpenAsrEntry("org/model-hf", 1, 6.0, 100.0, True),
-        OpenAsrEntry("org/model (fast-gpu-asr)", 2, 6.1, 900.0, True),
-        OpenAsrEntry("vendor/api (preview)", 3, 5.2, None, False),
+
+    [(board, entries)] = open_asr_board.fetch_english()
+
+    assert board.dataset_slug == "open-asr-leaderboard"
+    assert board.resolve is not None and board.legacy_key is not None
+    assert set(board.identities) == {DISTIL}
+    assert board.identities[DISTIL].arxiv_id == DISTIL_ARXIV
+    assert [(e.name, e.upstream_id, e.value) for e in entries] == [
+        ("distil-large-v3.5 (gpu)", DISTIL, 6.0),
+        ("api", "vendor/api", 7.0),
     ]
-    discovery = OpenAsrPaperDiscoveryResult(
-        resolved={"vendor/api": OpenAsrDiscoveredPaper(paper_id=2, arxiv_id="x")}
-    )
-    service = OpenAsrSyncService(session)
-    assert service.models_needing_discovery(entries) == ["vendor/api"]
-
-    stats = service.sync(entries, discovery=discovery)
-
-    assert (stats.created, stats.updated, stats.deleted) == (1, 2, 0)
-    assert old_managed.model_name == "model"
-    assert old_managed.metrics == {"WER": 6.0, "RTFx": 100.0}
-    assert stale_paper_score.model_name == "api (preview)"
-    assert stale_paper_score.metrics == {"WER": 5.2}
-    assert stale_paper_score.methodology.startswith(
-        f"{MANAGED_METHODOLOGY_PREFIX} Upstream model vendor/api (preview); rank 3;"
-    )
-    variant = (
-        session.query(Evaluation)
-        .filter(Evaluation.model_name == "model (fast-gpu-asr)")
-        .one()
-    )
-    assert variant.paper_id == 1
-    assert variant.hf_model_url == "https://huggingface.co/org/model"
-
-    again = service.sync(entries, discovery=discovery)
-    assert (again.created, again.updated, again.deleted) == (0, 3, 0)
-    assert service.models_needing_discovery(entries) == []
+    assert entries[0].extra_metrics == {"RTFx": 100.0}
+    assert entries[0].hf_model_url == f"https://huggingface.co/{DISTIL}"
+    assert (entries[1].extra_metrics, entries[1].hf_model_url) == ({}, None)
 
 
-def test_sync_drops_models_without_a_paper_and_runtime_duplicates():
+def test_legacy_rows_are_revised_in_place_and_stale_rows_deleted():
     session = _session()
-    session.add(
-        Paper(
-            id=3,
-            title="Card only",
-            source="external",
-            source_url="https://huggingface.co/vendor/card-only",
-            version="v1",
-            is_latest_version=True,
-        )
+    reviewed = _legacy(1, "Distil-Whisper/Distil-Large-v3.5 (gpu)", rank=2, id=10)
+    kept = _legacy(2, "vendor/legacy", id=11, model_name="Legacy")
+    gone = _legacy(1, "gone/model", rank=3, id=12)
+    manual = legacy_row(
+        ENGLISH_BOARD,
+        1,
+        "Manual paper result",
+        methodology="Human curated",
+        metrics={"WER": 3.0},
+        source_url=None,
     )
-    for paper_id, model_id in ((3, "vendor/card-only"), (1, "org/model (gpu)")):
-        session.add(
-            Evaluation(
-                paper_id=paper_id,
-                task_id=12,
-                dataset_id=181,
-                model_name=model_id,
-                metrics={"WER": 9.0},
-                best_metric="WER",
-                source_url=SPACE_SOURCE_URL,
-                methodology=(
-                    f"{MANAGED_METHODOLOGY_PREFIX} Upstream model {model_id}; "
-                    "rank 1; default Average WER; fetched x."
-                ),
-            )
-        )
+    session.add_all([reviewed, kept, gone, manual])
     session.commit()
     entries = [
-        OpenAsrEntry("vendor/card-only", 1, 4.0, None, False),
-        OpenAsrEntry("org/model (gpu)", 2, 5.0, 900.0, True),
-        OpenAsrEntry("org/model", 3, 5.5, 300.0, True),
+        OpenAsrEntry("vendor/legacy", 1, 5.0, None, False),
+        OpenAsrEntry(DISTIL, 2, 6.0, 100.0, True),
+        OpenAsrEntry("vendor/unmatched", 3, 7.0, 50.0, False),
     ]
 
-    stats = OpenAsrSyncService(session).sync(entries)
+    stats = _sync(session, entries)
 
-    assert stats.no_paper_models == ["vendor/card-only"]
-    assert stats.runtime_variants == ["org/model"]
-    assert (stats.updated, stats.deleted) == (1, 1)
+    assert (stats.created, stats.changed, stats.deleted) == (0, 2, ["gone/model"])
+    assert stats.unreviewed == ["unmatched"]
+    rows = rows_by_name(session)
+    assert set(rows) == {"legacy", "distil-large-v3.5", "Manual paper result"}
+    distil = rows["distil-large-v3.5"]
+    assert (distil.id, distil.paper_id) == (10, 1)
+    assert distil.metrics == {"WER": 6.0, "RTFx": 100.0}
+    assert distil.methodology.startswith(
+        f'{HEAD} Official leaderboard entry "distil-large-v3.5" '
+        f"[upstream id {DISTIL}]: upstream rank 2, listed at {SPACE_SOURCE_URL}."
+    )
+    assert distil.source_url == SPACE_SOURCE_URL
+    legacy = rows["legacy"]
+    assert (legacy.id, legacy.paper_id, legacy.metrics) == (11, 2, {"WER": 5.0})
+    assert "[upstream id vendor/legacy]" in legacy.methodology
+    assert [
+        (name, rows[name].best_rank)
+        for name in ("Manual paper result", "legacy", "distil-large-v3.5")
+    ] == [("Manual paper result", 1), ("legacy", 2), ("distil-large-v3.5", 3)]
+    assert rows["Manual paper result"].methodology == "Human curated"
+    signal = session.query(ModelReleaseSignal).one()
+    assert (signal.lab, signal.model_name) == ("vendor", "unmatched")
+
+    again = _sync(session, entries)
+
+    assert (again.created, again.changed, again.deleted) == (0, 0, [])
+    assert {row.id for row in session.query(Evaluation)} == {
+        10,
+        11,
+        manual.id,
+    }
+
+
+def test_reviewed_model_moves_to_its_arxiv_paper():
+    session = _session()
+    session.add(_legacy(2, DISTIL, id=20))
+    session.commit()
+
+    stats = _sync(session, [OpenAsrEntry(DISTIL, 1, 6.0, None, True)])
+
+    assert stats.moved == ["distil-large-v3.5"]
     row = session.query(Evaluation).one()
-    assert (row.paper_id, row.model_name) == (1, "model (gpu)")
-    assert row.metrics == {"WER": 5.0, "RTFx": 900.0}
+    assert (row.id, row.paper_id) == (20, 1)
 
 
-def test_new_best_runtime_variant_takes_over_the_existing_row():
+def test_new_best_runtime_variant_takes_over_the_legacy_row():
     session = _session()
-    session.add(
-        Paper(
-            id=3,
-            title="Echo ASR Technical Report",
-            source="external",
-            source_url="https://vendor.example/echo.pdf",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    session.add(
-        Evaluation(
-            id=77,
-            paper_id=3,
-            task_id=12,
-            dataset_id=181,
-            model_name="echo",
-            metrics={"WER": 6.0},
-            best_metric="WER",
-            source_url=SPACE_SOURCE_URL,
-            methodology=(
-                f"{MANAGED_METHODOLOGY_PREFIX} Upstream model vendor/echo; "
-                "rank 1; default Average WER; fetched x."
-            ),
-        )
-    )
+    session.add(_legacy(2, "Vendor/Echo", id=77, model_name="echo"))
     session.commit()
 
-    stats = OpenAsrSyncService(session).sync(
+    stats = _sync(
+        session,
         [
             OpenAsrEntry("vendor/echo (gpu)", 1, 5.0, 900.0, True),
             OpenAsrEntry("vendor/echo", 2, 5.5, 300.0, True),
-        ]
+        ],
     )
 
-    assert (stats.created, stats.updated, stats.deleted) == (0, 1, 0)
+    assert (stats.created, stats.deleted) == (0, [])
     row = session.query(Evaluation).one()
-    assert (row.id, row.paper_id, row.model_name) == (77, 3, "echo (gpu)")
+    assert (row.id, row.paper_id, row.model_name) == (77, 2, "echo (gpu)")
+    assert row.metrics == {"WER": 5.0, "RTFx": 900.0}
+    assert "[upstream id vendor/echo]" in row.methodology
+
+
+def test_row_id_survives_a_change_of_best_runtime_variant():
+    session = _session()
+    session.add(_legacy(2, "vendor/echo", id=77, model_name="echo"))
+    session.commit()
+    _sync(session, [OpenAsrEntry("vendor/echo", 1, 5.5, 300.0, True)])
+
+    stats = _sync(
+        session,
+        [
+            OpenAsrEntry("vendor/echo", 1, 5.5, 300.0, True),
+            OpenAsrEntry("vendor/echo (gpu)", 2, 5.0, 900.0, True),
+        ],
+    )
+
+    assert (stats.created, stats.deleted, stats.renamed) == (0, [], 1)
+    row = session.query(Evaluation).one()
+    assert (row.id, row.model_name) == (77, "echo (gpu)")
     assert row.metrics == {"WER": 5.0, "RTFx": 900.0}
 
+    back = _sync(session, [OpenAsrEntry("vendor/echo", 1, 5.4, 310.0, True)])
 
-def test_parse_ignores_open_weights_badge_after_model_link():
-    payload = _payload()
-    payload["data"][3][1] += ' <span title="Open weights">🤗</span>'
+    assert (back.created, back.deleted) == (0, [])
+    row = session.query(Evaluation).one()
+    assert (row.id, row.model_name, row.metrics) == (
+        77,
+        "echo",
+        {"WER": 5.4, "RTFx": 310.0},
+    )
 
-    entries = parse_open_asr_leaderboard(payload)
 
-    assert entries[3].model_id == "org/model-4"
+def test_hub_arxiv_tag_binds_only_a_local_paper_that_names_the_model():
+    session = _session({3: "2605.28139"})
+    paper = session.get(Paper, 3)
+    paper.title, paper.abstract = ARK_TITLE, ARK_ABSTRACT
+    session.commit()
+    hf_api = StubHfApi(
+        {
+            "org/ARK-ASR-0.6B": ["arxiv:2605.28139", "asr"],
+            "org/ARK-ASR-3B": ["arxiv:2605.28139"],
+            "org/new-asr": ["arxiv:2699.00001"],
+        }
+    )
+    entries = [
+        OpenAsrEntry("org/ARK-ASR-0.6B (gpu)", 1, 5.5, 200.0, True),
+        OpenAsrEntry("org/ARK-ASR-3B", 2, 5.8, None, True),
+        OpenAsrEntry("org/new-asr", 3, 6.0, None, True),
+    ]
+
+    stats = _sync(session, entries, hf_api)
+
+    assert stats.auto_matched == ["ARK-ASR-0.6B (gpu)"]
+    assert sorted(stats.unreviewed) == ["ARK-ASR-3B", "new-asr"]
+    assert set(hf_api.calls) == {"org/ARK-ASR-0.6B", "org/ARK-ASR-3B", "org/new-asr"}
+    assert session.query(Paper).count() == 3
+    row = session.query(Evaluation).one()
+    assert (row.paper_id, row.metrics) == (3, {"WER": 5.5, "RTFx": 200.0})
+    assert row.hf_model_url == "https://huggingface.co/org/ARK-ASR-0.6B"
+    task_link = session.query(PaperTask).filter(PaperTask.paper_id == 3).one()
+    assert (task_link.task_id, task_link.source) == (TASK_ID, "auto")
+    session.expire_all()
+    assert session.get(Paper, 3).hf_models == [
+        "https://huggingface.co/org/ARK-ASR-0.6B"
+    ]
+
+    again = _sync(session, entries, hf_api)
+
+    assert (again.created, again.changed) == (0, 0)
+    session.expire_all()
+    assert session.get(Paper, 3).hf_models == [
+        "https://huggingface.co/org/ARK-ASR-0.6B"
+    ]
+
+
+def test_hub_paper_rejects_several_tags_and_hub_errors():
+    session = _session({3: "2605.28139"})
+    paper = session.get(Paper, 3)
+    paper.title, paper.abstract = ARK_TITLE, ARK_ABSTRACT
+    session.commit()
+    hf_api = StubHfApi({"org/ARK-ASR-0.6B": ["arxiv:2605.28139", "arxiv:2601.21337"]})
+
+    assert hub_paper(session, hf_api, "org/ARK-ASR-0.6B") is None
+    assert hub_paper(session, hf_api, "org/missing") is None
+
+
+def test_hub_timeouts_count_as_no_paper_and_parameter_counts_are_kept():
+    session = _session({3: "2605.28139"})
+    paper = session.get(Paper, 3)
+    paper.title, paper.abstract = ARK_TITLE, ARK_ABSTRACT
+    session.commit()
+    hf_api = StubHfApi(
+        {"org/ARK-ASR-0.6B": ["arxiv:2605.28139"]},
+        parameters={"org/ARK-ASR-0.6B": 600_000_000},
+        timeouts=("org/slow-asr",),
+    )
+
+    stats = _sync(
+        session,
+        [
+            OpenAsrEntry("org/ARK-ASR-0.6B", 1, 5.5, None, True),
+            OpenAsrEntry("org/slow-asr", 2, 6.0, None, True),
+        ],
+        hf_api,
+    )
+
+    assert (stats.auto_matched, stats.unreviewed) == (["ARK-ASR-0.6B"], ["slow-asr"])
+    assert session.query(Evaluation).one().num_parameters == 600_000_000
+
+
+def test_ambiguous_or_failing_hub_lookups_fall_back_to_the_catalog():
+    session = _session(
+        {
+            3: "https://example.com/scribe-v3.pdf",
+            4: "2605.28139",
+            5: "2601.21337",
+        }
+    )
+    session.get(Paper, 3).title = "Introducing Scribe v3"
+    session.get(Paper, 4).title = "Ear-2 speech recognition"
+    add_release_evidence(session, 3)
+    session.commit()
+    hf_api = StubHfApi({"other-lab/Ear-2": ["arxiv:2605.28139", "arxiv:2601.21337"]})
+
+    stats = _sync(
+        session,
+        [
+            OpenAsrEntry("vendor/scribe-v3", 1, 4.1, None, False),
+            OpenAsrEntry("other-lab/Ear-2", 2, 4.9, None, True),
+        ],
+        hf_api,
+    )
+
+    assert stats.auto_matched == ["scribe-v3"]
+    assert stats.unreviewed == ["Ear-2"]
+    row = session.query(Evaluation).one()
+    assert (row.paper_id, row.model_name, row.metrics) == (
+        3,
+        "scribe-v3",
+        {"WER": 4.1},
+    )
+    assert session.get(Paper, 4).hf_models in (None, [])
+    signal = session.query(ModelReleaseSignal).one()
+    assert (signal.lab, signal.model_name) == ("other-lab", "Ear-2")
+
+
+def test_models_without_a_paper_backed_paper_are_not_published():
+    session = _session({3: "https://huggingface.co/vendor/card-only"})
+    session.get(Paper, 3).title = "Card only"
+    session.add(_legacy(3, "vendor/card-only", id=30, model_name="card-only"))
+    session.add(_legacy(1, DISTIL, rank=2, id=31))
+    session.commit()
+
+    stats = _sync(
+        session,
+        [
+            OpenAsrEntry("vendor/card-only", 1, 4.0, None, False),
+            OpenAsrEntry(DISTIL, 2, 6.0, None, True),
+        ],
+    )
+
+    assert stats.not_paper_backed == ["card-only"]
+    assert stats.matched == 1
+    assert session.get(Evaluation, 31).metrics == {"WER": 6.0}
+    assert stats.deleted == ["card-only"]
+    assert session.get(Evaluation, 30) is None
+
+
+def test_hand_written_rows_are_adopted_only_by_display_name_on_the_same_paper():
+    session = _session()
+    adopted = legacy_row(
+        ENGLISH_BOARD,
+        1,
+        "distil-large-v3.5",
+        methodology="Paper Table 2",
+        metrics={"WER": 7.0},
+        source_url=None,
+    )
+    other_name = legacy_row(
+        ENGLISH_BOARD, 1, "Distil large", methodology="Curated", metrics={"WER": 7.5}
+    )
+    other_paper = legacy_row(
+        ENGLISH_BOARD,
+        2,
+        "distil-large-v3.5",
+        methodology="Curated",
+        metrics={"WER": 8.0},
+    )
+    session.add_all([adopted, other_name, other_paper])
+    session.commit()
+
+    stats = _sync(session, [OpenAsrEntry(DISTIL, 1, 6.0, 100.0, True)])
+
+    assert (stats.created, stats.adopted) == (0, 1)
+    assert adopted.metrics == {"WER": 6.0, "RTFx": 100.0}
+    assert adopted.methodology.startswith(f"{HEAD} Official leaderboard entry")
+    assert adopted.methodology.endswith(" Paper Table 2")
+    assert adopted.source_url == SPACE_SOURCE_URL
+    assert (other_name.methodology, other_name.metrics) == ("Curated", {"WER": 7.5})
+    assert (other_paper.methodology, other_paper.metrics) == ("Curated", {"WER": 8.0})
+    assert session.query(Evaluation).count() == 3
+    assert {row.dataset_id for row in session.query(Evaluation)} == {DATASET_ID}
