@@ -28,7 +28,7 @@ from backend.services.model_release_radar_service import (
     format_unindexed,
     scan_model_releases,
 )
-from backend.services.codex_add_evals_service import codex_paper_job_service
+from backend.services.paper_curation_jobs import codex_paper_job_service
 from backend.services.model_release_signal_service import (
     queue_release_signals,
     record_release_signals,

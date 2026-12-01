@@ -16,9 +16,11 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.models.database import Paper, PaperCurationJob, PaperCurationWorkflow
-from backend.services.codex_add_evals_service import (
+from backend.services.curation_job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
+)
+from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

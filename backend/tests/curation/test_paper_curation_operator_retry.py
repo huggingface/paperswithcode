@@ -17,9 +17,7 @@ from backend.scripts import enqueue_hf_daily_paper_curation as curation_cli
 from backend.models.database import (
     PaperCurationSchedulerState,
 )
-from backend.services.codex_add_evals_service import (
-    CanaryDispatchFailed,
-)
+from backend.services.curation_job_policy import CanaryDispatchFailed
 from backend.services.hf_daily_curation_service import (
     HFDailyCurationService,
 )

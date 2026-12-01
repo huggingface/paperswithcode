@@ -18,10 +18,8 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import (
-    THUMBNAIL_ARTWORK_POLICY_VERSION,
-    CodexPaperJobService,
-)
+from backend.services.curation_job_policy import THUMBNAIL_ARTWORK_POLICY_VERSION
+from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,
@@ -456,7 +454,7 @@ def test_enrich_completion_merges_external_release_before_add_evals(db, monkeypa
     enrich.status = "completed"
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id) or {"evaluations_moved": 3},
     )
 
@@ -482,7 +480,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
         raise IntegrityError("INSERT", {}, Exception("duplicate key"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -493,7 +491,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
     assert workflow.error == "External release merge failed: duplicate key"
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, _paper_id: None,
     )
     add_evals = db.query(PaperCurationJob).filter_by(kind="add-evals").one()
@@ -518,7 +516,7 @@ def test_unexpected_release_merge_database_errors_propagate(db, monkeypatch):
         raise OperationalError("SELECT", {}, Exception("boom"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -534,7 +532,7 @@ def test_add_evals_completion_retries_skipped_release_merge(db, monkeypatch):
     enrich = db.query(PaperCurationJob).one()
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation_job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id),
     )
     enrich.status = "completed"

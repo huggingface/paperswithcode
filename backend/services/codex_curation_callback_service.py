@@ -61,10 +61,12 @@ from backend.services.autonomous_capabilities import (
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.autonomous_policy import AutonomousPolicy
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.codex_add_evals_service import (
+from backend.services.curation_job_policy import (
     ADMIN_MARKDOWN_KINDS,
     BENCHMARK_GAP_KINDS,
     NEW_BENCHMARK_POLICY_PREFIX,
+)
+from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )
@@ -92,6 +94,7 @@ from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
     model_family_key,
 )
+from backend.services.curation_scheduler_pause import pause_scheduler
 from backend.utils.source_urls import source_url_identity
 
 
@@ -1022,10 +1025,10 @@ class CodexCurationCallbackService:
             ):
                 state = self.db.get(PaperCurationSchedulerState, 1)
                 if state is not None:
-                    state.paused_at = datetime.now(UTC)
-                    state.pause_condition = "server_invariant"
-                    state.pause_reason = (
-                        "Scheduled callback proposal breached a server-side invariant"
+                    pause_scheduler(
+                        state,
+                        "server_invariant",
+                        "Scheduled callback proposal breached a server-side invariant",
                     )
                     should_commit = True
             if should_commit:

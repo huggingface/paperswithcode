@@ -6,7 +6,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from backend.services import codex_add_evals_service as service
+from backend.services import curation_usage_budget
+from backend.services import paper_curation_jobs as service
 
 
 @pytest.mark.parametrize(
@@ -26,7 +27,7 @@ def test_daily_pause_recovery(
     monkeypatch, condition, days, enabled, threshold, tokens, cleared
 ):
     now = datetime(2026, 10, 9, 0, 1, tzinfo=UTC)
-    monkeypatch.setattr(service, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "_now", lambda: now)
     monkeypatch.setattr(
         service.CodexPaperJobService,
         "_scheduled_usage_snapshot",

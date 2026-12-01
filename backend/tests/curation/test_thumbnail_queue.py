@@ -10,7 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.config import get_settings
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.tests.curation.curation_patches import job_row
 from backend.services.curation_thumbnail_queue_service import (
     CurationThumbnailQueueService,
     ThumbnailClaim,
@@ -127,7 +128,7 @@ def _queue_row(**overrides):
         "proposal": None,
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def test_remote_runner_bootstraps_only_hash_verified_files(tmp_path, monkeypatch):
