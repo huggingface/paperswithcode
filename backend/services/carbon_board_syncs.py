@@ -23,8 +23,10 @@ from bs4 import BeautifulSoup
 from backend.services import coarena_sync_service as coarena
 from backend.services import deepswe_sync_service as deepswe
 from backend.services import frontier_rsi_sync_service as frontier_rsi
+from backend.services import frontiercs_2_sync_service as frontiercs_2
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
+from backend.services import programbench_sync_service as programbench
 from backend.services import rsi_exam_sync_service as rsi_exam
 from backend.services import rsi_infra_sync_service as rsi_infra
 from backend.services import surge_chartography_sync_service as surge_chartography
@@ -810,6 +812,8 @@ BOARD_SYNCS: dict[str, BoardSync] = {
     "sync_hfe": BoardSync(hfe.BOARD, hfe.fetch_hfe),
     "sync_coarena": BoardSync(coarena.BOARD, coarena.fetch_coarena),
     "sync_deepswe": BoardSync(deepswe.BOARD, deepswe.fetch_deepswe),
+    "sync_programbench": BoardSync(programbench.BOARD, programbench.fetch_programbench),
+    "sync_frontiercs_2": BoardSync(frontiercs_2.BOARD, frontiercs_2.fetch_frontiercs_2),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,

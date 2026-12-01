@@ -41,7 +41,7 @@ def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
 
 
 def board_session(board: LiveLeaderboard, paper_keys: dict[int, str]) -> Session:
-    """Create the board's task, benchmark and metric plus one paper per key.
+    """Create the board's task, benchmark and metrics plus one paper per key.
 
     A key is an arXiv id or, when it starts with ``https://``, the source URL
     of an external paper.
@@ -69,9 +69,14 @@ def board_session(board: LiveLeaderboard, paper_keys: dict[int, str]) -> Session
     session = Session(engine)
     session.add(Task(id=TASK_ID, name=board.task_slug, slug=board.task_slug))
     session.add(Dataset(id=DATASET_ID, name=board.source, slug=board.dataset_slug))
-    session.add(Metric(id=1, name=board.metric, direction="higher_is_better"))
     session.add(TaskDataset(task_id=TASK_ID, dataset_id=DATASET_ID))
-    session.add(TaskDatasetMetric(task_id=TASK_ID, dataset_id=DATASET_ID, metric_id=1))
+    for metric_id, metric in enumerate(board.metrics, start=1):
+        session.add(Metric(id=metric_id, name=metric, direction="higher_is_better"))
+        session.add(
+            TaskDatasetMetric(
+                task_id=TASK_ID, dataset_id=DATASET_ID, metric_id=metric_id
+            )
+        )
     for paper_id, key in paper_keys.items():
         external = key.startswith("https://")
         session.add(
@@ -96,10 +101,8 @@ def legacy_row(board: LiveLeaderboard, paper_id: int, model_name: str, **fields)
         task_id=TASK_ID,
         dataset_id=DATASET_ID,
         model_name=model_name,
-        best_metric=board.metric,
-        source_url=board.url,
+        **{"best_metric": board.metric, "source_url": board.url, **fields},
         external=True,
-        **fields,
     )
 
 

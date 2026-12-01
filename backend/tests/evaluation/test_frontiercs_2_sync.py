@@ -31,16 +31,22 @@ from backend.models.database import (
 from backend.services import frontiercs_2_sync_service as service
 from backend.services import leaderboard_model_matching_service as matching
 from backend.services.frontiercs_2_sync_service import (
+    BOARD,
     FCI,
     FRONTIERCS_2_DATA_URL,
     FRONTIERCS_2_URL,
-    MANAGED_METHODOLOGY_PREFIX,
     MODEL_IDENTITIES,
     PASS_RATE,
-    FrontierCS2SyncService,
     FrontierCSLeaderboard,
     fetch_frontiercs_2,
+    fetch_frontiercs_2_leaderboard,
+    leaderboard_entries,
     parse_frontiercs_2,
+)
+from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.services.live_leaderboard_sync import (
+    LiveLeaderboardSyncService,
+    LiveSyncStats,
 )
 from backend.services import model_release_identity_service as identity
 from backend.services.model_release_identity_service import title_announces_model
@@ -123,6 +129,14 @@ def _session() -> Session:
     return session
 
 
+def _sync(
+    session: Session, leaderboard: FrontierCSLeaderboard, *, commit: bool = True
+) -> LiveSyncStats:
+    return LiveLeaderboardSyncService(session, BOARD).sync(
+        leaderboard_entries(leaderboard), commit=commit
+    )
+
+
 def _rows(session: Session) -> dict[str, Evaluation]:
     return {
         f"{row.model_name} ({row.harness})": row
@@ -148,7 +162,8 @@ def test_parse_and_fetch_the_leaderboard_constants():
         return httpx.Response(200, text=SOURCE)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    assert fetch_frontiercs_2(client) == leaderboard
+    assert fetch_frontiercs_2_leaderboard(client) == leaderboard
+    assert fetch_frontiercs_2(client) == leaderboard_entries(leaderboard)
 
 
 def test_parser_reads_minified_fractions_without_a_leading_zero():
@@ -202,7 +217,7 @@ def test_parser_enforces_entry_bounds_and_uniqueness(monkeypatch):
 def test_first_run_creates_every_entry_and_second_run_is_a_no_op():
     session = _session()
     leaderboard = parse_frontiercs_2(SOURCE)
-    stats = FrontierCS2SyncService(session).sync(leaderboard)
+    stats = _sync(session, leaderboard)
 
     assert (stats.fetched, stats.matched, stats.created, stats.changed) == (
         16,
@@ -218,10 +233,11 @@ def test_first_run_creates_every_entry_and_second_run_is_a_no_op():
     assert opus.metrics == {PASS_RATE: 58.3, FCI: 54}
     assert opus.evaluated_on == date(2026, 10, 27)
     assert opus.external and opus.external_source_url == FRONTIERCS_2_URL
-    assert opus.methodology.startswith(
-        f'{MANAGED_METHODOLOGY_PREFIX} Official leaderboard entry "Claude Opus 5.5" '
-        "(Claude Code): 58.3% pass rate (28/48 runs beat the human reference), "
-        "FCI 54.0 (90% interval 45.3 to 65.2)"
+    assert opus.methodology == (
+        f"{managed_methodology_prefix('FrontierCS 2')} Official leaderboard entry "
+        '"Claude Opus 5.5 (Claude Code)": 58.3% pass rate (28/48 runs beat the '
+        "human reference), FCI 54.0 (90% interval 45.3 to 65.2), listed at "
+        f"{FRONTIERCS_2_URL}. {BOARD.protocol}"
     )
     assert rows["Gemini 4 Argon (Antigravity)"].best_rank == 2
     assert rows["Gemini 4 Argon (Pi)"].metrics == {PASS_RATE: 39.6, FCI: 39}
@@ -233,20 +249,20 @@ def test_first_run_creates_every_entry_and_second_run_is_a_no_op():
         _paper_id(key) for key in _paper_keys()
     }
 
-    again = FrontierCS2SyncService(session).sync(parse_frontiercs_2(SOURCE))
+    again = _sync(session, parse_frontiercs_2(SOURCE))
     assert (again.matched, again.created, again.changed) == (16, 0, 0)
     assert len(_rows(session)) == 16
 
 
 def test_score_updates_revise_the_row_and_unknown_models_are_reported():
     session = _session()
-    FrontierCS2SyncService(session).sync(parse_frontiercs_2(SOURCE))
+    _sync(session, parse_frontiercs_2(SOURCE))
     updated = (
         SOURCE.replace("opus:[58.3,28,48]", "opus:[60.4,29,48]", 1)
         .replace("opus:[54,45.3,65.2,48]", "opus:[55.1,46,66,48]", 1)
         .replace('name:"Step 5 Preview"', 'name:"Step 6"', 1)
     )
-    stats = FrontierCS2SyncService(session).sync(parse_frontiercs_2(updated))
+    stats = _sync(session, parse_frontiercs_2(updated))
     assert (stats.changed, stats.created) == (1, 0)
     assert stats.auto_matched == []
     assert stats.unreviewed == ["Step 6 (Step Code)"]
@@ -263,7 +279,7 @@ def test_score_updates_revise_the_row_and_unknown_models_are_reported():
         1,
         False,
     )
-    FrontierCS2SyncService(session).sync(parse_frontiercs_2(updated))
+    _sync(session, parse_frontiercs_2(updated))
     assert session.query(ModelReleaseSignal).one().sightings == 2
     rows = _rows(session)
     assert rows["Claude Opus 5.5 (Claude Code)"].metrics == {
@@ -275,7 +291,7 @@ def test_score_updates_revise_the_row_and_unknown_models_are_reported():
 
 def test_only_managed_rows_missing_upstream_are_deleted():
     session = _session()
-    FrontierCS2SyncService(session).sync(parse_frontiercs_2(SOURCE))
+    _sync(session, parse_frontiercs_2(SOURCE))
     opus = _rows(session)["Claude Opus 5.5 (Claude Code)"]
     session.add(
         Evaluation(
@@ -290,7 +306,7 @@ def test_only_managed_rows_missing_upstream_are_deleted():
     )
     session.commit()
     later = (SOURCE_PATH.parent / "frontiercs_2_data_2026-11-06.js").read_text()
-    stats = FrontierCS2SyncService(session).sync(parse_frontiercs_2(later))
+    stats = _sync(session, parse_frontiercs_2(later))
     rows = _rows(session)
     assert "Gemini 4 Argon (Pi)" in stats.deleted
     assert "Gemini 4 Argon (Pi)" not in rows
@@ -302,11 +318,11 @@ def test_only_managed_rows_missing_upstream_are_deleted():
 def test_dry_run_rolls_back_and_collapsed_selection_is_refused():
     session = _session()
     leaderboard = parse_frontiercs_2(SOURCE)
-    FrontierCS2SyncService(session).sync(leaderboard, commit=False)
+    _sync(session, leaderboard, commit=False)
     assert _rows(session) == {}
     with pytest.raises(RuntimeError, match="refusing"):
-        FrontierCS2SyncService(session).sync(
-            FrontierCSLeaderboard(leaderboard.updated, leaderboard.entries[:5])
+        _sync(
+            session, FrontierCSLeaderboard(leaderboard.updated, leaderboard.entries[:5])
         )
 
 
@@ -315,7 +331,7 @@ def test_unconfigured_leaderboard_is_refused():
     session.query(TaskDatasetMetric).filter(TaskDatasetMetric.metric_id == 251).delete()
     session.commit()
     with pytest.raises(RuntimeError, match="not linked"):
-        FrontierCS2SyncService(session).sync(parse_frontiercs_2(SOURCE))
+        _sync(session, parse_frontiercs_2(SOURCE))
 
 
 def _new_model(source: str, upstream_id: str, name: str) -> str:
@@ -390,7 +406,7 @@ def test_new_models_match_an_announcing_title_or_a_model_release():
     source = _new_model(SOURCE, "k3", "Kimi K3.2")
     source = _new_model(source, "terra", "GPT-6.2 Terra")
     source = _new_model(source, "muse", "Muse Spark 2")
-    stats = FrontierCS2SyncService(session).sync(parse_frontiercs_2(source))
+    stats = _sync(session, parse_frontiercs_2(source))
 
     assert stats.auto_matched == [
         "GPT-6.2 Terra (Codex CLI)",
@@ -430,7 +446,7 @@ def test_titles_without_evaluations_or_a_release_are_not_matched():
     session.commit()
     source = parse_frontiercs_2(_new_model(SOURCE, "k3", "Kimi K3.2"))
 
-    stats = FrontierCS2SyncService(session).sync(source)
+    stats = _sync(session, source)
 
     assert stats.auto_matched == []
     assert stats.unreviewed == ["Kimi K3.2 (Kimi Code)"]
@@ -439,9 +455,7 @@ def test_titles_without_evaluations_or_a_release_are_not_matched():
 
     add_release_evidence(session, 2001)
     session.commit()
-    assert FrontierCS2SyncService(session).sync(source).auto_matched == [
-        "Kimi K3.2 (Kimi Code)"
-    ]
+    assert _sync(session, source).auto_matched == ["Kimi K3.2 (Kimi Code)"]
 
 
 def test_ambiguous_titles_are_not_matched(monkeypatch):
@@ -459,9 +473,7 @@ def test_ambiguous_titles_are_not_matched(monkeypatch):
         )
     add_release_evidence(session, 2001, 2002)
     session.commit()
-    stats = FrontierCS2SyncService(session).sync(
-        parse_frontiercs_2(_new_model(SOURCE, "k3", "Kimi K3.2"))
-    )
+    stats = _sync(session, parse_frontiercs_2(_new_model(SOURCE, "k3", "Kimi K3.2")))
     assert stats.auto_matched == []
     assert stats.unreviewed == ["Kimi K3.2 (Kimi Code)"]
     assert session.query(ModelReleaseSignal).one().model_name == "Kimi K3.2"
@@ -480,13 +492,11 @@ def test_ambiguous_titles_are_not_matched(monkeypatch):
     add_release_evidence(session, 2000)
     session.commit()
     source = parse_frontiercs_2(_new_model(SOURCE, "k3", "Kimi K3.2"))
-    assert FrontierCS2SyncService(session).sync(source).auto_matched == [
-        "Kimi K3.2 (Kimi Code)"
-    ]
+    assert _sync(session, source).auto_matched == ["Kimi K3.2 (Kimi Code)"]
     session.query(Evaluation).delete()
     session.commit()
     monkeypatch.setattr(identity, "TITLE_CANDIDATE_LIMIT", 1)
-    assert FrontierCS2SyncService(session).sync(source).auto_matched == []
+    assert _sync(session, source).auto_matched == []
 
 
 @pytest.mark.parametrize(
@@ -594,9 +604,49 @@ def test_effort_settings_of_one_model_keep_its_best_row():
         key=lambda e: e.pass_rate,
     )
 
-    FrontierCS2SyncService(session).sync(parsed)
+    _sync(session, parsed)
 
     effort_rows = [row for row in _rows(session).values() if row.paper_id == 2102]
     assert len(effort_rows) == 1
     assert effort_rows[0].model_name.startswith("Effort Model")
     assert effort_rows[0].metrics[PASS_RATE] == best.pass_rate
+
+
+def test_engine_revises_pre_engine_rows_in_place():
+    session = _session()
+    prefix = managed_methodology_prefix("FrontierCS 2")
+    opus_paper = _paper_id(MODEL_IDENTITIES["Claude Opus 5.5"].paper_key)
+
+    def legacy(model_name: str, label: str, harness: str) -> Evaluation:
+        return Evaluation(
+            paper_id=opus_paper,
+            task_id=TASK_ID,
+            dataset_id=DATASET_ID,
+            model_name=model_name,
+            harness=harness,
+            best_metric=PASS_RATE,
+            metrics={PASS_RATE: 50.0, FCI: 40.0},
+            methodology=(
+                f'{prefix} Official leaderboard entry "{label}" ({harness}): '
+                "50.0% pass rate (24/48 runs beat the human reference), FCI 40.0 "
+                f"(90% interval 30.0 to 50.0), listed at {FRONTIERCS_2_URL}. "
+                f"{BOARD.protocol}"
+            ),
+            source_url=FRONTIERCS_2_URL,
+            external=True,
+        )
+
+    opus = legacy("Claude Opus 5.5", "Claude Opus 5.5", "Claude Code")
+    gone = legacy("Claude Opus 5.4", "Claude Opus 5.4", "Claude Code")
+    session.add_all([opus, gone])
+    session.commit()
+    opus_id = opus.id
+
+    stats = _sync(session, parse_frontiercs_2(SOURCE))
+
+    assert (stats.created, stats.deleted) == (15, ["Claude Opus 5.4 (Claude Code)"])
+    row = _rows(session)["Claude Opus 5.5 (Claude Code)"]
+    assert (row.id, row.metrics) == (opus_id, {PASS_RATE: 58.3, FCI: 54.0})
+    assert row.methodology.startswith(
+        f'{prefix} Official leaderboard entry "Claude Opus 5.5 (Claude Code)": '
+    )

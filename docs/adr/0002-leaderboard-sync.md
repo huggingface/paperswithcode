@@ -204,13 +204,13 @@ Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.syn
 
 FCI is refitted on every FrontierCS update, so a row the board no longer lists keeps a score from an older fit that no longer compares with current rows. A validated response is therefore authoritative: the sync deletes managed rows whose upstream model name and harness, recorded in the methodology, are no longer listed. Rows for entries still listed but unresolved, and rows not written by the sync, are kept.
 
-Code: `backend/services/frontiercs_2_sync_service.py::FrontierCS2SyncService.sync`
+Code: `backend/services/frontiercs_2_sync_service.py::BOARD`, `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## FrontierCS effort variants collapse to one best row per model
 
 Different reasoning-effort settings of one model map to the same catalog model name. The FrontierCS board keeps only the best row per (paper, model name, harness), consistent with the rule that a leaderboard shows each model's best eval per paper.
 
-Code: `backend/services/frontiercs_2_sync_service.py::FrontierCS2SyncService.sync`
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## FrontierCS entries link to papers only through reviewed exact model names
 
@@ -684,9 +684,15 @@ Models outside the manifest go to the shared leaderboard model matcher under the
 
 Code: `backend/services/tabarena_sync_service.py::leaderboard_entries`, `backend/services/live_leaderboard_sync.py::LeaderboardEntry.match_name`
 
+## A live board ranks by one metric and publishes the rest beside it
+
+Some boards list several scores per entry from one feed (ProgramBench's resolved, almost-resolved and average test pass rates, FrontierCS 2's pass rate and FCI). The engine keeps one row per entry: `LiveLeaderboard.metric` selects, deduplicates and ranks, and `extra_metrics` names the secondary metrics an entry may carry. The engine writes those secondary metrics on the same row, reranks them, and removes them with the primary metric when it retires a row. On a row it publishes, it drops a declared secondary metric that the entry no longer lists. An entry that carries a metric the board did not declare fails the run, so a feed change cannot write metrics the benchmark has not configured.
+
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboard`, `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
+
 ## Boards moved onto the shared engine adopt their pre-engine rows
 
-CoArena, TabArena and 3D Arena ran bespoke syncs that wrote the same managed prefix but keyed rows differently (CoArena by the upstream id in the methodology, the other two by model name). Each board's `legacy_key` reads that key so the engine revises those rows in place, keeping their ids, papers and `evaluated_on`, and retires the ones whose key left the board, instead of deleting and recreating every row.
+CoArena, TabArena and 3D Arena ran bespoke syncs that wrote the same managed prefix but keyed rows differently (CoArena by the upstream id in the methodology, the other two by model name). Each board's `legacy_key` reads that key so the engine revises those rows in place, keeping their ids, papers and `evaluated_on`, and retires the ones whose key left the board, instead of deleting and recreating every row. DeepSWE and ProgramBench read the `upstream_model=` and `upstream_id=` slugs; FrontierCS 2 reads the quoted name and parenthesised harness, which together form the engine's entry label.
 
 Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService._row_label`
 
@@ -716,7 +722,7 @@ The Artificial Analysis Decision Index sync keeps reviewed contestant slugs ('<h
 
 The Open ASR sync keeps an exact, reviewed map from Hub model IDs to arXiv papers. Models without a defensible paper stay unmatched rather than being bound by guesswork; rows carried over from the legacy importer supplied continuity for the first live synchronization.
 
-ProgramBench sync maps exact upstream run IDs to reviewed official release pages. Displayed model labels are not trusted, and new runs stay unpublished until their model identity has been reviewed and added to the map.
+ProgramBench sync maps exact upstream run IDs to reviewed official release pages. Displayed model labels are not trusted for reviewed runs. Since the move onto the shared engine, a new run no longer fails the job: like on the other engine boards, it is published only when the catalog matcher names its model (without the effort suffix) unambiguously, and is otherwise reported to the release radar.
 
 Code: `backend/services/arc_prize_sync_service.py::SELECTOR_PAPER_IDENTITIES`, `backend/services/artificial_analysis_decision_sync_service.py::MODEL_PAPER_IDENTITIES`, `backend/services/open_asr_sync_service.py::MODEL_PAPER_ARXIV_IDS`, `backend/services/programbench_sync_service.py::MODEL_PAPER_IDENTITIES`
 

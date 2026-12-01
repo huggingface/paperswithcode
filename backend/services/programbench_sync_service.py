@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from math import isfinite
 from typing import Any
@@ -12,18 +12,14 @@ from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
-    PaperTask,
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
 )
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
 
 PROGRAMBENCH_URL = "https://programbench.com/"
 TASK_SLUG = "coding-agents"
@@ -31,90 +27,67 @@ DATASET_SLUG = "programbench"
 PRIMARY_METRIC_NAME = "Resolved"
 ALMOST_RESOLVED_METRIC_NAME = "Almost Resolved"
 AVERAGE_PASS_RATE_METRIC_NAME = "Average Test Pass Rate"
-METRIC_NAMES = (
-    PRIMARY_METRIC_NAME,
-    ALMOST_RESOLVED_METRIC_NAME,
-    AVERAGE_PASS_RATE_METRIC_NAME,
-)
 HARNESS_NAME = "mini-SWE-agent"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("ProgramBench")
+USER_AGENT = "paperswithcode-programbench-sync/1.0"
 MIN_EXPECTED_ENTRIES = 15
 MAX_EXPECTED_ENTRIES = 60
 _RESULTS_PATTERN = re.compile(r"\bvar\s+results\s*=\s*(\[.*?\]);", re.DOTALL)
 
 
-@dataclass(frozen=True)
-class PaperIdentity:
-    source_url: str
-    is_open: bool = False
-
-
-MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
-    "claude-fable-5-1-xhigh": PaperIdentity(
-        "https://www.anthropic.com/claude-fable-and-mythos-5-1"
-    ),
-    "claude-opus-5-5-xhigh": PaperIdentity("https://www.anthropic.com/claude-opus-5-5"),
-    "gpt-6-astra-max": PaperIdentity("https://openai.com/index/gpt-6-astra/"),
-    "muse-wonder-full": PaperIdentity("https://research.meta.ai/blog/muse-wonder"),
-    "muse-wonder-xhigh": PaperIdentity("https://research.meta.ai/blog/muse-wonder"),
-    "muse-spark-1-1-xhigh": PaperIdentity(
-        "https://ai.meta.com/blog/introducing-muse-spark-meta-model-api/"
-    ),
-    "muse-spark-1-2-xhigh": PaperIdentity(
-        "https://developer.meta.com/ai/resources/blog/build-with-muse-code/"
-    ),
-    "muse-spark-1-3-xhigh": PaperIdentity(
-        "https://research.meta.ai/blog/introducing-muse-spark-1-3"
-    ),
-    "muse-spark-1-3-max": PaperIdentity(
-        "https://research.meta.ai/blog/introducing-muse-spark-1-3"
-    ),
-    "claude-opus-5-xhigh": PaperIdentity(
-        "https://www.anthropic.com/news/claude-opus-5"
-    ),
-    "gpt-5-6-sol-xhigh": PaperIdentity("https://openai.com/index/gpt-5-6/"),
-    "gpt-5-5-xhigh": PaperIdentity("https://openai.com/index/introducing-gpt-5-5/"),
-    "gpt-5-5-high": PaperIdentity("https://openai.com/index/introducing-gpt-5-5/"),
-    "gemini-3-6-flash": PaperIdentity(
+_PAPERS: dict[str, str] = {
+    "claude-fable-5-1-xhigh": "https://www.anthropic.com/claude-fable-and-mythos-5-1",
+    "claude-opus-5-5-xhigh": "https://www.anthropic.com/claude-opus-5-5",
+    "gpt-6-astra-max": "https://openai.com/index/gpt-6-astra/",
+    "muse-wonder-full": "https://research.meta.ai/blog/muse-wonder",
+    "muse-wonder-xhigh": "https://research.meta.ai/blog/muse-wonder",
+    "muse-spark-1-1-xhigh": "https://ai.meta.com/blog/introducing-muse-spark-meta-model-api/",
+    "muse-spark-1-2-xhigh": "https://developer.meta.com/ai/resources/blog/build-with-muse-code/",
+    "muse-spark-1-3-xhigh": "https://research.meta.ai/blog/introducing-muse-spark-1-3",
+    "muse-spark-1-3-max": "https://research.meta.ai/blog/introducing-muse-spark-1-3",
+    "claude-opus-5-xhigh": "https://www.anthropic.com/news/claude-opus-5",
+    "gpt-5-6-sol-xhigh": "https://openai.com/index/gpt-5-6/",
+    "gpt-5-5-xhigh": "https://openai.com/index/introducing-gpt-5-5/",
+    "gpt-5-5-high": "https://openai.com/index/introducing-gpt-5-5/",
+    "gemini-3-6-flash": (
         "https://blog.google/innovation-and-ai/models-and-research/"
         "gemini-models/gemini-3-6-flash-3-5-flash-lite-3-5-flash-cyber/"
     ),
-    "gpt-5-6-sol": PaperIdentity("https://openai.com/index/gpt-5-6/"),
-    "claude-opus-4-8-xhigh": PaperIdentity(
-        "https://www.anthropic.com/news/claude-opus-4-8"
-    ),
-    "glm-5-2": PaperIdentity("https://z.ai/blog/glm-5.2", is_open=True),
-    "gemini-3-7-flash": PaperIdentity(
+    "gpt-5-6-sol": "https://openai.com/index/gpt-5-6/",
+    "claude-opus-4-8-xhigh": "https://www.anthropic.com/news/claude-opus-4-8",
+    "glm-5-2": "https://z.ai/blog/glm-5.2",
+    "gemini-3-7-flash": (
         "https://blog.google/innovation-and-ai/models-and-research/"
         "gemini-models/introducing-gemini-3-7-flash/"
     ),
-    "claude-opus-4-7-xhigh": PaperIdentity(
-        "https://www.anthropic.com/news/claude-opus-4-7"
-    ),
-    "gemini-3-5-flash": PaperIdentity(
+    "claude-opus-4-7-xhigh": "https://www.anthropic.com/news/claude-opus-4-7",
+    "gemini-3-5-flash": (
         "https://blog.google/innovation-and-ai/models-and-research/"
         "gemini-models/gemini-3-5/"
     ),
-    "claude-opus-4-7": PaperIdentity("https://www.anthropic.com/news/claude-opus-4-7"),
-    "claude-opus-4-6": PaperIdentity("https://www.anthropic.com/news/claude-opus-4-6"),
-    "gpt-5-5": PaperIdentity("https://openai.com/index/introducing-gpt-5-5/"),
-    "claude-sonnet-4-6": PaperIdentity(
-        "https://www.anthropic.com/news/claude-sonnet-4-6"
-    ),
-    "gpt-5-4": PaperIdentity("https://openai.com/index/introducing-gpt-5-4/"),
-    "gemini-3-1-pro": PaperIdentity(
+    "claude-opus-4-7": "https://www.anthropic.com/news/claude-opus-4-7",
+    "claude-opus-4-6": "https://www.anthropic.com/news/claude-opus-4-6",
+    "gpt-5-5": "https://openai.com/index/introducing-gpt-5-5/",
+    "claude-sonnet-4-6": "https://www.anthropic.com/news/claude-sonnet-4-6",
+    "gpt-5-4": "https://openai.com/index/introducing-gpt-5-4/",
+    "gemini-3-1-pro": (
         "https://blog.google/innovation-and-ai/models-and-research/"
         "gemini-models/gemini-3-1-pro/"
     ),
-    "gemini-3-flash": PaperIdentity(
-        "https://blog.google/products-and-platforms/products/gemini/gemini-3"
-    ),
-    "claude-haiku-4-5": PaperIdentity("https://www.anthropic.com/claude/haiku"),
-    "gpt-5-4-mini": PaperIdentity(
-        "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/"
-    ),
-    "gpt-5-mini": PaperIdentity("https://openai.com/index/introducing-gpt-5/"),
+    "gemini-3-flash": "https://blog.google/products-and-platforms/products/gemini/gemini-3",
+    "claude-haiku-4-5": "https://www.anthropic.com/claude/haiku",
+    "gpt-5-4-mini": "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/",
+    "gpt-5-mini": "https://openai.com/index/introducing-gpt-5/",
 }
+
+
+_OPEN_MODELS = {"glm-5-2"}
+
+MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
+    slug: ModelIdentity(slug, source_url=url, is_open=slug in _OPEN_MODELS)
+    for slug, url in _PAPERS.items()
+}
+_EFFORT_SUFFIX = re.compile(r"\s*\([^()]*\)$")
+_LEGACY_UPSTREAM_ID = re.compile(r" upstream_id=([^;]+);")
 
 
 @dataclass(frozen=True)
@@ -128,19 +101,6 @@ class ProgramBenchEntry:
     almost_resolved: float
     evaluated_on: date
     source_url: str
-
-
-@dataclass
-class ProgramBenchSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
 
 
 def _percentage(text: str, *, field_name: str, upstream_id: str) -> float:
@@ -270,165 +230,67 @@ def parse_programbench_leaderboard(html: str) -> list[ProgramBenchEntry]:
         )
     if table_ids != set(results):
         raise ValueError("ProgramBench table and result payload run sets disagree")
-    if table_ids != set(MODEL_PAPER_IDENTITIES):
-        missing = sorted(set(MODEL_PAPER_IDENTITIES) - table_ids)
-        unreviewed = sorted(table_ids - set(MODEL_PAPER_IDENTITIES))
-        raise ValueError(
-            "ProgramBench reviewed run set changed; "
-            f"missing={missing!r}; unreviewed={unreviewed!r}"
-        )
     return entries
 
 
 def fetch_programbench_leaderboard(
     client: httpx.Client | None = None,
 ) -> list[ProgramBenchEntry]:
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(20, connect=5),
-        follow_redirects=True,
-        headers={"User-Agent": "paperswithcode-programbench-sync/1.0"},
+    return parse_programbench_leaderboard(
+        fetch_text(PROGRAMBENCH_URL, client, user_agent=USER_AGENT)
     )
-    try:
-        response = active_client.get(PROGRAMBENCH_URL)
-        response.raise_for_status()
-        return parse_programbench_leaderboard(response.text)
-    finally:
-        if owned_client:
-            active_client.close()
 
 
-def _managed_upstream_id(row: Evaluation) -> str | None:
-    methodology = row.methodology or ""
-    if not methodology.startswith(MANAGED_METHODOLOGY_PREFIX):
-        return None
-    marker = " upstream_id="
-    start = methodology.find(marker)
-    if start == -1:
-        return None
-    return methodology[start + len(marker) :].split(";", 1)[0]
+def leaderboard_entries(entries: list[ProgramBenchEntry]) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            name=entry.model,
+            value=entry.resolved,
+            detail=(
+                f"{entry.resolved:g}% resolved, {entry.almost_resolved:g}% almost "
+                f"resolved, {entry.average_test_pass_rate:g}% average hidden "
+                "behavioral-test pass rate"
+            ),
+            harness=entry.harness,
+            lab=entry.provider,
+            source_url=entry.source_url,
+            evaluated_on=entry.evaluated_on,
+            upstream_id=entry.upstream_id,
+            match_name=_EFFORT_SUFFIX.sub("", entry.model),
+            extra_metrics={
+                ALMOST_RESOLVED_METRIC_NAME: entry.almost_resolved,
+                AVERAGE_PASS_RATE_METRIC_NAME: entry.average_test_pass_rate,
+            },
+        )
+        for entry in entries
+    ]
 
 
-class ProgramBenchSyncService:
-    """Replace only evaluation rows owned by the ProgramBench live sync."""
+def fetch_programbench(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_programbench_leaderboard(client))
 
-    def __init__(self, db: Session):
-        self.db = db
 
-    def sync(
-        self, entries: list[ProgramBenchEntry], *, commit: bool = True
-    ) -> ProgramBenchSyncStats:
-        if not entries:
-            raise ValueError(
-                "Refusing to synchronize an empty ProgramBench leaderboard"
-            )
-        stats = ProgramBenchSyncStats(fetched=len(entries))
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "ProgramBench", TASK_SLUG, DATASET_SLUG, METRIC_NAMES
-            )
-            source_urls = {
-                identity.source_url for identity in MODEL_PAPER_IDENTITIES.values()
-            }
-            papers = (
-                self.db.query(Paper)
-                .filter(
-                    Paper.source == "external",
-                    Paper.source_url.in_(source_urls),
-                    Paper.is_latest_version,
-                )
-                .order_by(Paper.id.desc())
-                .all()
-            )
-            papers_by_source: dict[str, Paper] = {}
-            for paper in papers:
-                papers_by_source.setdefault(paper.source_url, paper)
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed = {
-                upstream_id: row
-                for row in managed_rows
-                if (upstream_id := _managed_upstream_id(row)) is not None
-            }
-            linked_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            upstream_ids = {entry.upstream_id for entry in entries}
-            for entry in entries:
-                identity = MODEL_PAPER_IDENTITIES.get(entry.upstream_id)
-                paper = papers_by_source.get(identity.source_url) if identity else None
-                if paper is None:
-                    stats.missing_papers.append(entry.upstream_id)
-                    continue
-                row = managed.get(entry.upstream_id)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper.id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper.id
-                row.model_name = entry.model
-                row.harness = entry.harness
-                row.methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} upstream_id={entry.upstream_id}; "
-                    "average hidden behavioral-test pass rate across the published task set; "
-                    f"resolved={entry.resolved:g}%; "
-                    f"almost_resolved={entry.almost_resolved:g}%."
-                )
-                row.metrics = {
-                    PRIMARY_METRIC_NAME: entry.resolved,
-                    ALMOST_RESOLVED_METRIC_NAME: entry.almost_resolved,
-                    AVERAGE_PASS_RATE_METRIC_NAME: entry.average_test_pass_rate,
-                }
-                row.uses_additional_data = False
-                row.is_open = identity.is_open
-                row.best_metric = PRIMARY_METRIC_NAME
-                row.evaluated_on = entry.evaluated_on
-                row.source_url = entry.source_url
-                row.external = True
-                row.updated_at = datetime.now(UTC)
-                if paper.id not in linked_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper.id, task_id=task.id, source="auto")
-                    )
-                    linked_paper_ids.add(paper.id)
-                stats.matched += 1
-            if stats.missing_papers and commit:
-                raise RuntimeError(
-                    "No reviewed papers resolved for ProgramBench runs: "
-                    + ",".join(stats.missing_papers)
-                )
-            for upstream_id, row in managed.items():
-                if upstream_id not in upstream_ids:
-                    self.db.delete(row)
-                    stats.deleted += 1
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id,
-                dataset.id,
-                metric_name=PRIMARY_METRIC_NAME,
-                commit=False,
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+def legacy_upstream_id(row: Evaluation) -> str | None:
+    match = _LEGACY_UPSTREAM_ID.search(row.methodology or "")
+    return match[1] if match else None
+
+
+BOARD = LiveLeaderboard(
+    source="ProgramBench",
+    provider="programbench",
+    url=PROGRAMBENCH_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=PRIMARY_METRIC_NAME,
+    extra_metrics=(ALMOST_RESOLVED_METRIC_NAME, AVERAGE_PASS_RATE_METRIC_NAME),
+    identities=MODEL_PAPER_IDENTITIES,
+    min_selected=MIN_EXPECTED_ENTRIES,
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    legacy_key=legacy_upstream_id,
+    protocol=(
+        "All published program-reconstruction tasks with the mini-SWE-agent "
+        "harness; resolved means every hidden behavioral test passes and almost "
+        "resolved means at least 95% pass."
+    ),
+)

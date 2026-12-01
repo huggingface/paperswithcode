@@ -82,7 +82,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/artificial_analysis_sync_service.py",
         "backend/services/artificial_analysis_tts_sync_service.py",
     ),
-    "sync_programbench": ("backend/services/programbench_sync_service.py",),
+    "sync_programbench": (
+        "backend/services/programbench_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_parsebench": ("backend/services/parsebench_sync_service.py",),
     "sync_parsebench_2": ("backend/services/parsebench_sync_service.py",),
     "sync_extractbench": ("backend/services/extractbench_sync_service.py",),
@@ -91,7 +95,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     ),
     "sync_vals_finance_agent": ("backend/services/vals_finance_agent_sync_service.py",),
     "sync_surge_chartography": ("backend/services/surge_chartography_sync_service.py",),
-    "sync_frontiercs_2": ("backend/services/frontiercs_2_sync_service.py",),
+    "sync_frontiercs_2": (
+        "backend/services/frontiercs_2_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_swe_marathon": (
         "backend/services/swe_marathon_sync_service.py",
         "backend/services/carbon_board_syncs.py",

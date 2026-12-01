@@ -3,29 +3,19 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    PaperTask,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-)
-from backend.services.leaderboard_sync_catalog import (
-    ModelIdentity,
-    resolve_identity_papers,
-    resolve_leaderboard,
-)
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
 from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
 from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
     js_literal,
 )
 
@@ -35,10 +25,8 @@ TASK_SLUG = "auto-research"
 DATASET_SLUG = "frontiercs-2"
 PASS_RATE = "Pass Rate"
 FCI = "FCI"
-METRIC_NAMES = (PASS_RATE, FCI)
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("FrontierCS 2")
-MANAGED_ENTRY_PATTERN = re.compile(
-    re.escape(MANAGED_METHODOLOGY_PREFIX)
+LEGACY_ENTRY_PATTERN = re.compile(
+    re.escape(managed_methodology_prefix("FrontierCS 2"))
     + r' Official leaderboard entry "(?P<name>[^"]+)" \((?P<harness>[^)]+)\):'
 )
 MIN_EXPECTED_ENTRIES = 8
@@ -146,21 +134,6 @@ class FrontierCSLeaderboard:
     entries: list[FrontierCSEntry]
 
 
-@dataclass
-class FrontierCSSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    changed: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unreviewed: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-    deleted: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
-
-
 def _literal(source: str, name: str) -> Any:
     """Decode the JS object/array literal assigned to a top-level constant."""
     matches = list(re.finditer(rf"(?<![\w.$]){name}=(?=[\[{{])", source))
@@ -242,188 +215,51 @@ def parse_frontiercs_2(source: str) -> FrontierCSLeaderboard:
     return FrontierCSLeaderboard(updated, entries)
 
 
-def fetch_frontiercs_2(client: httpx.Client | None = None) -> FrontierCSLeaderboard:
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(30, connect=5), follow_redirects=True
-    )
-    try:
-        response = active_client.get(FRONTIERCS_2_DATA_URL)
-        response.raise_for_status()
-        return parse_frontiercs_2(response.text)
-    finally:
-        if owned_client:
-            active_client.close()
+def fetch_frontiercs_2_leaderboard(
+    client: httpx.Client | None = None,
+) -> FrontierCSLeaderboard:
+    return parse_frontiercs_2(fetch_text(FRONTIERCS_2_DATA_URL, client))
 
 
-def _methodology(entry: FrontierCSEntry) -> str:
-    return (
-        f"{MANAGED_METHODOLOGY_PREFIX} Official leaderboard entry "
-        f'"{entry.name}" ({entry.harness}): {entry.pass_rate}% pass rate '
-        f"({entry.passes}/{entry.runs} runs beat the human reference), "
-        f"FCI {entry.fci} (90% interval {entry.fci_low} to {entry.fci_high}), "
-        f"listed at {FRONTIERCS_2_URL}. One run per task; FCI is refitted "
-        "on every leaderboard update with Kimi K2.7 at 0."
-    )
+def leaderboard_entries(leaderboard: FrontierCSLeaderboard) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            name=entry.name,
+            value=entry.pass_rate,
+            detail=(
+                f"{entry.pass_rate}% pass rate ({entry.passes}/{entry.runs} runs "
+                f"beat the human reference), FCI {entry.fci} (90% interval "
+                f"{entry.fci_low} to {entry.fci_high})"
+            ),
+            harness=entry.harness,
+            lab=entry.lab,
+            evaluated_on=leaderboard.updated,
+            extra_metrics={FCI: entry.fci},
+        )
+        for entry in leaderboard.entries
+    ]
 
 
-def _managed_entry_key(methodology: str | None) -> tuple[str, str] | None:
-    match = MANAGED_ENTRY_PATTERN.match(methodology or "")
-    return (match["name"], match["harness"]) if match else None
+def fetch_frontiercs_2(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_frontiercs_2_leaderboard(client))
 
 
-class FrontierCS2SyncService:
-    """Create, revise, and retire FrontierCS 2 rows; never create papers."""
+def legacy_label(row: Evaluation) -> str | None:
+    match = LEGACY_ENTRY_PATTERN.match(row.methodology or "")
+    return f"{match['name']} ({match['harness']})" if match else None
 
-    def __init__(self, db: Session):
-        self.db = db
 
-    def sync(
-        self, leaderboard: FrontierCSLeaderboard, *, commit: bool = True
-    ) -> FrontierCSSyncStats:
-        entries = leaderboard.entries
-        reviewed = [
-            (MODEL_IDENTITIES[entry.name], entry)
-            for entry in entries
-            if entry.name in MODEL_IDENTITIES
-        ]
-        if len(reviewed) < MIN_SELECTED_ENTRIES:
-            raise RuntimeError(
-                f"FrontierCS 2 has only {len(reviewed)} reviewed entries; "
-                "refusing to update the managed leaderboard"
-            )
-        stats = FrontierCSSyncStats(fetched=len(entries))
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "FrontierCS 2", TASK_SLUG, DATASET_SLUG, METRIC_NAMES
-            )
-            paper_ids = resolve_identity_papers(self.db, MODEL_IDENTITIES.values())
-            new_entries = [e for e in entries if e.name not in MODEL_IDENTITIES]
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="frontiercs-2",
-                leaderboard_name="FrontierCS 2",
-                leaderboard_url=FRONTIERCS_2_URL,
-            )
-            matched = matcher.match(
-                [LeaderboardModel(e.name, e.lab) for e in new_entries]
-            )
-            selected = [
-                (
-                    paper_ids.get(identity.paper_key),
-                    identity.model_name,
-                    identity.is_open,
-                    identity.hf_model_url,
-                    entry,
-                )
-                for identity, entry in reviewed
-            ]
-            for entry in new_entries:
-                if (match := matched.get(entry.name)) is None:
-                    stats.unreviewed.append(entry.label)
-                    continue
-                selected.append(
-                    (
-                        match.paper_id,
-                        match.model_name,
-                        match.is_open,
-                        match.hf_model_url,
-                        entry,
-                    )
-                )
-                stats.auto_matched.append(entry.label)
-            matcher.report_unmatched(
-                [
-                    LeaderboardModel(e.name, e.lab)
-                    for e in new_entries
-                    if e.name not in matched
-                ]
-            )
-            best: dict[tuple[int | None, str, str | None], tuple] = {}
-            for item in selected:
-                paper_id, model_name, _, _, entry = item
-                key = (paper_id, model_name, entry.harness)
-                if key not in best or entry.pass_rate > best[key][4].pass_rate:
-                    best[key] = item
-            selected = list(best.values())
-            rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                )
-                .order_by(Evaluation.id)
-                .all()
-            )
-            rows_by_identity: dict[tuple[int, str, str | None], Evaluation] = {}
-            for row in rows:
-                rows_by_identity.setdefault(
-                    (row.paper_id, row.model_name, row.harness), row
-                )
-            linked_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            now = datetime.now(UTC)
-            published: set[int] = set()
-            for paper_id, model_name, is_open, hf_model_url, entry in selected:
-                if paper_id is None:
-                    stats.missing_papers.append(entry.label)
-                    continue
-                metrics = {PASS_RATE: entry.pass_rate, FCI: entry.fci}
-                methodology = _methodology(entry)
-                key = (paper_id, model_name, entry.harness)
-                row = rows_by_identity.get(key)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=model_name,
-                        harness=entry.harness,
-                        is_open=is_open,
-                        hf_model_url=hf_model_url,
-                        source_url=FRONTIERCS_2_URL,
-                        external=True,
-                        uses_additional_data=False,
-                    )
-                    self.db.add(row)
-                    rows_by_identity[key] = row
-                    stats.created += 1
-                elif row.metrics != metrics or row.methodology != methodology:
-                    stats.changed += 1
-                row.metrics = metrics
-                row.methodology = methodology
-                row.best_metric = PASS_RATE
-                row.evaluated_on = leaderboard.updated
-                row.updated_at = now
-                if paper_id not in linked_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                    )
-                    linked_paper_ids.add(paper_id)
-                published.add(id(row))
-                stats.matched += 1
-
-            upstream_keys = {(entry.name, entry.harness) for entry in entries}
-            for row in rows:
-                key = _managed_entry_key(row.methodology)
-                if id(row) in published or key is None or key in upstream_keys:
-                    continue
-                self.db.delete(row)
-                stats.deleted.append(f"{row.model_name} ({row.harness})")
-            stats.deleted.sort()
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id, dataset.id, metric_name=PASS_RATE, commit=False
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+BOARD = LiveLeaderboard(
+    source="FrontierCS 2",
+    provider="frontiercs-2",
+    url=FRONTIERCS_2_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=PASS_RATE,
+    extra_metrics=(FCI,),
+    identities=MODEL_IDENTITIES,
+    min_selected=MIN_SELECTED_ENTRIES,
+    adopt_unmanaged=False,
+    legacy_key=legacy_label,
+    protocol="One run per task; FCI is refitted on every leaderboard update with Kimi K2.7 at 0.",
+)
