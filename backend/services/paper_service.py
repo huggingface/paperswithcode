@@ -41,6 +41,8 @@ from backend.models.papers import (
     Papers,
     PaperSummary,
     PaperSearchFeedResults,
+    PaperSearchResults,
+    RelatedPaperRecommendation,
     RepositoryTrendingPaper,
     RepositoryTrendingRepository,
     RepositoryTrendingScore,
@@ -1202,6 +1204,68 @@ class PaperService:
             if isinstance(e, PaperNotFoundError):
                 raise
             raise DatabaseError(f"Error comparing paper versions: {str(e)}")
+
+    def hydrate_cards(
+        self,
+        db_papers: Sequence[DBPaper],
+        *,
+        include_resources: bool = False,
+        repository_limit: int | None = None,
+    ) -> list[Paper]:
+        """Chat search still hydrates cards here; other callers use the presenter."""
+        return self.presenter.hydrate_cards(
+            db_papers,
+            include_resources=include_resources,
+            repository_limit=repository_limit,
+        )
+
+    def search_papers(
+        self,
+        query: str,
+        limit: int = 10,
+        mode: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        has_official_implementation: bool = False,
+    ) -> List[PaperSummary]:
+        """Chat search still calls this; other callers use PaperRetrievalService."""
+        return self.retrieval.search_papers(
+            query,
+            limit,
+            mode=mode,
+            start_date=start_date,
+            end_date=end_date,
+            has_official_implementation=has_official_implementation,
+        )
+
+    def search_papers_page(
+        self,
+        query: str,
+        page: int = 1,
+        page_size: int = 10,
+        mode: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        has_official_implementation: bool = False,
+        source: str | None = None,
+    ) -> PaperSearchResults:
+        """The chat gateway still calls this; other callers use PaperRetrievalService."""
+        return self.retrieval.search_papers_page(
+            query,
+            page,
+            page_size,
+            mode=mode,
+            start_date=start_date,
+            end_date=end_date,
+            has_official_implementation=has_official_implementation,
+            source=source,
+        )
+
+    def get_related_papers(
+        self, paper_identifier: str, limit: int = 4
+    ) -> list[RelatedPaperRecommendation]:
+        """The chat gateway still calls this; other callers use PaperRetrievalService."""
+        return self.retrieval.get_related_papers(paper_identifier, limit)
 
     def search_papers_feed(
         self,

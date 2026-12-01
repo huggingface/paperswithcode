@@ -13,8 +13,6 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from backend.services.paper_presenter import PaperPresenter
-from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.database.connection import db_manager
 from backend.config import Settings
 from backend.models.chat import ChatPaperHit, ChatPaperMetadata
@@ -23,6 +21,7 @@ from backend.models.database import (
     Paper as DBPaper,
     PaperConference as DBPaperConference,
 )
+from backend.services.paper_service import PaperService
 from backend.utils.urls import get_paper_route_identifier
 from backend.services.chat_web_search_service import (
     WebSearchError,
@@ -132,9 +131,8 @@ def search_papers_payload(
     factory = session_factory or db_manager.session_local
     db = factory()
     try:
-        summaries = PaperRetrievalService(db).search_papers(
-            query, limit=top_k, mode="keyword"
-        )
+        service = PaperService(db)
+        summaries = service.search_papers(query, limit=top_k, mode="keyword")
         paper_ids = [int(summary.id) for summary in summaries]
         rows = (
             db.query(DBPaper).filter(DBPaper.id.in_(paper_ids)).all()
@@ -145,7 +143,7 @@ def search_papers_payload(
         db_papers = [
             papers_by_id[paper_id] for paper_id in paper_ids if paper_id in papers_by_id
         ]
-        papers = PaperPresenter(db).hydrate_cards(db_papers, include_resources=True)
+        papers = service.hydrate_cards(db_papers, include_resources=True)
         conference_rows = (
             db.query(DBPaperConference.paper_id, DBConference)
             .join(DBConference, DBPaperConference.conference_id == DBConference.id)

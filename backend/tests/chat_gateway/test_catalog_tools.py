@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -266,8 +265,7 @@ def test_gateway_paper_list_forwards_every_advertised_catalog_filter(monkeypatch
         def __init__(self, db):
             assert db == "db"
 
-        def get_papers(self, query):
-            options = dataclasses.asdict(query)
+        def get_papers(self, **options):
             calls.append(options)
             return {"count": 0, "results": [], "applied_filters": options}
 
@@ -314,9 +312,7 @@ def test_gateway_search_forwards_the_publication_date_range(monkeypatch):
             calls.append((args, options))
             return {"results": []}
 
-    monkeypatch.setattr(
-        "backend.services.chat_gateway_service.PaperRetrievalService", Service
-    )
+    monkeypatch.setattr("backend.services.chat_gateway_service.PaperService", Service)
 
     ChatGatewayService("db", SimpleNamespace()).catalog(
         "search",
