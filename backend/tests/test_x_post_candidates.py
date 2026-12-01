@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import fitz
 import pytest
@@ -9,6 +10,7 @@ from PIL import Image, ImageDraw
 
 from backend.models.database import Dataset, Paper
 from backend.services import x_insight_cards as cards_module
+from backend.services import x_insight_post_service as insight_service
 from backend.services import x_post_candidates as service
 from backend.services.x_insight_cards import _first_page_hero
 from backend.services.x_post_candidates import (
@@ -452,29 +454,16 @@ def _pdf(title: str) -> bytes:
         return document.tobytes()
 
 
-def test_roundup_page_cards_cover_every_paper_in_order():
+def _roundup_db(papers):
+    return SimpleNamespace(scalars=lambda query: iter(papers))
+
+
+def test_roundup_lists_only_papers_with_a_pdf_card(monkeypatch):
     papers = [
-        Paper(
-            id=1,
-            source="external",
-            source_url="https://x.test/news",
-            title="Introducing Ext",
-            tldr="Ext is a release.",
-        ),
-        Paper(
-            id=2,
-            source="arxiv",
-            arxiv_id="2611.00002",
-            title="Two",
-            tldr="Two is good.",
-        ),
-        Paper(
-            id=3, source="arxiv", arxiv_id="2611.00003", title="Three", tldr="Three."
-        ),
-        Paper(
-            id=4, source="arxiv", arxiv_id="2611.00004", title="Four", abstract="Four."
-        ),
+        Paper(id=i, source="arxiv", arxiv_id=f"2611.0000{i}", title=f"Paper {i}")
+        for i in range(1, 9)
     ]
+    papers[0].source = "external"
     fetched = []
 
     def fetch(paper):
@@ -483,22 +472,39 @@ def test_roundup_page_cards_cover_every_paper_in_order():
             return Image.new("RGB", (1200, 630), (20, 20, 20))
         if paper.id == 3:
             raise ValueError("arXiv PDF is too large")
+        if paper.id == 4:
+            return b"not a pdf"
         return _pdf(paper.title)
 
-    cards = service.roundup_page_cards(papers, fetch_pdf=fetch)
+    monkeypatch.setattr(insight_service, "recently_posted", lambda *a, **k: False)
+    candidate = service._roundup(
+        _roundup_db(papers),
+        "week",
+        datetime(2026, 11, 30, 8, tzinfo=UTC),
+        fetch_pdf=fetch,
+    )
 
-    assert fetched == [1, 2, 3, 4]
-    assert len(cards) == 4
-    assert Image.open(io.BytesIO(cards[0])).size == (1600, 2400)
+    assert fetched == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert candidate.facts["papers"] == [f"Paper {i}" for i in (2, 5, 6, 7, 8)]
+    listed = len(candidate.facts["paper_ids"])
+    assert len(candidate.extra_images) == listed - 1
+    assert Image.open(io.BytesIO(candidate.image)).size == (1600, 2400)
 
 
-def test_roundup_page_cards_stop_at_five():
+def test_roundup_needs_three_papers_with_a_pdf_card(monkeypatch):
     papers = [
-        Paper(id=i, source="arxiv", arxiv_id=f"2611.0000{i}", title=f"P{i}", tldr="T.")
-        for i in range(1, 7)
+        Paper(id=i, source="arxiv", arxiv_id=f"2611.0000{i}", title=f"Paper {i}")
+        for i in range(1, 5)
     ]
-    cards = service.roundup_page_cards(papers, fetch_pdf=lambda p: _pdf(p.title))
-    assert len(cards) == service.ROUNDUP_PAGE_CARDS
+
+    def fetch(paper):
+        if paper.id <= 2:
+            raise ValueError("no PDF")
+        return _pdf(paper.title)
+
+    monkeypatch.setattr(insight_service, "recently_posted", lambda *a, **k: False)
+    now = datetime(2026, 11, 30, 8, tzinfo=UTC)
+    assert service._roundup(_roundup_db(papers), "week", now, fetch_pdf=fetch) is None
 
 
 def test_paper_page_card_needs_a_pdf_or_page_artwork():
@@ -564,23 +570,19 @@ def test_page_hero_ends_with_a_short_page():
     assert 200 < hero.height < 400
 
 
-def test_roundup_page_cards_fall_back_to_a_title_card_for_a_pdf_with_no_pages(
-    monkeypatch,
-):
+def test_pdf_page_card_skips_a_pdf_with_no_pages(monkeypatch):
     empty = fitz.open
     monkeypatch.setattr(cards_module.fitz, "open", lambda **kwargs: empty())
     paper = Paper(id=1, source="arxiv", arxiv_id="2611.00001", title="P", tldr="T.")
-    cards = service.roundup_page_cards([paper], fetch_pdf=lambda p: b"%PDF-")
-    assert len(cards) == 1
+    assert service.pdf_page_card(paper, fetch_pdf=lambda p: b"%PDF-") is None
     with pytest.raises(ValueError, match="no pages"):
         _first_page_hero(b"%PDF-", 100, 100)
 
 
-def test_roundup_page_cards_fall_back_to_a_title_card_for_a_malformed_pdf():
-    paper = Paper(id=1, source="arxiv", arxiv_id="2611.00001", title="P", tldr="T.")
-    cards = service.roundup_page_cards([paper], fetch_pdf=lambda p: b"not a pdf")
-    assert len(cards) == 1
-    assert Image.open(io.BytesIO(cards[0])).size == (1600, 2400)
+def test_pdf_page_card_skips_page_artwork():
+    paper = Paper(id=1, source="external", source_url="https://x.test", title="P")
+    art = Image.new("RGB", (1200, 630))
+    assert service.pdf_page_card(paper, fetch_pdf=lambda p: art) is None
 
 
 def test_artwork_hero_shows_transparent_artwork_on_white():

@@ -103,7 +103,6 @@ KINDS = (
     "top_papers_week",
     "top_papers_month",
 )
-ROUNDUP_PAGE_CARDS = 5
 PAPER_POST_KINDS = ("new_sota", "open_sota", "open_release", "trending_paper")
 SOTA_LIMIT = 20
 SOTA_WINDOW = timedelta(days=7)
@@ -1028,25 +1027,19 @@ def gather(
     return [candidate for candidate in candidates if candidate is not None]
 
 
-def roundup_page_cards(
-    papers: list[Paper],
+def pdf_page_card(
+    paper: Paper,
     *,
     fetch_pdf: Callable[[Paper], PageSource] = paper_page_source,
-) -> list[bytes]:
-    """Page-one cards for the roundup's papers, in the post's order.
-
-    A release without a PDF shows its page's social image; a paper whose
-    page cannot be fetched or drawn gets a card with its title alone."""
-    cards = []
-    for paper in papers:
-        try:
-            card = render_paper_page_card(fetch_pdf(paper), paper_title=paper.title)
-        except CARD_ERRORS:
-            card = render_paper_page_card(None, paper_title=paper.title)
-        cards.append(card)
-        if len(cards) == ROUNDUP_PAGE_CARDS:
-            break
-    return cards
+) -> bytes | None:
+    """Page one of the paper's PDF as a 2:3 card, or None when there is no readable PDF."""
+    try:
+        source = fetch_pdf(paper)
+        if not isinstance(source, bytes):
+            return None
+        return render_paper_page_card(source, paper_title=paper.title)
+    except CARD_ERRORS:
+        return None
 
 
 def _roundup(
@@ -1055,26 +1048,28 @@ def _roundup(
     now: datetime,
     fetch_pdf: Callable[[Paper], PageSource] = paper_page_source,
 ) -> Candidate | None:
-    insight = top_papers(db, period=period, now=now)
+    """The trending roundup, listing only papers whose card shows page one of their PDF."""
+    cards: dict[int, bytes] = {}
+
+    def has_pdf_card(paper: Paper) -> bool:
+        card = pdf_page_card(paper, fetch_pdf=fetch_pdf)
+        if card is not None:
+            cards[paper.id] = card
+        return card is not None
+
+    insight = top_papers(db, period=period, now=now, keep=has_pdf_card)
     if insight is None:
         return None
-    ids = insight.facts["paper_ids"]
-    found = {
-        paper.id: paper for paper in db.scalars(select(Paper).where(Paper.id.in_(ids)))
-    }
-    cards = roundup_page_cards(
-        [found[paper_id] for paper_id in ids],
-        fetch_pdf=fetch_pdf,
-    )
+    listed = [cards[paper_id] for paper_id in insight.facts["paper_ids"]]
     return Candidate(
         insight.kind,
         insight.subject_key,
         insight.text,
         insight.link,
         insight.facts,
-        cards[0] if cards else insight.image,
+        listed[0],
         score=40,
-        extra_images=cards[1:],
+        extra_images=listed[1:],
     )
 
 

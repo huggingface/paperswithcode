@@ -23,6 +23,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from typing import Any, Callable
 
 import httpx
@@ -132,7 +133,18 @@ def sota_posted(db: Session, subject_key: str) -> bool:
     return db.scalar(query.limit(1)) is not None
 
 
-def top_papers(db: Session, *, period: str, now: datetime) -> Insight | None:
+TOP_PAPERS_LISTED = 5
+TOP_PAPERS_POOL = 20
+
+
+def top_papers(
+    db: Session,
+    *,
+    period: str,
+    now: datetime,
+    keep: Callable[[Paper], bool] = lambda paper: True,
+) -> Insight | None:
+    """The period's most trending papers; `keep` skips papers that cannot be listed."""
     today = now.date()
     if period == "week":
         end = today - timedelta(days=today.weekday())
@@ -149,19 +161,18 @@ def top_papers(db: Session, *, period: str, now: datetime) -> Insight | None:
     kind = f"top_papers_{period}"
     if recently_posted(db, kind, subject, now, ever=True):
         return None
-    papers = list(
-        db.scalars(
-            select(Paper)
-            .where(
-                Paper.is_latest_version,
-                Paper.date_published >= start,
-                Paper.date_published < end,
-                Paper.trending_score > 0,
-            )
-            .order_by(Paper.trending_score.desc(), Paper.id.desc())
-            .limit(5)
+    pool = db.scalars(
+        select(Paper)
+        .where(
+            Paper.is_latest_version,
+            Paper.date_published >= start,
+            Paper.date_published < end,
+            Paper.trending_score > 0,
         )
+        .order_by(Paper.trending_score.desc(), Paper.id.desc())
+        .limit(TOP_PAPERS_POOL)
     )
+    papers = list(islice((paper for paper in pool if keep(paper)), TOP_PAPERS_LISTED))
     if len(papers) < 3:
         return None
     labels = [paper_label(paper.title) for paper in papers]
