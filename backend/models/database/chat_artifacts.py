@@ -56,7 +56,7 @@ class ChatArtifact(Base):
         foreign_keys="ChatArtifactVersion.artifact_id",
     )
     __table_args__ = (
-        CheckConstraint("kind IN ('posterly')", name="chat_artifacts_kind_check"),
+        CheckConstraint("kind = 'posterly'", name="chat_artifacts_kind_check"),
         CheckConstraint("latest_version >= 0", name="chat_artifacts_version_check"),
         UniqueConstraint(
             "session_id", "identifier", name="uq_chat_artifacts_session_identifier"

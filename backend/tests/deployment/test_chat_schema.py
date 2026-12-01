@@ -450,13 +450,6 @@ class _ChatSchemaDB:
                         "occurred_at",
                     )
                 )
-            if self.include_artifact_foundation:
-                rows.extend(
-                    [
-                        ("chat_artifacts", "source_head_version_id"),
-                        ("chat_artifacts", "preview_head_version_id"),
-                    ]
-                )
             if self.include_edit_columns:
                 rows.extend(
                     [
@@ -631,15 +624,6 @@ class _ChatSchemaDB:
         if "chat_shares_messages_array_check" in sql:
             return _ChatSchemaResult(
                 first=(1,) if self.include_share_constraint else None
-            )
-        if "chat_artifacts_source_head_version_fkey" in sql:
-            return _ChatSchemaResult(
-                rows=[
-                    ("chat_artifacts_preview_head_version_fkey",),
-                    ("chat_artifacts_source_head_version_fkey",),
-                ]
-                if self.include_artifact_foundation
-                else []
             )
         raise AssertionError(f"Unexpected schema validation query: {sql}")
 
