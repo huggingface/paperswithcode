@@ -25,9 +25,9 @@ MAX_ARTWORK_PIXELS = 40_000_000
 TRANSPARENT_BACKGROUND = (248, 247, 251)
 
 GENERIC_ARTWORK_PATH = re.compile(
-    r"logo|favicon|apple-touch-icon|zenodo-og|/cover(?:-hires)?/(?:journal|book)/",
-    re.I,
+    r"logo|favicon|apple-touch-icon|/cover(?:-hires)?/(?:journal|book)/", re.I
 )
+PLATFORM_CARD_PATH = re.compile(r"/zenodo-og\.png$", re.I)
 GENERIC_ARTWORK_HOSTS = frozenset(
     {
         "opengraph.githubassets.com",
@@ -48,13 +48,20 @@ ARTWORK_META_KEYS = (
 )
 
 
-def is_generic_artwork_url(url: str) -> bool:
-    """Whether the URL names a site-wide card rather than paper artwork."""
+def is_platform_card_url(url: str) -> bool:
+    """Whether the URL is a hosting platform's card or avatar, never paper art."""
     parsed = urlsplit(url)
     return (
         parsed.scheme not in {"http", "https"}
         or (parsed.hostname or "") in GENERIC_ARTWORK_HOSTS
-        or bool(GENERIC_ARTWORK_PATH.search(parsed.path))
+        or bool(PLATFORM_CARD_PATH.search(parsed.path))
+    )
+
+
+def is_generic_artwork_url(url: str) -> bool:
+    """Whether an unreviewed page image is likely a site card or logo."""
+    return is_platform_card_url(url) or bool(
+        GENERIC_ARTWORK_PATH.search(urlsplit(url).path)
     )
 
 

@@ -421,7 +421,7 @@ through one of two `enrich` fields. Never send both, and never set
   400x550 card, and publishes it under a content-addressed
   `paper_<id>_source_pdf_<sha12>.jpg` or `paper_<id>_source_art_<sha12>.jpg`
   name. It rejects anything it cannot fetch, a non-PDF behind a `pdf` URL,
-  images under 200x100 px or wider than 2.6:1, and generic cards.
+  images under 200x100 px or wider than 2.6:1, and platform cards and avatars.
 
 Choose the source in this order, following `create-thumbnail`:
 

@@ -33,7 +33,7 @@ from backend.services.safe_outbound_http_service import (
 from backend.services.thumbnail_artwork import (
     compose_artwork_thumbnail,
     find_page_artwork_urls,
-    is_generic_artwork_url,
+    is_platform_card_url,
     load_artwork_image,
     site_root_url,
 )
@@ -878,8 +878,8 @@ class ThumbnailService:
             if pdf_content is None:
                 raise ThumbnailUnavailableError(f"{url} did not serve a PDF")
             return self._convert_pdf_to_thumbnail(pdf_content)
-        if is_generic_artwork_url(url):
-            raise ThumbnailUnavailableError(f"{url} is a generic site or repo card")
+        if is_platform_card_url(url):
+            raise ThumbnailUnavailableError(f"{url} is a platform card or avatar")
         artwork = await _fetch_artwork(url)
         image = load_artwork_image(artwork.body)
         if image is None:

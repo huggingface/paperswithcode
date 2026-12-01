@@ -304,16 +304,13 @@ def test_site_wide_default_artwork_is_rejected(tmp_path: Path, monkeypatch):
     service._upload_to_bucket.assert_not_called()
 
 
-def test_supplied_artwork_is_composed_onto_a_card(monkeypatch):
-    _install_fetch(
-        monkeypatch, {"https://example.com/hero.png": _png((1200, 630), (9, 9, 9, 255))}
-    )
+@pytest.mark.parametrize(
+    "url", ["https://example.com/hero.png", "https://example.com/assets/logo.png"]
+)
+def test_supplied_artwork_is_composed_onto_a_card(monkeypatch, url):
+    _install_fetch(monkeypatch, {url: _png((1200, 630), (9, 9, 9, 255))})
 
-    card = asyncio.run(
-        _service(Path("/unused")).render_supplied_source(
-            "artwork", "https://example.com/hero.png"
-        )
-    )
+    card = asyncio.run(_service(Path("/unused")).render_supplied_source("artwork", url))
 
     assert card.size == (CARD_WIDTH, CARD_HEIGHT)
 
@@ -322,6 +319,7 @@ def test_supplied_artwork_is_composed_onto_a_card(monkeypatch):
     "kind, url, body",
     [
         ("artwork", "https://opengraph.githubassets.com/1/org/repo", b""),
+        ("artwork", "https://zenodo.org/static/images/zenodo-og.png", b""),
         ("artwork", "https://example.com/tiny.png", _png((64, 64))),
         ("pdf", "https://example.com/paper.pdf", b"<html>not a pdf</html>"),
     ],
