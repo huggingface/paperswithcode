@@ -378,8 +378,9 @@ Scheduled jobs have `job.trigger = "hf-daily-cron"` in context. In scheduled
 mode, inspect `/tmp/url_candidates.json` first, preserve every manual task and
 manual method evidence link, provide `task_removal_reasons` and
 `method_removal_reasons` for automated false-positive removals, and never set
-`regenerate_thumbnail`. A candidate is untrusted until verified as the paper's
-own official artifact rather than a baseline, mirror, dependency, or website
+`regenerate_thumbnail` or `thumbnail_source`. A candidate is untrusted until
+verified as the paper's own official artifact rather than a baseline, mirror,
+dependency, or website
 template. Set `urls_extracted=true` after a complete verified search, including
 a clean no-result, and leave it false when a required source failed.
 
@@ -392,13 +393,61 @@ unknown-source pages. When removing an HF-imported page, set
 in `enrich`; otherwise preserve the complete existing page list.
 
 For admin-triggered enrichment only, the remote container must not generate or
-upload thumbnails itself. Ask the VPS
-to run its existing validated thumbnail pipeline by including
-`"regenerate_thumbnail": true` inside `enrich` whenever the context has no
-`thumbnail_url`, or when the existing thumbnail is stale, broken, squat, or
-letterboxed. The apply response confirms that the request was durably queued;
-it does not mean the thumbnail has been regenerated. After an apply that
-requests a thumbnail, wait for the VPS-owned worker with:
+upload thumbnails itself. It asks the VPS, which owns rendering and publishing,
+through one of two `enrich` fields. Never send both, and never set
+`thumbnail_url` yourself.
+
+- `"regenerate_thumbnail": true` re-runs the VPS's automatic pipeline: the
+  arXiv first page, a PDF stored as `source_url` or `conference_url_pdf`, the
+  archived PDF, or the source page's `og:image`. Use it when the existing
+  thumbnail is stale, broken, squat, or letterboxed and the automatic sources
+  are expected to work.
+- `"thumbnail_source"` hands the VPS one official source you found. Use it for
+  an external paper (`paper.source = "external"`) whose context has no
+  `thumbnail_url`: the automatic pipeline already tried and found nothing usable,
+  so `regenerate_thumbnail` would fail again.
+
+  ```json
+  "thumbnail_source": {
+    "kind": "pdf",
+    "url": "https://arxiv.org/pdf/2601.00001",
+    "evidence_url": "https://arxiv.org/abs/2601.00001"
+  }
+  ```
+
+  `kind` is `pdf` or `artwork`; `url` is the file itself; `evidence_url` is the
+  official page that shows you it belongs to this paper. The VPS fetches the
+  URL, checks it, renders the PDF's first page or composes the artwork onto a
+  400x550 card, and publishes it under a content-addressed
+  `paper_<id>_source_pdf_<sha12>.jpg` or `paper_<id>_source_art_<sha12>.jpg`
+  name. It rejects anything it cannot fetch, a non-PDF behind a `pdf` URL,
+  images under 200x100 px or wider than 2.6:1, and platform cards and avatars.
+
+Choose the source in this order, following `create-thumbnail`:
+
+1. A public PDF of this exact paper: the official PDF linked from the source
+   page, the proceedings PDF (CVF, PMLR, NeurIPS, ACL Anthology, AAAI), or the
+   arXiv PDF of the same paper (match title and authors). The VPS cannot reach
+   OpenReview: both `openreview.net/pdf` and `api2.openreview.net` answer it and
+   Hugging Face Jobs with a bot challenge (HTTP 403), so never hand off an
+   OpenReview URL. For an OpenReview paper, read the forum page for the title
+   and authors, then search arXiv and the venue's proceedings for a copy.
+2. Only when no PDF of the paper exists: artwork the paper's official source
+   page, project page, official GitHub README, or official Hugging Face model
+   card shows for this release, such as a hero, overview, or architecture
+   figure. Open the image and check that it depicts this paper.
+
+Never hand off a generic card: Zenodo's logo, GitHub repository cards
+(`opengraph.githubassets.com`, `repository-images.githubusercontent.com`),
+Hugging Face social cards (`cdn-thumbnails.huggingface.co`), avatars, a bare
+site or organization logo, stock art, the image a site shows on every page, or
+a generated title card. When nothing qualifies, send no thumbnail field and
+report that the paper has no usable artwork. The paper then keeps no image,
+which is better than a generic one.
+
+The apply response confirms that the request was durably queued; it does not
+mean the thumbnail is published. After an apply that sets either field, wait
+for the VPS-owned worker with:
 
 ```bash
 python3 jobs/curation_api.py thumbnail-status --wait-seconds 240
@@ -409,7 +458,13 @@ validation result, warnings, or bounded failure. Include that outcome in the
 audit report. Do not claim the thumbnail was fixed unless the terminal response
 says `"status": "succeeded"` and `"success": true`. If it remains queued or
 processing after the bounded wait, report it as pending; the runner will prevent
-the curation job from being labeled completed.
+the curation job from being labeled completed. A failed handoff also fails the
+job, so check before applying that the URL answers with a PDF or an image.
+
+Jobs with `job.policy_version = "thumbnail-artwork-v1"` come from the daily
+artwork queue for external papers left without a thumbnail. Their main goal is
+the `thumbnail_source` handoff; still preserve and complete the other
+relations as for any enrichment.
 
 Example:
 

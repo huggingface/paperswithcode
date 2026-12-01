@@ -45,6 +45,20 @@ class CurationOrganization(BaseModel):
         return self
 
 
+class CurationThumbnailSource(BaseModel):
+    """Official PDF or artwork the VPS fetches, validates, and publishes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["pdf", "artwork"]
+    url: str
+    evidence_url: str
+
+    _normalize_urls = field_validator("url", "evidence_url", mode="before")(
+        normalize_public_url
+    )
+
+
 class EnrichPaperMutation(BaseModel):
     task_ids: list[int] | None = None
     method_ids: list[int] | None = None
@@ -52,6 +66,7 @@ class EnrichPaperMutation(BaseModel):
     project_pages: list[CurationLink] | None = None
     thumbnail_url: str | None = None
     regenerate_thumbnail: bool = False
+    thumbnail_source: CurationThumbnailSource | None = None
     urls_extracted: bool | None = None
     hf_models: list[str] | None = Field(default=None, max_length=50)
     hf_datasets: list[str] | None = Field(default=None, max_length=50)
@@ -62,6 +77,17 @@ class EnrichPaperMutation(BaseModel):
     task_removal_reasons: dict[int, str] = Field(default_factory=dict)
     method_removal_reasons: dict[int, str] = Field(default_factory=dict)
     project_page_removal_reasons: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _one_thumbnail_action(self) -> "EnrichPaperMutation":
+        if self.thumbnail_source is not None and (
+            self.regenerate_thumbnail or self.thumbnail_url is not None
+        ):
+            raise ValueError(
+                "thumbnail_source cannot be combined with regenerate_thumbnail "
+                "or thumbnail_url"
+            )
+        return self
 
 
 class ExternalPaperProposal(BaseModel):

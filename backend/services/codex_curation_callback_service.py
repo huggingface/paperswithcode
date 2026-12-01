@@ -537,6 +537,7 @@ class CodexCurationCallbackService:
                 "arxiv_id": paper.arxiv_id,
                 "source": paper.source,
                 "source_url": paper.source_url,
+                "conference_url_pdf": paper.conference_url_pdf,
                 "markdown_expected": markdown_expected,
                 "date_published": paper.date_published,
                 "urls_extracted": paper.urls_extracted,
@@ -930,7 +931,10 @@ class CodexCurationCallbackService:
                 else []
             )
 
-            thumbnail_queued = bool(body.enrich and body.enrich.regenerate_thumbnail)
+            thumbnail_queued = bool(
+                body.enrich
+                and (body.enrich.regenerate_thumbnail or body.enrich.thumbnail_source)
+            )
             changed = (
                 before_state != after_state
                 or created + updated + removed > 0
@@ -1795,7 +1799,7 @@ class CodexCurationCallbackService:
                 raise CodexCurationEnrichmentRequiredError(
                     "Enrichment payload is required"
                 )
-            if mutation.regenerate_thumbnail:
+            if mutation.regenerate_thumbnail or mutation.thumbnail_source:
                 raise ValueError("Scheduled enrichment must not request thumbnail work")
             if (
                 mutation.urls_extracted is True
@@ -2503,7 +2507,9 @@ class CodexCurationCallbackService:
                 else (paper.hf_spaces or []),
                 commit=False,
             )
-        if mutation.regenerate_thumbnail:
+        if mutation.thumbnail_source is not None and paper.source != "external":
+            raise ValueError("thumbnail_source is only accepted for external papers")
+        if mutation.regenerate_thumbnail or mutation.thumbnail_source is not None:
             queue_thumbnail(row)
         if not mutation.organizations:
             return None

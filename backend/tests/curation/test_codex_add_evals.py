@@ -1123,3 +1123,14 @@ def test_leaderboard_lookups_have_a_larger_budget_than_taxonomy():
         codex_curation_callbacks._consume_query(
             Session(), row, "leaderboard_query_count"
         )
+
+
+def test_remote_curation_skill_documents_the_artwork_handoff():
+    skill = " ".join(
+        Path(".agents/skills/remote-paper-curation/SKILL.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    assert "never hand off an OpenReview URL" in skill
+    assert '"thumbnail_source"' in skill

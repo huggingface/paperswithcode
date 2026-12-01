@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -18,10 +18,15 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.codex_add_evals_service import (
+    THUMBNAIL_ARTWORK_POLICY_VERSION,
+    CodexPaperJobService,
+)
 from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,
+    enqueue_missing_thumbnail_artwork,
+    has_live_thumbnail_artwork_job,
 )
 from backend.services.external_resource_service import (
     ExternalResourceInput,
@@ -543,3 +548,101 @@ def test_add_evals_completion_retries_skipped_release_merge(db, monkeypatch):
     assert db.get(PaperCurationWorkflow, add_evals.parent_workflow_id).status == (
         "completed"
     )
+
+
+def _missing_thumbnail_paper(db, number, *, age_days=5, thumbnail_url=None):
+    paper = _paper(db, number=number)
+    paper.thumbnail_url = thumbnail_url
+    paper.created_at = datetime.now(UTC) - timedelta(days=age_days)
+    paper.date_published = date(2026, 1, number)
+    db.flush()
+    return paper
+
+
+def _queue_artwork(db, **kwargs):
+    return enqueue_missing_thumbnail_artwork(
+        db, settings=SETTINGS, jobs=CodexPaperJobService(), **kwargs
+    )
+
+
+def test_artwork_queue_takes_old_enough_external_papers_without_a_thumbnail(db):
+    _missing_thumbnail_paper(db, 1)
+    _missing_thumbnail_paper(db, 2)
+    _missing_thumbnail_paper(db, 3, age_days=0)
+    _missing_thumbnail_paper(db, 4, thumbnail_url="/api/thumbnails/custom/x.jpg")
+    _paper(db, number=5, source="arxiv").created_at = datetime(2026, 1, 1)
+    db.commit()
+
+    result = _queue_artwork(db)
+
+    assert result["queued_paper_ids"] == [2, 1]
+    jobs = db.query(PaperCurationJob).all()
+    assert {job.kind for job in jobs} == {"enrich-paper"}
+    assert {job.policy_version for job in jobs} == {THUMBNAIL_ARTWORK_POLICY_VERSION}
+    assert {job.trigger for job in jobs} == {"admin"}
+    assert db.query(PaperCurationWorkflow).count() == 0
+
+
+def test_artwork_queue_honors_the_daily_cap_and_the_cooldown(db):
+    for number in range(1, 6):
+        _missing_thumbnail_paper(db, number)
+    db.commit()
+
+    first = _queue_artwork(db, daily_cap=2)
+    second = _queue_artwork(db, daily_cap=2)
+
+    assert first["queued_paper_ids"] == [5, 4]
+    assert second["queued"] == 0
+    assert second["queued_last_24h"] == 2
+
+    for job in db.query(PaperCurationJob).all():
+        job.created_at = datetime.now(UTC) - timedelta(days=2)
+        job.status = "completed"
+    db.commit()
+
+    third = _queue_artwork(db, daily_cap=2)
+
+    assert third["queued_paper_ids"] == [3, 2]
+
+
+def test_artwork_queue_skips_papers_with_live_curation_and_dry_runs_write_nothing(db):
+    _missing_thumbnail_paper(db, 1)
+    paper = _missing_thumbnail_paper(db, 2)
+    db.commit()
+    _enqueue(db, paper)
+    db.commit()
+    before = db.query(PaperCurationJob).count()
+
+    result = _queue_artwork(db, dry_run=True)
+
+    assert result["queued_paper_ids"] == [1]
+    assert db.query(PaperCurationJob).count() == before
+    assert not has_live_thumbnail_artwork_job(db, 1)
+    _queue_artwork(db)
+    assert has_live_thumbnail_artwork_job(db, 1)
+
+
+def test_dispatch_runs_one_artwork_job_at_a_time(db, monkeypatch):
+    for number in range(1, 4):
+        _missing_thumbnail_paper(db, number)
+    db.commit()
+    service = CodexPaperJobService()
+    enqueue_missing_thumbnail_artwork(db, settings=SETTINGS, jobs=service)
+
+    def launch(_db, _settings, row):
+        row.status = "running"
+        _db.commit()
+
+    monkeypatch.setattr(service, "_dispatch_row", launch)
+    service.dispatch_next(
+        db,
+        SimpleNamespace(
+            codex_jobs_enabled=True,
+            codex_jobs_max_active=4,
+            codex_jobs_max_scheduled_active=3,
+            codex_curation_scheduler_enabled=False,
+        ),
+    )
+
+    statuses = sorted(job.status for job in db.query(PaperCurationJob).all())
+    assert statuses == ["queued", "queued", "running"]

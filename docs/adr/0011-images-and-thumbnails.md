@@ -64,9 +64,13 @@ Code: `backend/models/database/taxonomy.py::Task`
 
 ## Thumbnail artwork filters reject logos, covers and extreme shapes
 
-Paper thumbnails embed artwork from source pages only when it is likely to depict the paper. Images under 200x100 px (favicons, logos, Springer's 153 px proceedings covers) and images wider than 2.6:1 (banners that become an unreadable strip on a portrait card) are rejected, as are generic site images matched by path such as publisher logos (arXiv's arxiv-logo-fb.png) and Springer journal or book covers. Rejected artwork leaves the paper without a thumbnail (see below), which is better than showing these images.
+Paper thumbnails embed artwork from source pages only when it is likely to depict the paper. Images under 200x100 px (favicons, logos, Springer's 153 px proceedings covers) and images wider than 2.6:1 (banners that become an unreadable strip on a portrait card) are rejected, as are generic site images matched by path such as publisher logos (arXiv's arxiv-logo-fb.png), favicons, Zenodo's zenodo-og.png, and Springer journal or book covers. Rejected artwork leaves the paper without a thumbnail (see below), which is better than showing these images.
 
-Code: `backend/services/thumbnail_artwork.py`
+Repository and profile cards are rejected by host: GitHub's generated repository cards (opengraph.githubassets.com) and uploaded social previews (repository-images.githubusercontent.com), GitHub and Hugging Face avatars, and Hugging Face repo social cards (cdn-thumbnails.huggingface.co). They show a repo name and stats, not the paper. On the 2026-12-01 re-render, 25 of 42 automatic artwork thumbnails were such cards or bare logos.
+
+An og:image that the site's homepage also declares is the site's default card (for example sakana_ogp.png or Google's share image), so it is rejected too. This costs one extra page fetch per source page with artwork; when the homepage cannot be fetched, the candidates are kept.
+
+Code: `backend/services/thumbnail_artwork.py`, `backend/services/thumbnail_service.py::fetch_page_artwork`
 
 ## Thumbnail lookup failures never block paper hydration
 
@@ -91,6 +95,21 @@ Code: `backend/services/thumbnail_service.py::ThumbnailService.generate_external
 An external paper with neither a PDF nor usable source-page artwork gets no thumbnail: generation raises `ThumbnailUnavailableError`, nothing is written or uploaded, and the paper card shows the frontend's placeholder. Generated title cards (title text and hostname on white, and the bioRxiv/medRxiv metadata card) looked like real thumbnails, hid the gap from audits, and stopped every job from retrying. Real artwork for these papers comes from curation (`create-thumbnail`), which can read READMEs, project pages and model cards.
 
 Code: `backend/services/thumbnail_service.py::ThumbnailService.generate_external_thumbnail`
+
+
+## Curation agents hand off artwork; the VPS publishes it
+
+Remote curation jobs run without database or bucket access. When they find an official PDF or artwork for an external paper, they return its URL in `enrich.thumbnail_source` instead of uploading an image. The callback queues the existing durable thumbnail request on the job row, and the per-minute `process_curation_thumbnails` worker reads the source from the stored proposal (no schema change), fetches it through `fetch_public_resource`, applies the automatic pipeline's size and shape checks and its host-based rejection of platform cards and avatars (but not the `logo` path heuristic, since the agent has looked at the image and a release's own logo can be its artwork), and publishes it under a content-addressed `paper_<id>_source_pdf_<sha12>.jpg` or `paper_<id>_source_art_<sha12>.jpg` name, so a changed image always gets a new URL. Handoffs are accepted only for external papers, since arXiv papers always use their first page, and never from scheduled jobs.
+
+Code: `backend/models/curation.py::CurationThumbnailSource`, `backend/services/paper_thumbnail_service.py::publish_supplied_paper_thumbnail`
+
+## External papers without a thumbnail go to a capped agent queue
+
+The daily `pwc-cron-queue-thumbnail-artwork` lane (07:05 UTC, after the 04:45 external-missing preload lane) queues external papers that are at least 2 days old and still have no thumbnail. Each gets one admin-lane `enrich-paper` job under policy `thumbnail-artwork-v1` at priority 80, so it runs after other admin work, and at most one such job runs at a time. At most 20 jobs are created per rolling 24 hours, and a paper is not queued again within 30 days; this bounds agent cost on the 1,556-paper backlog of 2026-12-01. The preload lanes skip a paper while its artwork job or thumbnail request is live, so the automatic and agent paths never write the same paper at once.
+
+OpenReview answers both the VPS and Hugging Face Jobs with a bot challenge (HTTP 403) on `openreview.net/pdf` and `api2.openreview.net`; only the forum HTML is reachable, and only from Hugging Face Jobs. Its roughly 1,030 papers cannot be rendered from OpenReview, so the agent looks for the same paper's arXiv or proceedings PDF instead.
+
+Code: `backend/services/external_paper_curation_service.py::enqueue_missing_thumbnail_artwork`, `deploy/cron_schedules.py`
 
 ## bioRxiv/medRxiv PDFs via requester-pays S3 with Europe PMC fallback
 
