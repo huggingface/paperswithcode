@@ -73,6 +73,8 @@ class CodexPaperJobAdminService:
                 PaperCurationJob.paper_id == paper.id,
                 PaperCurationJob.kind == kind,
                 PaperCurationJob.trigger == "admin",
+                PaperCurationJob.requested_by == requested_by,
+                PaperCurationJob.parent_workflow_id.is_(None),
                 PaperCurationJob.status.notin_(TERMINAL_STATUSES),
             )
             .order_by(PaperCurationJob.created_at)

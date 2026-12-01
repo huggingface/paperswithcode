@@ -163,6 +163,8 @@ def test_start_returns_the_active_admin_job_instead_of_enqueueing(kind):
     assert "paper_curation_jobs.paper_id = 42" in sql
     assert f"paper_curation_jobs.kind = '{kind}'" in sql
     assert "paper_curation_jobs.trigger = 'admin'" in sql
+    assert "paper_curation_jobs.requested_by = 'admin'" in sql
+    assert "paper_curation_jobs.parent_workflow_id IS NULL" in sql
     assert "paper_curation_jobs.status NOT IN" in sql
     assert "'canceled'" in sql and "'completed'" in sql and "'failed'" in sql
 
