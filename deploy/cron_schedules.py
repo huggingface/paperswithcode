@@ -2,7 +2,9 @@
 """Host timer schedule table for production pwc-cron jobs.
 
 This table is the single source of truth for the generated systemd units in
-deploy/systemd/cron/.  Schedules preserve the minute offsets previously used
+deploy/systemd/cron/ and for the admin dashboard's schedule policies and unit
+pairs, which backend/services/cron_registry.py derives from it.  Keep this
+module stdlib-only: the installed pwc-cron tooling cannot import the backend.  Schedules preserve the minute offsets previously used
 by the GitHub Actions ``schedule:`` triggers so that load stays staggered and
 producer chains keep their relative ordering.  Regenerate the units with
 ``python deploy/generate_cron_units.py`` after editing this table.

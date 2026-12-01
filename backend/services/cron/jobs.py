@@ -18,7 +18,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="research_digests",
-        schedule_policies=(SchedulePolicy.fixed(60),),
         db_freshness_reports_writes=False,
         enablement_settings=("research_email_enabled",),
     ),
@@ -35,16 +34,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=True,
         healthy_no_work_allowed=True,
         output_evaluator="paper_markdown",
-        schedule_policies=(
-            SchedulePolicy.fixed(60, offset_minutes=17),
-            SchedulePolicy.fixed(5),
-        ),
-        systemd_extra_units=(
-            (
-                "pwc-cron-paper-markdown-fresh.timer",
-                "pwc-cron-paper-markdown-fresh.service",
-            ),
-        ),
         work_metrics_provider="paper_markdown_monitor",
     ),
     CronJobDefinition(
@@ -61,7 +50,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="hot_github_trending",
         log_directory="/var/lib/paperswithcode/production/repair-cron-logs",
         lock_file="/var/lib/paperswithcode/production/repair-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.fixed(15),),
         schedule_grace_minutes=10,
     ),
     CronJobDefinition(
@@ -77,7 +65,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         healthy_no_work_allowed=False,
         output_evaluator="github_stars",
         log_name="github_stars_cron",
-        schedule_policies=(SchedulePolicy.fixed(60),),
     ),
     CronJobDefinition(
         id="update_citations",
@@ -92,7 +79,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         healthy_no_work_allowed=True,
         output_evaluator="citations",
         log_name="update_citations_hourly",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=30),),
     ),
     CronJobDefinition(
         id="extract_urls",
@@ -124,7 +110,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="repository_trending",
         log_directory="/var/lib/paperswithcode/production/trending-cron-logs",
         lock_file="/var/lib/paperswithcode/production/trending-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=15),),
     ),
     CronJobDefinition(
         id="calculate_paper_trending_scores",
@@ -140,7 +125,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="paper_trending",
         log_directory="/var/lib/paperswithcode/production/trending-cron-logs",
         lock_file="/var/lib/paperswithcode/production/trending-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=45),),
         dependency_job_id="calculate_trending_scores",
     ),
     CronJobDefinition(
@@ -155,7 +139,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=True,
         healthy_no_work_allowed=True,
         output_evaluator="hf_artifacts",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=30),),
     ),
     *LEADERBOARD_SYNC_JOBS,
     CronJobDefinition(
@@ -171,7 +154,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         healthy_no_work_allowed=True,
         output_evaluator="hf_paper_import",
         lock_file=None,
-        schedule_policies=(SchedulePolicy.fixed(60),),
     ),
     CronJobDefinition(
         id="create_eval_verification_issues",
@@ -185,7 +167,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=52),),
     ),
     CronJobDefinition(
         id="enqueue_hf_daily_paper_curation",
@@ -199,7 +180,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=True,
         healthy_no_work_allowed=True,
         output_evaluator="daily_curation",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=27),),
     ),
     CronJobDefinition(
         id="enqueue_hf_trending_model_curation",
@@ -213,7 +193,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=True,
         healthy_no_work_allowed=True,
         output_evaluator="trending_curation",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=42),),
     ),
     CronJobDefinition(
         id="enqueue_benchmark_gap_review",
@@ -227,7 +206,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.daily(6, 35),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -242,7 +220,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="report_only",
-        schedule_policies=(SchedulePolicy.fixed(180, offset_minutes=108),),
         schedule_grace_minutes=30,
     ),
     CronJobDefinition(
@@ -257,7 +234,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="conference_deadlines",
-        schedule_policies=(SchedulePolicy.weekly(6, 2, 35),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -272,7 +248,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.daily(6, 5),),
         schedule_grace_minutes=60,
         db_freshness_reports_writes=False,
     ),
@@ -290,7 +265,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="generic",
         log_directory="/var/lib/paperswithcode/production/repair-cron-logs",
         lock_file="/var/lib/paperswithcode/production/repair-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.weekly(2, 5, 20),),
         schedule_grace_minutes=180,
     ),
     CronJobDefinition(
@@ -305,7 +279,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="conference_deadlines",
-        schedule_policies=(SchedulePolicy.fixed(720, offset_minutes=460),),
         schedule_grace_minutes=30,
     ),
     CronJobDefinition(
@@ -322,7 +295,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="generic",
         log_directory="/var/lib/paperswithcode/production/repair-cron-logs",
         lock_file="/var/lib/paperswithcode/production/repair-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=35),),
     ),
     CronJobDefinition(
         id="link_abstract_mentions",
@@ -336,7 +308,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=51),),
         schedule_grace_minutes=30,
     ),
     CronJobDefinition(
@@ -351,7 +322,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="research_topics",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=54),),
         schedule_grace_minutes=30,
     ),
     CronJobDefinition(
@@ -366,7 +336,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="research_topics",
-        schedule_policies=(SchedulePolicy.fixed(1),),
         schedule_grace_minutes=3,
         db_freshness_reports_writes=False,
     ),
@@ -382,7 +351,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="report_only",
-        schedule_policies=(SchedulePolicy.daily(3, 21),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -397,7 +365,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="suggested_questions",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=33),),
         schedule_grace_minutes=30,
     ),
     CronJobDefinition(
@@ -412,7 +379,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=False,
         output_evaluator="enrichment_snapshot",
-        schedule_policies=(SchedulePolicy.daily(3, 10),),
         schedule_grace_minutes=60,
         work_metrics_provider="enrichment_snapshot",
     ),
@@ -428,7 +394,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="organization_sync",
-        schedule_policies=(SchedulePolicy.daily(2, 20),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -443,7 +408,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.daily(2, 50),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -458,7 +422,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="generic",
-        schedule_policies=(SchedulePolicy.daily(3, 20),),
         schedule_grace_minutes=60,
         db_freshness_reports_writes=False,
     ),
@@ -474,7 +437,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=False,
         output_evaluator="organization_trending",
-        schedule_policies=(SchedulePolicy.daily(3, 40),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -491,7 +453,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="paper_embeddings",
         log_directory="/var/lib/paperswithcode/production/repair-cron-logs",
         lock_file="/var/lib/paperswithcode/production/repair-cron-locks/{id}.lock",
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=15),),
         failure_alert_after=3,
     ),
     CronJobDefinition(
@@ -514,30 +475,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
             SchedulePolicy.daily(4, 45),
         ),
         schedule_grace_minutes=60,
-        systemd_timer="pwc-cron-preload-thumbnails-visible.timer",
-        systemd_service="pwc-cron-preload-thumbnails-visible.service",
-        systemd_extra_units=(
-            (
-                "pwc-cron-preload-thumbnails-trending.timer",
-                "pwc-cron-preload-thumbnails-trending.service",
-            ),
-            (
-                "pwc-cron-preload-thumbnails-task-top.timer",
-                "pwc-cron-preload-thumbnails-task-top.service",
-            ),
-            (
-                "pwc-cron-preload-thumbnails-method-top.timer",
-                "pwc-cron-preload-thumbnails-method-top.service",
-            ),
-            (
-                "pwc-cron-preload-thumbnails-recent.timer",
-                "pwc-cron-preload-thumbnails-recent.service",
-            ),
-            (
-                "pwc-cron-preload-thumbnails-external.timer",
-                "pwc-cron-preload-thumbnails-external.service",
-            ),
-        ),
         lock_skip_misses_work=True,
     ),
     CronJobDefinition(
@@ -553,7 +490,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         healthy_no_work_allowed=True,
         output_evaluator="thumbnail_mirror",
         lock_file=None,
-        schedule_policies=(SchedulePolicy.daily(5, 0),),
         schedule_grace_minutes=60,
         db_metrics_provider="thumbnail_cache",
     ),
@@ -571,7 +507,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="weekly_linker",
         log_name="link_methods_by_references_weekly",
         lock_file=None,
-        schedule_policies=(SchedulePolicy.weekly(6, 4, 0),),
         schedule_grace_minutes=180,
     ),
     CronJobDefinition(
@@ -586,7 +521,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         output_evaluator="backfill",
-        schedule_policies=(SchedulePolicy.daily(1, 10),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -602,7 +536,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         healthy_no_work_allowed=True,
         output_evaluator="backfill",
         lock_file=None,
-        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=15),),
         schedule_grace_minutes=60,
     ),
     CronJobDefinition(
@@ -619,7 +552,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="weekly_linker",
         log_name="link_papers_by_task_keywords_weekly",
         lock_file=None,
-        schedule_policies=(SchedulePolicy.weekly(6, 5, 0),),
         schedule_grace_minutes=180,
     ),
     CronJobDefinition(
@@ -720,7 +652,6 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="chat_alert_monitor",
         health_record=True,
         lock_file=None,
-        schedule_policies=(SchedulePolicy.fixed(1),),
         schedule_grace_minutes=3,
         work_metrics_provider="chat_synthetic",
     ),

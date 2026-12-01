@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.services.cron.job_model import CronJobDefinition, SchedulePolicy
+from backend.services.cron.job_model import CronJobDefinition
 
 
 def _sync(
@@ -23,20 +23,18 @@ def _sync(
         "healthy_no_work_allowed": False,
         "output_evaluator": "generic",
         "dashboard_group": "leaderboard_sync",
-        "schedule_policies": (SchedulePolicy.fixed(60, offset_minutes=minute),),
     }
     return CronJobDefinition(**(fields | overrides))
 
 
 def _two_hourly_sync(
-    job_id: str, display_name: str, schedule: str, offset_minutes: int, **overrides: Any
+    job_id: str, display_name: str, schedule: str, **overrides: Any
 ) -> CronJobDefinition:
     return _sync(
         job_id,
         display_name,
-        offset_minutes % 60,
+        int(schedule.split()[0]),
         schedule=schedule,
-        schedule_policies=(SchedulePolicy.fixed(120, offset_minutes=offset_minutes),),
         stale_after_minutes=270,
         **overrides,
     )
@@ -73,7 +71,6 @@ LEADERBOARD_SYNC_JOBS: tuple[CronJobDefinition, ...] = (
         "sync_artificial_analysis",
         "Sync Artificial Analysis Leaderboards",
         "35 */2 * * * (every two hours)",
-        35,
         output_evaluator="artificial_analysis",
     ),
     _sync("sync_programbench", "Sync ProgramBench Leaderboard", 40),
@@ -105,19 +102,16 @@ LEADERBOARD_SYNC_JOBS: tuple[CronJobDefinition, ...] = (
         "sync_critpt",
         "Sync CritPt Leaderboard (Artificial Analysis)",
         "52 */2 * * * (every two hours)",
-        52,
     ),
     _two_hourly_sync(
         "sync_critpt_v2",
         "Sync CritPt v2 Leaderboard (Artificial Analysis)",
         "52 1-23/2 * * * (every two hours)",
-        112,
     ),
     _two_hourly_sync(
         "sync_terminal_bench_science",
         "Sync Terminal-Bench-Science Leaderboard (Artificial Analysis)",
         "54 */2 * * * (every two hours)",
-        54,
     ),
     _sync("sync_frontiercode", "Sync FrontierCode Leaderboard", 45),
     _sync("sync_coarena", "Sync CoArena Leaderboard", 50),
