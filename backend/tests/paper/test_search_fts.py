@@ -1242,7 +1242,7 @@ def test_search_and_list_filter_by_source(session_factory):
 
         service = PaperService(session)
         for source, expected in (("arxiv", arxiv), ("external", external)):
-            page = service.search_papers_page(
+            page = PaperRetrievalService(session).search_papers_page(
                 "sparse attention", mode="keyword", source=source
             )
             assert [paper.id for paper in page.results] == [str(expected.id)]
@@ -1250,7 +1250,9 @@ def test_search_and_list_filter_by_source(session_factory):
             listing = service.get_papers(PaperListQuery(source=source))
             assert [paper.id for paper in listing.results] == [str(expected.id)]
             assert listing.applied_filters["source"] == source
-        both = service.search_papers_page("sparse attention", mode="keyword")
+        both = PaperRetrievalService(session).search_papers_page(
+            "sparse attention", mode="keyword"
+        )
         assert len(both.results) == 2
 
         client = TestClient(create_app())

@@ -78,7 +78,7 @@ def test_citation_search():
 
         for query in test_queries:
             print(f"\n🔎 Searching for: '{query}'")
-            results = service.search_papers(query, limit=5)
+            results = service.retrieval.search_papers(query, limit=5)
 
             if results:
                 print(f"✅ Found {len(results)} papers:")

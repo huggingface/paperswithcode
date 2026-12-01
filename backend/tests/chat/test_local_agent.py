@@ -541,7 +541,8 @@ def test_search_payload_supports_external_rows_and_bounds_content(monkeypatch):
                 )
             ]
 
-    monkeypatch.setattr(chat_mcp, "PaperService", FakePaperService)
+    monkeypatch.setattr(chat_mcp, "PaperRetrievalService", FakePaperService)
+    monkeypatch.setattr(chat_mcp, "PaperPresenter", FakePaperService)
     payload = chat_mcp.search_papers_payload(
         "model", 3, session_factory=lambda: session
     )
