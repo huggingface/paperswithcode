@@ -125,3 +125,70 @@ def test_failures_are_left_to_the_ocr_worker(monkeypatch, result):
     service.archive_new_external_paper_pdf(7, URL, bucket_id=BUCKET, token=None)
 
     assert bucket.files == {}
+
+
+def test_archives_a_served_pdf_from_its_explicit_url(monkeypatch):
+    bucket = FakeBucket().install(monkeypatch)
+    calls = _download(monkeypatch, _pdf())
+
+    service.archive_new_external_paper_pdf(
+        7,
+        "https://allenai.org/papers/olmicro",
+        bucket_id=BUCKET,
+        token=None,
+        conference_url_pdf="https://allenai.org/papers/olmicro",
+    )
+
+    assert calls == ["https://allenai.org/papers/olmicro"]
+    assert list(bucket.files) == ["external/7/paper.pdf"]
+
+
+def _serve(monkeypatch, handler):
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        service, "validate_external_pdf_network_target", lambda url: url
+    )
+    monkeypatch.setattr(
+        service.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"x"),
+        httpx.Response(
+            200,
+            headers={"content-type": "application/octet-stream"},
+            content=b"%PDF-1.5 body",
+        ),
+    ],
+)
+def test_served_pdf_url_detects_a_pdf_behind_a_plain_address(monkeypatch, response):
+    _serve(monkeypatch, lambda request: response)
+
+    url = "https://allenai.org/papers/olmicro"
+    assert service.served_pdf_url(url) == url
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, headers={"content-type": "text/html"}, content=b"<html>"),
+        httpx.Response(404, headers={"content-type": "application/pdf"}),
+    ],
+)
+def test_served_pdf_url_ignores_pages_and_errors(monkeypatch, response):
+    _serve(monkeypatch, lambda request: response)
+
+    assert service.served_pdf_url("https://www.gr.inc/releases/avalon-m1") is None
+
+
+def test_served_pdf_url_leaves_pdf_addresses_to_the_url_rule(monkeypatch):
+    requests = []
+    _serve(monkeypatch, lambda request: requests.append(request) or httpx.Response(200))
+
+    assert service.served_pdf_url(URL) is None
+    assert requests == []

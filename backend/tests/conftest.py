@@ -82,6 +82,15 @@ def _queue_paper_edits_by_default(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_served_pdf_probe(monkeypatch):
+    """Keep external-resource ingestion from probing source URLs over the network."""
+
+    from backend.services import external_resource_service
+
+    monkeypatch.setattr(external_resource_service, "served_pdf_url", lambda _url: None)
+
+
+@pytest.fixture(autouse=True)
 def _build_as_the_test_user(monkeypatch):
     """Run deploy build steps directly when the suite itself runs as root.
 
