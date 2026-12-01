@@ -186,7 +186,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/carbon_board_syncs.py",
         "backend/services/live_leaderboard_sync.py",
     ),
-    "sync_frontiercode": ("backend/services/frontiercode_sync_service.py",),
+    "sync_frontiercode": (
+        "backend/services/frontiercode_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_coarena": (
         "backend/services/coarena_sync_service.py",
         "backend/services/carbon_board_syncs.py",

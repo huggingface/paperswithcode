@@ -392,6 +392,7 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_programbench",
         "sync_frontiercs_2",
         "sync_open_tts",
+        "sync_frontiercode",
     }
     for sync in boards.BOARD_SYNCS.values():
         for board in sync.boards:
