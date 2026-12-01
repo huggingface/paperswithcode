@@ -141,6 +141,7 @@ saved_exports = sys.argv[2:]
 ledger = json.loads((HERE / "ledger.json").read_text())
 papers = {}
 candidates = []
+invalid = []
 seen = set()
 deferred = 0
 for row in sheet_rows(run_dir, saved_exports):
@@ -152,7 +153,7 @@ for row in sheet_rows(run_dir, saved_exports):
         continue
     row["paper_id"] = re.sub(r"\.0+$", "", (row.get("paper_id") or "").strip())
     if not match or not row["paper_id"].isdigit():
-        candidates.append({"invalid_row": row})
+        invalid.append(row)
         continue
     tweet_id = match.group(2)
     row["post_url"] = f"https://x.com/{match.group(1)}/status/{tweet_id}"
@@ -192,6 +193,8 @@ for row in sheet_rows(run_dir, saved_exports):
 (run_dir / "candidates.json").write_text(
     json.dumps(candidates, indent=1, ensure_ascii=False)
 )
+(run_dir / "invalid.json").write_text(json.dumps(invalid, indent=1, ensure_ascii=False))
 print(
-    f"{len(candidates)} new rows -> {run_dir / 'candidates.json'}; {deferred} more wait for the next run"
+    f"{len(candidates)} new rows -> {run_dir / 'candidates.json'}; "
+    f"{len(invalid)} invalid rows -> {run_dir / 'invalid.json'}; {deferred} more wait for the next run"
 )

@@ -19,6 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BASE = "https://paperswithcode.co/api/v1"
+MAX_X_THREADS = 10
 HEADERS = {
     "User-Agent": "curl/8.5.0",
     "X-Admin-Token": os.environ["PWC_ADMIN_API_TOKEN"],
@@ -52,14 +53,17 @@ for decision in decisions:
         to_link.setdefault(decision["paper_id"], []).append(decision["linked_url"])
 
 failed_papers = set()
+full_urls = set()
 for paper_id, urls in to_link.items():
     try:
         paper = call(f"/papers/{paper_id}?include_resources=true")
         existing = [thread["url"] for thread in paper.get("x_threads") or []]
         known = {tweet_id(url) for url in existing}
-        merged = existing + [
-            url for url in dict.fromkeys(urls) if tweet_id(url) not in known
-        ]
+        new = [url for url in dict.fromkeys(urls) if tweet_id(url) not in known]
+        room = max(MAX_X_THREADS - len(existing), 0)
+        full_urls.update(new[room:])
+        urls = new[:room]
+        merged = existing + urls
         if dry_run or merged == existing:
             print("WOULD" if merged != existing else "SKIP", paper_id, merged)
             continue
@@ -91,7 +95,13 @@ for decision in decisions:
         "swap",
     ):
         continue  # retried on the next run
-    ledger[decision["tweet_id"]] = {**decision, "date": today}
+    entry = {**decision, "date": today}
+    if decision.get("linked_url") in full_urls:
+        entry["note"] = f"not linked: paper already has {MAX_X_THREADS} threads"
+    ledger[decision["tweet_id"]] = entry
 ledger_path.write_text(json.dumps(ledger, indent=1, ensure_ascii=False))
-print(f"ledger: {len(ledger)} rows; failed papers: {sorted(failed_papers)}")
+print(
+    f"ledger: {len(ledger)} rows; failed papers: {sorted(failed_papers)}; "
+    f"not linked, paper full: {sorted(full_urls)}"
+)
 sys.exit(1 if failed_papers else 0)

@@ -10,7 +10,7 @@ find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 
 DRIVE=mcp__claude_ai_Google_Drive
 { cat "$HERE/prompt.md"; printf '\nRUN_DIR=%s\nToday (UTC): %s\n' "$RUN_DIR" "$(date -u +%Y-%m-%d)"; } |
-  flock -n "$HERE/.lock" timeout 30m claude -p \
+  flock -w 900 "$REPO/handoffs/.x-sheet-routines.lock" timeout 30m claude -p \
     --model sonnet \
     --no-session-persistence \
     --permission-mode dontAsk \

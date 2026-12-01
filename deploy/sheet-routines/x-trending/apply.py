@@ -108,7 +108,7 @@ def number(value):
 
 def parse_day(value):
     value = (value or "").strip()
-    if re.fullmatch(r"\d{5}(\.0+)?", value):  # spreadsheet date serial
+    if re.fullmatch(r"\d{5}(\.\d+)?", value):  # spreadsheet date serial
         return date(1899, 12, 30) + timedelta(days=int(float(value)))
     try:
         return date.fromisoformat(value[:10])
@@ -138,7 +138,7 @@ def sheet_days(path):
         for row in rows[1:]:
             rank = number(cell(row, "rank"))
             day = parse_day(cell(row, "date shared")) or fallback
-            arxiv_id = cell(row, "arxiv id")
+            arxiv_id = re.sub(r"v\d+$", "", cell(row, "arxiv id"))
             link = cell(row, "arxiv url")
             # aliases.json maps a sheet link to the paper it was indexed as (arXiv id or canonical source_url).
             alias = ALIASES.get(link.strip(), {})
