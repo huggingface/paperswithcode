@@ -37,7 +37,6 @@ from backend.services.curation_job_policy import (
     _is_callback_validation_rejection,
     _is_source_evidence_failure,
     _is_transport_failure,
-    _now,
     deferred_workflows_for_release,
 )
 from backend.services.curation_runner import (
@@ -49,6 +48,7 @@ from backend.services.curation_runner import (
 )
 from backend.services.curation_scheduler_pause import pause_scheduler
 from backend.utils.urls import get_paper_route_identifier
+from backend.utils.time import utc_now
 from jobs.curation_failure_codes import AWAITING_MARKDOWN, parse_failure_code
 
 logger = logging.getLogger(__name__)
@@ -194,7 +194,7 @@ class CurationJobLifecycle:
                     if stage == "COMPLETED"
                     else f"Hugging Face Job ended with {stage.lower()}."
                 )
-            row.finished_at = _now()
+            row.finished_at = utc_now()
         if changed_rows:
             for row in changed_rows:
                 self._advance_workflow(db, row, settings)
@@ -305,7 +305,7 @@ class CurationJobLifecycle:
         )
         row.report = report[:40_000] or None
         row.error = completion_error[:4_000] if completion_error else None
-        row.finished_at = _now()
+        row.finished_at = utc_now()
         if self._awaits_markdown(row):
             row.status = AWAITING_MARKDOWN
             row.callback_token_hash = None
@@ -320,7 +320,7 @@ class CurationJobLifecycle:
                 elif candidate.status not in {"resolved", "rejected"}:
                     candidate.status = "failed"
                     candidate.rejection_reason = row.error
-                    candidate.processed_at = _now()
+                    candidate.processed_at = utc_now()
         if row.status != "completed":
             self._fail_release_signal(db, row)
         self._advance_workflow(db, row, settings)
@@ -347,7 +347,7 @@ class CurationJobLifecycle:
         if signal is not None and signal.status not in {"resolved", "rejected"}:
             signal.status = "failed"
             signal.rejection_reason = row.error
-            signal.processed_at = _now()
+            signal.processed_at = utc_now()
 
     @staticmethod
     def _awaits_markdown(row: PaperCurationJob) -> bool:
@@ -420,7 +420,7 @@ class CurationJobLifecycle:
             condition = "terminal_failure_rate"
             reason = "More than 20% of the latest 25 scheduled stages failed"
         if condition and state.paused_at is None:
-            pause_scheduler(state, condition, reason, at=_now())
+            pause_scheduler(state, condition, reason, at=utc_now())
             logger.error("paper curation dispatch paused condition=%s", condition)
 
     @staticmethod
@@ -474,7 +474,7 @@ class CurationJobLifecycle:
             )
             if evals_done is not None:
                 workflow.status = "completed"
-                workflow.finished_at = workflow.finished_at or _now()
+                workflow.finished_at = workflow.finished_at or utc_now()
                 return
             workflow.status = "running"
             exists = (
@@ -505,11 +505,11 @@ class CurationJobLifecycle:
                 )
             elif workflow.evals_satisfied_by_job_id is not None:
                 workflow.status = "completed"
-                workflow.finished_at = _now()
+                workflow.finished_at = utc_now()
         elif row.status == "completed" and row.kind == "add-evals":
             self._merge_external_release(db, workflow, row.paper_id)
             workflow.status = "completed"
-            workflow.finished_at = _now()
+            workflow.finished_at = utc_now()
             if workflow.policy_version != EXTERNAL_PAPER_POLICY_VERSION:
                 self._release_canary_backlog(db, workflow.policy_version, settings)
         elif row.status == "failed":
@@ -545,11 +545,11 @@ class CurationJobLifecycle:
             else:
                 workflow.status = "partial" if row.kind == "add-evals" else "failed"
                 workflow.error = row.error
-                workflow.finished_at = _now()
+                workflow.finished_at = utc_now()
         elif row.status == "canceled":
             workflow.status = "canceled"
             workflow.error = "Canceled by an administrator"
-            workflow.finished_at = _now()
+            workflow.finished_at = utc_now()
 
     def _release_canary_backlog(
         self, db: Session, policy_version: str, settings: Settings
@@ -626,7 +626,7 @@ class CurationJobLifecycle:
                 job_id=row.hf_job_id, namespace=settings.codex_jobs_namespace
             )
         row.status = "canceled"
-        row.finished_at = _now()
+        row.finished_at = utc_now()
         self._fail_release_signal(db, row)
         self._advance_workflow(db, row, settings)
         db.commit()

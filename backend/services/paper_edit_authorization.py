@@ -13,7 +13,8 @@ from backend.services.catalog_errors import (
     CatalogPermissionError,
     CatalogRateLimitError,
 )
-from backend.services.paper_edit_access import PaperEditAccess, token_hash, utc
+from backend.services.paper_edit_access import PaperEditAccess, token_hash
+from backend.utils.time import as_utc
 
 
 class PaperEditAuthorizationService:
@@ -74,7 +75,7 @@ class PaperEditAuthorizationService:
 
     def details(self, authorization_id: uuid.UUID) -> dict:
         row = self.db.get(PaperEditAuthorization, authorization_id)
-        if row is None or row.revoked_at or utc(row.expires_at) <= datetime.now(UTC):
+        if row is None or row.revoked_at or as_utc(row.expires_at) <= datetime.now(UTC):
             raise CatalogNotFoundError(
                 "Authorization expired or revoked; start again in the CLI"
             )
@@ -102,7 +103,7 @@ class PaperEditAuthorizationService:
             row is None
             or row.revoked_at
             or row.approved_at
-            or utc(row.expires_at) <= now
+            or as_utc(row.expires_at) <= now
         ):
             raise CatalogPermissionError("Authorization already used or expired")
         row.hf_subject, row.username = actor["hf_subject"], actor["username"]
@@ -117,7 +118,7 @@ class PaperEditAuthorizationService:
             )
         )
         now = datetime.now(UTC)
-        if row is None or row.revoked_at or utc(row.expires_at) <= now:
+        if row is None or row.revoked_at or as_utc(row.expires_at) <= now:
             raise CatalogPermissionError("Authorization expired or revoked")
         if not row.hf_subject:
             return {"status": "authorization_pending"}
@@ -129,7 +130,11 @@ class PaperEditAuthorizationService:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if row.revoked_at or row.token_hash or utc(row.expires_at) <= datetime.now(UTC):
+        if (
+            row.revoked_at
+            or row.token_hash
+            or as_utc(row.expires_at) <= datetime.now(UTC)
+        ):
             raise CatalogPermissionError(
                 "Authorization already exchanged, revoked, or expired"
             )

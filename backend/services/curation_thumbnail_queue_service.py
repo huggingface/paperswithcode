@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from backend.services.paper_thumbnail_service import (
     publish_supplied_paper_thumbnail,
     regenerate_paper_thumbnail,
 )
+from backend.utils.time import utc_now
 
 TERMINAL_THUMBNAIL_STATUSES = {"succeeded", "failed"}
 MAX_THUMBNAIL_ERROR_LENGTH = 4_000
@@ -21,14 +22,10 @@ DEFAULT_STALE_AFTER = timedelta(minutes=15)
 THUMBNAIL_WORKER_FAILURE_PREFIX = "Thumbnail worker failed"
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def queue_thumbnail(row: PaperCurationJob) -> None:
     """Reset one curation row to a fresh durable thumbnail request."""
     row.thumbnail_status = "queued"
-    row.thumbnail_requested_at = _now()
+    row.thumbnail_requested_at = utc_now()
     row.thumbnail_claimed_at = None
     row.thumbnail_finished_at = None
     row.thumbnail_attempt_count = 0
@@ -119,7 +116,7 @@ class CurationThumbnailQueueService:
         stale_after: timedelta = DEFAULT_STALE_AFTER,
         exclude_job_ids: set | None = None,
     ) -> ThumbnailClaim | None:
-        cutoff = _now() - stale_after
+        cutoff = utc_now() - stale_after
         statuses = [PaperCurationJob.thumbnail_status == "queued"]
         statuses.append(
             (PaperCurationJob.thumbnail_status == "processing")
@@ -146,7 +143,7 @@ class CurationThumbnailQueueService:
         if paper_id is None:
             raise RuntimeError("Thumbnail request has no target paper")
         row.thumbnail_status = "processing"
-        row.thumbnail_claimed_at = _now()
+        row.thumbnail_claimed_at = utc_now()
         row.thumbnail_finished_at = None
         row.thumbnail_attempt_count += 1
         row.thumbnail_error = None
@@ -162,7 +159,7 @@ class CurationThumbnailQueueService:
         if row is None or row.thumbnail_status != "processing":
             return
         row.thumbnail_status = "succeeded" if result.success else "failed"
-        row.thumbnail_finished_at = _now()
+        row.thumbnail_finished_at = utc_now()
         row.thumbnail_url = result.thumbnail_url
         if result.previous:
             row.thumbnail_previous_width = result.previous.width
@@ -191,7 +188,7 @@ class CurationThumbnailQueueService:
             return
         detail = " ".join(str(exc).split())
         row.thumbnail_status = "failed"
-        row.thumbnail_finished_at = _now()
+        row.thumbnail_finished_at = utc_now()
         row.thumbnail_error = (
             f"{THUMBNAIL_WORKER_FAILURE_PREFIX} ({type(exc).__name__})"
             + (f": {detail}" if detail else ".")

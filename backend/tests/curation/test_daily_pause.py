@@ -27,7 +27,7 @@ def test_daily_pause_recovery(
     monkeypatch, condition, days, enabled, threshold, tokens, cleared
 ):
     now = datetime(2026, 10, 9, 0, 1, tzinfo=UTC)
-    monkeypatch.setattr(curation_usage_budget, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     monkeypatch.setattr(
         service.CodexPaperJobService,
         "_scheduled_usage_snapshot",
