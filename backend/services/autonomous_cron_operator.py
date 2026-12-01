@@ -80,6 +80,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     ),
     "sync_artificial_analysis": (
         "backend/services/artificial_analysis_sync_service.py",
+        "backend/services/artificial_analysis_board.py",
         "backend/services/artificial_analysis_tts_sync_service.py",
         "backend/services/artificial_analysis_decision_sync_service.py",
         "backend/services/carbon_board_syncs.py",
