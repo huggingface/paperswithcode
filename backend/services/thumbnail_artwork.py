@@ -24,7 +24,20 @@ MIN_ARTWORK_ASPECT = 1 / 3
 MAX_ARTWORK_PIXELS = 40_000_000
 TRANSPARENT_BACKGROUND = (248, 247, 251)
 
-GENERIC_ARTWORK_PATH = re.compile(r"logo|/cover(?:-hires)?/(?:journal|book)/", re.I)
+GENERIC_ARTWORK_PATH = re.compile(
+    r"logo|favicon|apple-touch-icon|zenodo-og|/cover(?:-hires)?/(?:journal|book)/",
+    re.I,
+)
+GENERIC_ARTWORK_HOSTS = frozenset(
+    {
+        "opengraph.githubassets.com",
+        "repository-images.githubusercontent.com",
+        "avatars.githubusercontent.com",
+        "cdn-thumbnails.huggingface.co",
+        "cdn-avatars.huggingface.co",
+        "localhost",
+    }
+)
 
 ARTWORK_META_KEYS = (
     "og:image:secure_url",
@@ -33,6 +46,24 @@ ARTWORK_META_KEYS = (
     "twitter:image",
     "twitter:image:src",
 )
+
+
+def is_generic_artwork_url(url: str) -> bool:
+    """Whether the URL names a site-wide card rather than paper artwork."""
+    parsed = urlsplit(url)
+    return (
+        parsed.scheme not in {"http", "https"}
+        or (parsed.hostname or "") in GENERIC_ARTWORK_HOSTS
+        or bool(GENERIC_ARTWORK_PATH.search(parsed.path))
+    )
+
+
+def site_root_url(page_url: str) -> str | None:
+    """Return the page's site homepage, or None when the page is the homepage."""
+    parsed = urlsplit(page_url)
+    if parsed.path in {"", "/"} and not parsed.query:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}/"
 
 
 def find_page_artwork_urls(html: str, page_url: str) -> list[str]:
@@ -49,12 +80,7 @@ def find_page_artwork_urls(html: str, page_url: str) -> list[str]:
     for key in ARTWORK_META_KEYS:
         for content in found[key]:
             url = urljoin(page_url, content)
-            parsed = urlsplit(url)
-            if (
-                parsed.scheme in {"http", "https"}
-                and not GENERIC_ARTWORK_PATH.search(parsed.path)
-                and url not in urls
-            ):
+            if not is_generic_artwork_url(url) and url not in urls:
                 urls.append(url)
     return urls
 

@@ -5,9 +5,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from PIL import Image
 from sqlalchemy.orm import Session
+
+from backend.models.database import Paper
 
 from backend.services.thumbnail_service import (
     EXPECTED_THUMBNAIL_WIDTH,
@@ -165,6 +168,62 @@ async def regenerate_paper_thumbnail(
         thumbnail_url=thumbnail_url,
         expected_size=expected_size,
         force=force,
+        success=not warnings,
+        warnings=tuple(warnings),
+    )
+
+
+SUPPLIED_SOURCE_PREFIXES = {"pdf": "source_pdf", "artwork": "source_art"}
+CUSTOM_THUMBNAIL_PATH = "/api/thumbnails/custom/"
+
+
+def _current_custom_thumbnail(
+    service: ThumbnailService, thumbnail_url: str | None
+) -> Path | None:
+    path = urlsplit(thumbnail_url or "").path
+    if not path.startswith(CUSTOM_THUMBNAIL_PATH):
+        return None
+    return service.get_local_custom_thumbnail_path(
+        path.removeprefix(CUSTOM_THUMBNAIL_PATH)
+    )
+
+
+async def publish_supplied_paper_thumbnail(
+    db: Session,
+    paper_id: int,
+    *,
+    kind: str,
+    url: str,
+    service: ThumbnailService | None = None,
+) -> PaperThumbnailResult:
+    """Render an official PDF or artwork URL and publish it content-addressed."""
+    paper = db.get(Paper, paper_id)
+    if paper is None:
+        raise ValueError(f"Paper {paper_id} not found")
+    if paper.source != "external":
+        raise ValueError(f"Paper {paper_id} is not an external paper")
+    thumbnail_service = service or ThumbnailService()
+    previous = describe_thumbnail(
+        _current_custom_thumbnail(thumbnail_service, paper.thumbnail_url)
+    )
+    image = await thumbnail_service.render_supplied_source(kind, url)
+    filename = thumbnail_service.publish_content_addressed(
+        image, f"paper_{paper.id}_{SUPPLIED_SOURCE_PREFIXES[kind]}"
+    )
+    thumbnail_url = build_custom_thumbnail_url(filename)
+    paper.thumbnail_url = thumbnail_url
+    db.commit()
+    generated = describe_thumbnail(thumbnail_service._get_active_cache_path(filename))
+    warnings = [] if generated.valid else ["thumbnail failed JPEG validation"]
+    return PaperThumbnailResult(
+        paper_id=paper.id,
+        arxiv_id=paper.arxiv_id,
+        source=paper.source,
+        previous=previous,
+        generated=generated,
+        thumbnail_url=thumbnail_url,
+        expected_size=(EXPECTED_THUMBNAIL_WIDTH, generated.height),
+        force=True,
         success=not warnings,
         warnings=tuple(warnings),
     )

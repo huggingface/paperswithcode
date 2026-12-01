@@ -174,6 +174,7 @@ def test_context_projection_preserves_the_worker_payload():
         arxiv_id="2601.00001",
         source="arxiv",
         source_url=None,
+        conference_url_pdf=None,
         date_published=datetime(2026, 1, 1, tzinfo=UTC),
         urls_extracted=True,
         thumbnail_url="/thumbnails/42.jpg",
@@ -221,6 +222,7 @@ def test_context_projection_preserves_the_worker_payload():
         "arxiv_id": "2601.00001",
         "source": "arxiv",
         "source_url": None,
+        "conference_url_pdf": None,
         "markdown_expected": False,
         "date_published": datetime(2026, 1, 1, tzinfo=UTC),
         "urls_extracted": True,
@@ -1598,6 +1600,7 @@ def test_context_expects_page_markdown_for_external_enrich_and_add_evals(
         arxiv_id="2601.00001" if source == "arxiv" else None,
         source=source,
         source_url="https://openai.com/index/introducing-gpt-6-1-terra",
+        conference_url_pdf=None,
         date_published=None,
         urls_extracted=False,
         thumbnail_url=None,
@@ -1734,3 +1737,84 @@ def test_one_result_per_leaderboard_error_separates_stored_and_submitted_rows(
     assert "Already stored before this proposal: [(77, 'Small Model')]" in message
     assert "Submitted by this proposal: ['Large Model']" in message
     assert "90" not in message
+
+
+def _artwork_source():
+    return {
+        "kind": "artwork",
+        "url": "https://example.com/hero.png",
+        "evidence_url": "https://example.com/release",
+    }
+
+
+def test_enrichment_that_hands_off_artwork_is_applied(monkeypatch):
+    state = {"paper_id": 42}
+
+    row, result = _apply_enrichment_with_projections(
+        monkeypatch,
+        EnrichPaperMutation(thumbnail_source=_artwork_source()),
+        state,
+        dict(state),
+    )
+
+    assert result["status"] == "applied"
+
+
+@pytest.mark.parametrize(
+    "extra", [{"regenerate_thumbnail": True}, {"thumbnail_url": "/x.jpg"}]
+)
+def test_thumbnail_source_excludes_other_thumbnail_actions(extra):
+    with pytest.raises(ValueError, match="thumbnail_source cannot be combined"):
+        EnrichPaperMutation(thumbnail_source=_artwork_source(), **extra)
+
+
+def test_thumbnail_source_requires_public_urls():
+    with pytest.raises(ValueError):
+        EnrichPaperMutation(
+            thumbnail_source={**_artwork_source(), "url": "file:///etc/passwd"}
+        )
+
+
+@pytest.mark.parametrize("source, queued", [("external", True), ("arxiv", False)])
+def test_thumbnail_source_queues_thumbnail_work_only_for_external_papers(
+    monkeypatch, source, queued
+):
+    paper = SimpleNamespace(id=42, source=source, thumbnail_url=None)
+    service = CodexCurationCallbackService(
+        SimpleNamespace(get=lambda *_args: paper),
+        evaluation_service=SimpleNamespace(),
+        association_service=SimpleNamespace(),
+    )
+    calls = []
+    monkeypatch.setattr(
+        "backend.services.codex_curation_callback_service.queue_thumbnail",
+        calls.append,
+    )
+    row = SimpleNamespace(paper_id=42, trigger="admin")
+    body = ApplyMutationRequest(
+        enrich=EnrichPaperMutation(thumbnail_source=_artwork_source())
+    )
+
+    if queued:
+        service._apply_enrichment(row, body)
+        assert calls == [row]
+    else:
+        with pytest.raises(ValueError, match="only accepted for external papers"):
+            service._apply_enrichment(row, body)
+        assert calls == []
+
+
+def test_scheduled_enrichment_must_not_hand_off_artwork():
+    with pytest.raises(ValueError, match="must not request thumbnail work"):
+        _scheduled_policy(
+            _service(SimpleNamespace(get=lambda *_args: object()), SimpleNamespace()),
+            SimpleNamespace(
+                kind="enrich-paper",
+                paper_id=42,
+                trigger="hf-daily-cron",
+                trace_status="disabled",
+            ),
+            ApplyMutationRequest(
+                enrich=EnrichPaperMutation(thumbnail_source=_artwork_source())
+            ),
+        )

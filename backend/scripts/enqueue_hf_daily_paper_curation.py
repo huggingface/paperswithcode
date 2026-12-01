@@ -17,7 +17,9 @@ from backend.services.codex_add_evals_service import CanaryDispatchFailed
 from backend.models.database import PaperCurationJob
 from backend.services.curation_trace_service import CurationTraceService
 from backend.services.external_paper_curation_service import (
+    THUMBNAIL_ARTWORK_DAILY_CAP,
     backfill_external_paper_curation,
+    enqueue_missing_thumbnail_artwork,
 )
 from backend.services.hf_daily_curation_service import (
     CurationRetryConflict,
@@ -108,6 +110,12 @@ def main() -> int:
         help="queue curation for external papers created in the last DAYS "
         "days that never had a curation job (bounded by --limit, default 20)",
     )
+    action.add_argument(
+        "--queue-thumbnail-artwork",
+        action="store_true",
+        help="queue external papers still without a thumbnail to an artwork "
+        f"agent (at most --limit per 24 hours, default {THUMBNAIL_ARTWORK_DAILY_CAP})",
+    )
     parser.add_argument("--reason")
     args = parser.parse_args()
     session = get_database_session()
@@ -121,6 +129,15 @@ def main() -> int:
                 db,
                 days=args.backfill_external_days,
                 limit=args.limit or 20,
+                dry_run=args.dry_run,
+                settings=service.settings,
+            )
+            if not args.dry_run:
+                service.job_service.dispatch_next(db, service.settings)
+        elif args.queue_thumbnail_artwork:
+            result = enqueue_missing_thumbnail_artwork(
+                db,
+                daily_cap=args.limit or THUMBNAIL_ARTWORK_DAILY_CAP,
                 dry_run=args.dry_run,
                 settings=service.settings,
             )

@@ -90,6 +90,8 @@ SCHEDULED_HEALTH_PAUSES = frozenset(
 )
 EXTERNAL_PAPER_POLICY_VERSION = "external-paper-v1"
 EXTERNAL_PAPER_MAX_ACTIVE = 2
+THUMBNAIL_ARTWORK_POLICY_VERSION = "thumbnail-artwork-v1"
+THUMBNAIL_ARTWORK_MAX_ACTIVE = 1
 NEW_BENCHMARK_POLICY_PREFIX = "new-benchmark-"
 NEW_BENCHMARK_MAX_ACTIVE = 2
 JobStatus = Literal[
@@ -940,6 +942,15 @@ class CodexPaperJobService:
             if external_active >= EXTERNAL_PAPER_MAX_ACTIVE:
                 admin_rows = admin_rows.filter(
                     PaperCurationJob.policy_version != EXTERNAL_PAPER_POLICY_VERSION
+                )
+            artwork_active = sum(
+                getattr(item, "policy_version", None)
+                == THUMBNAIL_ARTWORK_POLICY_VERSION
+                for item in active
+            )
+            if artwork_active >= THUMBNAIL_ARTWORK_MAX_ACTIVE:
+                admin_rows = admin_rows.filter(
+                    PaperCurationJob.policy_version != THUMBNAIL_ARTWORK_POLICY_VERSION
                 )
             new_benchmark_active = sum(
                 (getattr(item, "policy_version", None) or "").startswith(

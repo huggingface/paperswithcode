@@ -124,6 +124,7 @@ def _queue_row(**overrides):
         "thumbnail_generated_height": None,
         "thumbnail_warnings": None,
         "thumbnail_error": None,
+        "proposal": None,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -462,3 +463,56 @@ def test_deployment_keeps_thumbnail_mutation_out_of_web_service():
     assert "--uid=pwc-cron --gid=pwc-cron" in installer
     assert "pwc-curation-thumbnails.timer" in installer
     assert '"enable", "--now"' not in installer
+
+
+def test_claim_carries_the_agent_supplied_source():
+    source = {
+        "kind": "pdf",
+        "url": "https://arxiv.org/pdf/2601.00001",
+        "evidence_url": "https://arxiv.org/abs/2601.00001",
+    }
+    row = _queue_row(proposal={"enrich": {"thumbnail_source": source}})
+    db = _Database(row=row, query_rows=[row])
+
+    claim = CurationThumbnailQueueService().claim_next(db)
+
+    assert claim == ThumbnailClaim(job_id=row.id, paper_id=42, source=source)
+
+
+def test_worker_publishes_the_supplied_source_instead_of_regenerating(monkeypatch):
+    from backend.services import curation_thumbnail_queue_service as queue_module
+
+    row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
+    db = _Database(row=row)
+    result = SimpleNamespace(
+        success=True,
+        thumbnail_url="/api/thumbnails/custom/paper_42_source_art_abc.jpg?fit=fit9",
+        previous=None,
+        generated=SimpleNamespace(width=400, height=550),
+        warnings=(),
+    )
+    published = []
+
+    async def publish(_db, paper_id, *, kind, url):
+        published.append((paper_id, kind, url))
+        return result
+
+    async def regenerate(*_args, **_kwargs):
+        raise AssertionError("supplied sources must not re-run the automatic path")
+
+    monkeypatch.setattr(queue_module, "publish_supplied_paper_thumbnail", publish)
+    monkeypatch.setattr(queue_module, "regenerate_paper_thumbnail", regenerate)
+    asyncio.run(
+        CurationThumbnailQueueService().process_claim(
+            db,
+            ThumbnailClaim(
+                job_id=row.id,
+                paper_id=42,
+                source={"kind": "artwork", "url": "https://example.com/a.png"},
+            ),
+        )
+    )
+
+    assert published == [(42, "artwork", "https://example.com/a.png")]
+    assert row.thumbnail_status == "succeeded"
+    assert row.thumbnail_url == result.thumbnail_url

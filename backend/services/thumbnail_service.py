@@ -9,9 +9,11 @@ This service handles:
 - Serving cached thumbnails
 """
 
+import hashlib
 import logging
 import re
 import time
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -31,7 +33,9 @@ from backend.services.safe_outbound_http_service import (
 from backend.services.thumbnail_artwork import (
     compose_artwork_thumbnail,
     find_page_artwork_urls,
+    is_generic_artwork_url,
     load_artwork_image,
+    site_root_url,
 )
 from backend.utils.biorxiv import (
     download_biorxiv_pdf_bytes,
@@ -331,14 +335,12 @@ async def fetch_page_artwork(source_url: str) -> Image.Image | None:
 
     html = page.body.decode("utf-8", errors="replace")
     candidates = find_page_artwork_urls(html, page.url)
+    if candidates:
+        site_defaults = await _site_default_artwork_urls(page.url)
+        candidates = [url for url in candidates if url not in site_defaults]
     for artwork_url in candidates[:MAX_EXTERNAL_ARTWORK_CANDIDATES]:
         try:
-            artwork = await fetch_public_resource(
-                artwork_url,
-                allowed_content_types=EXTERNAL_ARTWORK_CONTENT_TYPES,
-                max_bytes=EXTERNAL_ARTWORK_MAX_BYTES,
-                timeout_seconds=EXTERNAL_ARTWORK_TIMEOUT_SECONDS,
-            )
+            artwork = await _fetch_artwork(artwork_url)
         except SafeOutboundHttpError as exc:
             if is_transient_fetch_error(exc):
                 raise ThumbnailGenerationError(
@@ -349,6 +351,34 @@ async def fetch_page_artwork(source_url: str) -> Image.Image | None:
         if image is not None:
             return image
     return None
+
+
+async def _fetch_artwork(url: str):
+    return await fetch_public_resource(
+        url,
+        allowed_content_types=EXTERNAL_ARTWORK_CONTENT_TYPES,
+        max_bytes=EXTERNAL_ARTWORK_MAX_BYTES,
+        timeout_seconds=EXTERNAL_ARTWORK_TIMEOUT_SECONDS,
+    )
+
+
+async def _site_default_artwork_urls(page_url: str) -> set[str]:
+    """Social images the site's homepage declares: a site-wide card, not art."""
+    root_url = site_root_url(page_url)
+    if root_url is None:
+        return set()
+    try:
+        root = await fetch_public_resource(
+            root_url,
+            allowed_content_types=EXTERNAL_PAGE_CONTENT_TYPES,
+            max_bytes=EXTERNAL_PAGE_MAX_BYTES,
+            timeout_seconds=EXTERNAL_ARTWORK_TIMEOUT_SECONDS,
+        )
+    except SafeOutboundHttpError:
+        return set()
+    return set(
+        find_page_artwork_urls(root.body.decode("utf-8", errors="replace"), root.url)
+    )
 
 
 class ThumbnailService:
@@ -834,6 +864,45 @@ class ThumbnailService:
         self._save_thumbnail(thumbnail, cache_path)
         self._upload_to_bucket(cache_path, filename)
         return cache_path
+
+    async def render_supplied_source(self, kind: str, url: str) -> Image.Image:
+        """
+        Render an agent-supplied official source onto a portrait card.
+
+        `pdf` renders the first page of a direct PDF; `artwork` composes an
+        official image. Unusable or generic sources raise
+        `ThumbnailUnavailableError`; fetch failures propagate.
+        """
+        if kind == "pdf":
+            pdf_content = await self._download_external_pdf(url, known_pdf=True)
+            if pdf_content is None:
+                raise ThumbnailUnavailableError(f"{url} did not serve a PDF")
+            return self._convert_pdf_to_thumbnail(pdf_content)
+        if is_generic_artwork_url(url):
+            raise ThumbnailUnavailableError(f"{url} is a generic site or repo card")
+        artwork = await _fetch_artwork(url)
+        image = load_artwork_image(artwork.body)
+        if image is None:
+            raise ThumbnailUnavailableError(
+                f"{url} is not an image of usable size and shape"
+            )
+        return compose_artwork_thumbnail(image)
+
+    def publish_content_addressed(self, image: Image.Image, prefix: str) -> str:
+        """Save and upload a card as `<prefix>_<sha12>.jpg`; return the filename."""
+        buffer = BytesIO()
+        image.convert("RGB").save(
+            buffer, "JPEG", quality=self.thumbnail_quality, optimize=True
+        )
+        raw = buffer.getvalue()
+        filename = f"{prefix}_{hashlib.sha256(raw).hexdigest()[:12]}.jpg"
+        self.validate_custom_filename(filename)
+        cache_path = self._get_active_cache_path(filename)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_bytes(raw)
+        cache_path.chmod(0o644)
+        self._upload_to_bucket(cache_path, filename)
+        return filename
 
     def get_thumbnail_url(self, arxiv_id: str, version: str = "v1") -> Optional[str]:
         """

@@ -10,7 +10,10 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper, PaperCurationJob
-from backend.services.paper_thumbnail_service import regenerate_paper_thumbnail
+from backend.services.paper_thumbnail_service import (
+    publish_supplied_paper_thumbnail,
+    regenerate_paper_thumbnail,
+)
 
 TERMINAL_THUMBNAIL_STATUSES = {"succeeded", "failed"}
 MAX_THUMBNAIL_ERROR_LENGTH = 4_000
@@ -92,10 +95,16 @@ def serialize_thumbnail(row: PaperCurationJob) -> dict:
     }
 
 
+def supplied_thumbnail_source(row: PaperCurationJob) -> dict | None:
+    """The official PDF or artwork the agent handed off with its enrichment."""
+    return ((row.proposal or {}).get("enrich") or {}).get("thumbnail_source")
+
+
 @dataclass(frozen=True)
 class ThumbnailClaim:
     job_id: object
     paper_id: int
+    source: dict | None = None
 
 
 class CurationThumbnailQueueService:
@@ -141,7 +150,11 @@ class CurationThumbnailQueueService:
         row.thumbnail_attempt_count += 1
         row.thumbnail_error = None
         db.commit()
-        return ThumbnailClaim(job_id=row.id, paper_id=int(paper_id))
+        return ThumbnailClaim(
+            job_id=row.id,
+            paper_id=int(paper_id),
+            source=supplied_thumbnail_source(row),
+        )
 
     def succeed(self, db: Session, claim: ThumbnailClaim, result) -> None:
         row = db.get(PaperCurationJob, claim.job_id)
@@ -178,9 +191,17 @@ class CurationThumbnailQueueService:
 
     async def process_claim(self, db: Session, claim: ThumbnailClaim) -> None:
         try:
-            result = await regenerate_paper_thumbnail(
-                db, str(claim.paper_id), force=True
-            )
+            if claim.source is not None:
+                result = await publish_supplied_paper_thumbnail(
+                    db,
+                    claim.paper_id,
+                    kind=claim.source["kind"],
+                    url=claim.source["url"],
+                )
+            else:
+                result = await regenerate_paper_thumbnail(
+                    db, str(claim.paper_id), force=True
+                )
         except Exception as exc:  # noqa: BLE001 - every worker failure must persist
             db.rollback()
             self.fail(db, claim, exc)

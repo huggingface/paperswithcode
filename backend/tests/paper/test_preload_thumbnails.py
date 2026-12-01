@@ -351,6 +351,7 @@ def test_process_paper_passes_title_and_pdf_url_for_external_papers(tmp_path: Pa
     job = _make_job(cache_dir=tmp_path)
     job.dry_run = False
     job._persist_external_thumbnail_url = MagicMock()
+    job._artwork_agent_owns = MagicMock(return_value=False)
 
     thumbnail_service = MagicMock()
     thumbnail_service._get_active_cache_path.return_value = tmp_path / "missing.jpg"
@@ -383,6 +384,29 @@ def test_process_paper_passes_title_and_pdf_url_for_external_papers(tmp_path: Pa
     assert status == "generated"
     assert captured["title"] == "A Speech Paper"
     assert captured["pdf_url"] == "https://www.isca-archive.org/x/paper.pdf"
+    job._artwork_agent_owns.assert_called_once_with(7)
+
+
+def test_process_paper_leaves_papers_an_artwork_agent_owns(tmp_path: Path):
+    from scripts.daily.preload_thumbnails import Candidate, ThumbnailPreloadJob
+
+    job = _make_job(cache_dir=tmp_path)
+    job.dry_run = False
+    job._artwork_agent_owns = MagicMock(return_value=True)
+    thumbnail_service = MagicMock()
+
+    import asyncio
+
+    status = asyncio.run(
+        ThumbnailPreloadJob._process_paper(
+            job,
+            thumbnail_service,
+            Candidate(7, None, "external", source_url="https://openreview.net/x"),
+        )
+    )
+
+    assert status == "agent"
+    thumbnail_service.generate_external_thumbnail.assert_not_called()
 
 
 def test_iter_trending_ranks_this_week_first_then_all_time(monkeypatch):

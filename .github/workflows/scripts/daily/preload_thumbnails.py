@@ -33,7 +33,8 @@ Priority modes (selected via --priority):
   and medRxiv papers use the bioRxiv API plus Europe PMC / S3 TDM mirrors;
   other source pages use their social preview artwork (`og:image` /
   `twitter:image`). Papers with neither are counted as unavailable and
-  get no image.
+  get no image; after two days the daily artwork queue hands them to a
+  curation agent. Papers whose artwork job is live are left to it.
 
 The local cache is the source of truth for "do we have this thumbnail" during
 backfills: candidates whose .jpg already exists on disk are skipped without any
@@ -65,6 +66,9 @@ from sqlalchemy import and_, or_, text
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import Paper as DBPaper
+from backend.services.external_paper_curation_service import (
+    has_live_thumbnail_artwork_job,
+)
 from backend.services.paper_service import PaperService
 from backend.services.paper_trending_rank_service import trending_week_window
 from backend.services.thumbnail_service import (
@@ -192,6 +196,7 @@ class ThumbnailPreloadJob(CronJobBase):
         self.would_generate = 0
         self.failures = 0
         self.unavailable = 0
+        self.left_to_agent = 0
         self.stopped_at_runtime_budget = False
 
     def _validate_settings(self) -> None:
@@ -613,12 +618,24 @@ class ThumbnailPreloadJob(CronJobBase):
 
         return raw
 
+    def _artwork_agent_owns(self, paper_id: int) -> bool:
+        session = db_manager.session_local()
+        try:
+            return has_live_thumbnail_artwork_job(session, paper_id)
+        finally:
+            session.close()
+
     async def _process_paper(
         self,
         thumbnail_service: ThumbnailService,
         candidate: Candidate,
     ) -> str:
-        """Process one paper, returning a status: cached | generated | dry_run | failed."""
+        """Process one paper: cached | generated | dry_run | agent | failed.
+
+        External papers an artwork agent is working on are left to it.
+        """
+        if not candidate.arxiv_id and self._artwork_agent_owns(candidate.paper_id):
+            return "agent"
         filename = self._candidate_thumbnail_filename(candidate)
         active_cache_path = thumbnail_service._get_active_cache_path(filename)
         local_exists = active_cache_path.exists()
@@ -759,6 +776,8 @@ class ThumbnailPreloadJob(CronJobBase):
                     )
                 elif status == "dry_run":
                     self.would_generate += 1
+                elif status == "agent":
+                    self.left_to_agent += 1
 
             if self.candidates_seen % self.batch_size == 0:
                 elapsed = time.time() - start
@@ -819,6 +838,7 @@ class ThumbnailPreloadJob(CronJobBase):
         self.logger.info("  - Generated:       %d", self.generated)
         self.logger.info("  - Would generate:  %d", self.would_generate)
         self.logger.info("  - Unavailable:     %d", self.unavailable)
+        self.logger.info("  - Left to agent:   %d", self.left_to_agent)
         self.logger.info("  - Failures:        %d", self.failures)
         self.logger.info(
             "THUMBNAIL_PRELOAD_SUMMARY %s",
@@ -829,6 +849,7 @@ class ThumbnailPreloadJob(CronJobBase):
                     "generated": self.generated,
                     "would_generate": self.would_generate,
                     "unavailable_documents": self.unavailable,
+                    "left_to_artwork_agent": self.left_to_agent,
                     "failed_downloads": self.failures,
                     "stopped_at_runtime_budget": self.stopped_at_runtime_budget,
                 }

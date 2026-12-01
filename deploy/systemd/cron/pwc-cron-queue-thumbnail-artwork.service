@@ -1,0 +1,13 @@
+[Unit]
+Description=Queue external papers without a thumbnail to an artwork agent daily
+After=network-online.target postgresql@16-main.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pwc-cron-throttled enqueue_hf_daily_paper_curation --queue-thumbnail-artwork
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/paperswithcode/cron-slots

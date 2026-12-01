@@ -117,6 +117,7 @@ from backend.models.curation import (
     CurationLink as CurationLink,
     CurationTraceFinalizeRequest as CurationTraceFinalizeRequest,
     CurationTracePreapplyRequest as CurationTracePreapplyRequest,
+    CurationThumbnailSource as CurationThumbnailSource,
     EnrichPaperMutation as EnrichPaperMutation,
     ExternalPaperProposal as ExternalPaperProposal,
     ModelReleaseProposal as ModelReleaseProposal,
