@@ -18,6 +18,7 @@ from backend.services.paper_thumbnail_service import (
 TERMINAL_THUMBNAIL_STATUSES = {"succeeded", "failed"}
 MAX_THUMBNAIL_ERROR_LENGTH = 4_000
 DEFAULT_STALE_AFTER = timedelta(minutes=15)
+THUMBNAIL_WORKER_FAILURE_PREFIX = "Thumbnail worker failed"
 
 
 def _now() -> datetime:
@@ -174,6 +175,14 @@ class CurationThumbnailQueueService:
             if result.success
             else "Thumbnail generation completed but validation failed."
         )
+        if (
+            result.success
+            and row.status == "failed"
+            and row.parent_workflow_id is None
+            and (row.error or "").startswith(THUMBNAIL_WORKER_FAILURE_PREFIX)
+        ):
+            row.status = "completed"
+            row.error = None
         db.commit()
 
     def fail(self, db: Session, claim: ThumbnailClaim, exc: Exception) -> None:
@@ -184,7 +193,7 @@ class CurationThumbnailQueueService:
         row.thumbnail_status = "failed"
         row.thumbnail_finished_at = _now()
         row.thumbnail_error = (
-            f"Thumbnail worker failed ({type(exc).__name__})"
+            f"{THUMBNAIL_WORKER_FAILURE_PREFIX} ({type(exc).__name__})"
             + (f": {detail}" if detail else ".")
         )[:MAX_THUMBNAIL_ERROR_LENGTH]
         db.commit()
