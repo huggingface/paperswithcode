@@ -85,8 +85,16 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "update_github_stars": ("backend/services/repository_service.py",),
     "update_citations": ("backend/services/paper_service.py",),
     "update_hf_artifacts": ("backend/services/hf_artifact_service.py",),
-    "sync_3d_arena": ("backend/services/three_d_arena_sync_service.py",),
-    "sync_tabarena": ("backend/services/tabarena_sync_service.py",),
+    "sync_3d_arena": (
+        "backend/services/three_d_arena_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
+    "sync_tabarena": (
+        "backend/services/tabarena_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_open_asr": ("backend/services/open_asr_sync_service.py",),
     "sync_mmteb_overall": ("backend/services/mmteb_sync_service.py",),
     "sync_mmeb_v2": ("backend/services/mmeb_sync_service.py",),
@@ -193,7 +201,11 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/live_leaderboard_sync.py",
     ),
     "sync_frontiercode": ("backend/services/frontiercode_sync_service.py",),
-    "sync_coarena": ("backend/services/coarena_sync_service.py",),
+    "sync_coarena": (
+        "backend/services/coarena_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_arc_prize": ("backend/services/arc_prize_sync_service.py",),
     "import_hf_daily_papers": ("backend/services/organization_sync_service.py",),
     "enqueue_hf_daily_paper_curation": (

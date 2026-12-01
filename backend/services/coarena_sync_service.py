@@ -1,145 +1,176 @@
-"""Synchronize CoArena's living computer-use agent leaderboard."""
+"""Live board for CoArena's living computer-use agent leaderboard.
+
+CoArena publishes a pairwise-preference Elo per rated model at
+https://coarena.ai/api/leaderboard. Exact upstream ids map to reviewed paper
+identities; the shared ``LiveLeaderboardSyncService`` publishes the rows.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+import json
+import re
+from dataclasses import dataclass
 from math import isfinite
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
 )
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-)
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
 
 COARENA_ENDPOINT = "https://coarena.ai/api/leaderboard"
 COARENA_SOURCE_URL = "https://coarena.ai/leaderboard"
 DATASET_SLUG = "coarena"
 TASK_SLUG = "computer-use-agents"
 METRIC_NAME = "Elo (live, external)"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("CoArena")
 MIN_EXPECTED_ENTRIES = 5
 MAX_EXPECTED_ENTRIES = 100
+MIN_SELECTED_ENTRIES = 10
 VALID_RATING_STATUSES = {"ranked", "provisional", "stable"}
+USER_AGENT = "paperswithcode-coarena-sync/1.0"
 
 
-@dataclass(frozen=True)
-class PaperIdentity:
-    arxiv_id: str | None = None
-    source_url: str | None = None
-    is_open: bool = False
-
-    def __post_init__(self) -> None:
-        if (self.arxiv_id is None) == (self.source_url is None):
-            raise ValueError("PaperIdentity requires exactly one stable identity")
-
-
-MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
-    "muse-wonder-1-0": PaperIdentity(
-        source_url="https://research.meta.ai/blog/muse-wonder", is_open=False
+MODEL_PAPER_IDENTITIES: dict[str, ModelIdentity] = {
+    "muse-wonder-1-0": ModelIdentity(
+        "Muse Wonder 1.0",
+        source_url="https://research.meta.ai/blog/muse-wonder",
+        is_open=False,
     ),
-    "gemini-4-argon-vertex": PaperIdentity(
+    "gemini-4-argon-vertex": ModelIdentity(
+        "Gemini 4 Argon",
         source_url=(
             "https://blog.google/innovation-and-ai/models-and-research/"
             "gemini-models/gemini-4-argon/"
         ),
         is_open=False,
     ),
-    "haiku-5-5": PaperIdentity(
-        source_url="https://www.anthropic.com/claude-haiku-5-5", is_open=False
+    "haiku-5-5": ModelIdentity(
+        "Claude Haiku 5.5",
+        source_url="https://www.anthropic.com/claude-haiku-5-5",
+        is_open=False,
     ),
-    "muse-spark-1-3-contributor": PaperIdentity(
-        source_url="https://research.meta.ai/blog/introducing-muse-spark-1-3"
+    "muse-spark-1-3-contributor": ModelIdentity(
+        "Muse Spark 1.3",
+        source_url="https://research.meta.ai/blog/introducing-muse-spark-1-3",
     ),
-    "gemini-3-8-flash": PaperIdentity(
+    "gemini-3-8-flash": ModelIdentity(
+        "Gemini 3.8 Flash",
         source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/",
         is_open=False,
     ),
-    "gpt-6-1-sol": PaperIdentity(
-        source_url="https://openai.com/index/introducing-gpt-6-1-sol/", is_open=False
+    "gpt-6-1-sol": ModelIdentity(
+        "GPT-6.1 Sol",
+        source_url="https://openai.com/index/introducing-gpt-6-1-sol/",
+        is_open=False,
     ),
-    "gpt-6-1-terra": PaperIdentity(
-        source_url="https://openai.com/index/introducing-gpt-6-1-terra", is_open=False
+    "gpt-6-1-terra": ModelIdentity(
+        "GPT-6.1 Terra",
+        source_url="https://openai.com/index/introducing-gpt-6-1-terra",
+        is_open=False,
     ),
-    "kimi-k3-1-pro": PaperIdentity(
-        source_url="https://www.kimi.com/blog/kimi-k3-1-pro", is_open=True
+    "kimi-k3-1-pro": ModelIdentity(
+        "Kimi K3.1 Pro",
+        source_url="https://www.kimi.com/blog/kimi-k3-1-pro",
+        is_open=True,
     ),
-    "opus-5-5": PaperIdentity(
-        source_url="https://www.anthropic.com/claude-opus-5-5", is_open=False
+    "opus-5-5": ModelIdentity(
+        "Claude Opus 5.5",
+        source_url="https://www.anthropic.com/claude-opus-5-5",
+        is_open=False,
     ),
-    "gpt-6-luna": PaperIdentity(
+    "gpt-6-luna": ModelIdentity(
+        "GPT-6 Luna",
         source_url="https://openai.com/index/introducing-gpt-6-sol-and-luna/",
         is_open=False,
     ),
-    "gpt-6-sol": PaperIdentity(
+    "gpt-6-sol": ModelIdentity(
+        "GPT-6 Sol",
         source_url="https://openai.com/index/introducing-gpt-6-sol-and-luna/",
         is_open=False,
     ),
-    "gpt-6-astra": PaperIdentity(
-        source_url="https://openai.com/index/gpt-6-astra/", is_open=False
+    "gpt-6-astra": ModelIdentity(
+        "GPT-6 Astra", source_url="https://openai.com/index/gpt-6-astra/", is_open=False
     ),
-    "fable-5-1": PaperIdentity(
+    "fable-5-1": ModelIdentity(
+        "Claude Fable 5.1",
         source_url="https://www.anthropic.com/claude-fable-and-mythos-5-1",
         is_open=False,
     ),
-    "grok-4-7": PaperIdentity(source_url="https://x.ai/news/grok-4-7", is_open=False),
-    "sonnet-5-5": PaperIdentity(
-        source_url="https://www.anthropic.com/claude-sonnet-5-5", is_open=False
+    "grok-4-7": ModelIdentity(
+        "Grok 4.7", source_url="https://x.ai/news/grok-4-7", is_open=False
     ),
-    "glm-5-3-flash": PaperIdentity(
-        source_url="https://z.ai/blog/glm-5.3-flash", is_open=True
+    "sonnet-5-5": ModelIdentity(
+        "Claude Sonnet 5.5",
+        source_url="https://www.anthropic.com/claude-sonnet-5-5",
+        is_open=False,
     ),
-    "mimo-v2-6-pro": PaperIdentity(arxiv_id="2610.11959", is_open=True),
-    "fable-5": PaperIdentity(
-        source_url="https://www.anthropic.com/news/claude-fable-5-mythos-5"
+    "glm-5-3-flash": ModelIdentity(
+        "GLM 5.3 Flash", source_url="https://z.ai/blog/glm-5.3-flash", is_open=True
     ),
-    "gemini-3-flash": PaperIdentity(
+    "mimo-v2-6-pro": ModelIdentity(
+        "MiMo V2.6 Pro", arxiv_id="2610.11959", is_open=True
+    ),
+    "fable-5": ModelIdentity(
+        "Claude Fable 5",
+        source_url="https://www.anthropic.com/news/claude-fable-5-mythos-5",
+    ),
+    "gemini-3-flash": ModelIdentity(
+        "Gemini 3 Flash",
         source_url=(
             "https://blog.google/innovation-and-ai/models-and-research/"
             "gemini-models/gemini-3-6-flash-3-5-flash-lite-3-5-flash-cyber/"
-        )
+        ),
     ),
-    "opus-5": PaperIdentity(source_url="https://www.anthropic.com/news/claude-opus-5"),
-    "gpt-5-6-sol": PaperIdentity(source_url="https://openai.com/index/gpt-5-6/"),
-    "grok-4-6": PaperIdentity(source_url="https://x.ai/news/grok-4-6"),
-    "qwen3p8-max": PaperIdentity(source_url="https://qwen.ai/blog?id=qwen3.8"),
-    "gpt-5-6-terra": PaperIdentity(source_url="https://openai.com/index/gpt-5-6/"),
-    "gemini-3-7-flash": PaperIdentity(
+    "opus-5": ModelIdentity(
+        "Claude Opus 5", source_url="https://www.anthropic.com/news/claude-opus-5"
+    ),
+    "gpt-5-6-sol": ModelIdentity(
+        "GPT-5.6 Sol", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "grok-4-6": ModelIdentity("Grok 4.6", source_url="https://x.ai/news/grok-4-6"),
+    "qwen3p8-max": ModelIdentity(
+        "Qwen3.8-2.4T-A95B", source_url="https://qwen.ai/blog?id=qwen3.8"
+    ),
+    "gpt-5-6-terra": ModelIdentity(
+        "GPT-5.6 Terra", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "gemini-3-7-flash": ModelIdentity(
+        "Gemini 3.7 Flash",
         source_url=(
             "https://blog.google/innovation-and-ai/models-and-research/"
             "gemini-models/introducing-gemini-3-7-flash/"
-        )
+        ),
     ),
-    "sonnet-5": PaperIdentity(
-        source_url="https://www.anthropic.com/news/claude-sonnet-5"
+    "sonnet-5": ModelIdentity(
+        "Claude Sonnet 5", source_url="https://www.anthropic.com/news/claude-sonnet-5"
     ),
-    "gpt-5-6-luna": PaperIdentity(source_url="https://openai.com/index/gpt-5-6/"),
-    "inkling": PaperIdentity(
+    "gpt-5-6-luna": ModelIdentity(
+        "GPT-5.6 Luna", source_url="https://openai.com/index/gpt-5-6/"
+    ),
+    "inkling": ModelIdentity(
+        "Inkling",
         source_url="https://thinkingmachines.ai/news/introducing-inkling/",
         is_open=True,
     ),
-    "haiku-4-5": PaperIdentity(source_url="https://www.anthropic.com/claude/haiku"),
-    "kimi-k3": PaperIdentity(arxiv_id="2607.24653", is_open=True),
-    "muse-spark-1-2-contributor": PaperIdentity(
-        source_url="https://developer.meta.com/ai/resources/blog/build-with-muse-code/"
+    "haiku-4-5": ModelIdentity(
+        "Claude Haiku 4.5", source_url="https://www.anthropic.com/claude/haiku"
     ),
-    "gemini-3-5-flash": PaperIdentity(
+    "kimi-k3": ModelIdentity("Kimi K3", arxiv_id="2607.24653", is_open=True),
+    "muse-spark-1-2-contributor": ModelIdentity(
+        "Muse Spark 1.2",
+        source_url="https://developer.meta.com/ai/resources/blog/build-with-muse-code/",
+    ),
+    "gemini-3-5-flash": ModelIdentity(
+        "Gemini 3.5 Flash",
         source_url=(
             "https://blog.google/innovation-and-ai/models-and-research/"
             "gemini-models/gemini-3-5/"
-        )
+        ),
     ),
 }
 
@@ -156,30 +187,6 @@ class CoArenaEntry:
     win_rate: float
     ci: float
     company: str | None
-
-
-@dataclass
-class CoArenaSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unmatched_models: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "fetched": self.fetched,
-            "matched": self.matched,
-            "created": self.created,
-            "updated": self.updated,
-            "deleted": self.deleted,
-            "auto_matched": self.auto_matched,
-            "unmatched_models": self.unmatched_models,
-            "missing_papers": self.missing_papers,
-        }
 
 
 def _finite_number(value: Any, *, field_name: str, model_id: str) -> float:
@@ -266,192 +273,46 @@ def parse_coarena_leaderboard(payload: Any) -> list[CoArenaEntry]:
     return entries
 
 
-def fetch_coarena_leaderboard(
-    client: httpx.Client | None = None,
-) -> list[CoArenaEntry]:
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(20, connect=5),
-        follow_redirects=False,
-        headers={"User-Agent": "paperswithcode-coarena-sync/1.0"},
-    )
-    try:
-        response = active_client.get(COARENA_ENDPOINT)
-        response.raise_for_status()
-        return parse_coarena_leaderboard(response.json())
-    finally:
-        if owned_client:
-            active_client.close()
+def leaderboard_entries(entries: list[CoArenaEntry]) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            entry.name,
+            entry.elo,
+            (
+                f"Elo {entry.elo:.1f} (95% CI ±{entry.ci:g}; win rate "
+                f"{entry.win_rate:.3f}; {entry.rating_status}, "
+                f"{entry.rating_basis.replace('_', '-')} rating)"
+            ),
+            lab=entry.company or "",
+            upstream_id=entry.id,
+        )
+        for entry in entries
+    ]
 
 
-class CoArenaSyncService:
-    """Replace only evaluation rows owned by the CoArena live sync."""
+def fetch_coarena(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    payload = fetch_text(COARENA_ENDPOINT, client, user_agent=USER_AGENT)
+    return leaderboard_entries(parse_coarena_leaderboard(json.loads(payload)))
 
-    def __init__(self, db: Session):
-        self.db = db
 
-    def sync(
-        self,
-        entries: list[CoArenaEntry],
-        *,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> CoArenaSyncStats:
-        if not entries:
-            raise ValueError("Refusing to synchronize an empty CoArena leaderboard")
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = CoArenaSyncStats(fetched=len(entries))
+_LEGACY_ID = re.compile(r" upstream_id=([^;]+);")
 
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "CoArena", TASK_SLUG, DATASET_SLUG, (METRIC_NAME,)
-            )
-            arxiv_ids = {
-                identity.arxiv_id
-                for identity in MODEL_PAPER_IDENTITIES.values()
-                if identity.arxiv_id
-            }
-            source_urls = {
-                identity.source_url
-                for identity in MODEL_PAPER_IDENTITIES.values()
-                if identity.source_url
-            }
-            papers_by_arxiv = {
-                paper.arxiv_id: paper.id
-                for paper in self.db.query(Paper)
-                .filter(Paper.arxiv_id.in_(arxiv_ids), Paper.is_latest_version)
-                .all()
-            }
-            papers_by_source = {
-                paper.source_url: paper.id
-                for paper in self.db.query(Paper)
-                .filter(
-                    Paper.source == "external",
-                    Paper.source_url.in_(source_urls),
-                    Paper.is_latest_version,
-                )
-                .all()
-            }
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.best_metric == METRIC_NAME,
-                    Evaluation.source_url == COARENA_SOURCE_URL,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed_by_key = {
-                self._managed_model_id(row.methodology): row for row in managed_rows
-            }
-            upstream_ids = {entry.id for entry in entries}
-            unknown = {
-                entry.id: LeaderboardModel(entry.name, entry.company or "")
-                for entry in entries
-                if entry.id not in MODEL_PAPER_IDENTITIES
-            }
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="coarena",
-                leaderboard_name="CoArena",
-                leaderboard_url=COARENA_SOURCE_URL,
-            )
-            auto_matched = matcher.match(list(unknown.values()))
 
-            for entry in entries:
-                identity = MODEL_PAPER_IDENTITIES.get(entry.id)
-                hf_model_url = None
-                if identity is None:
-                    match = auto_matched.get(entry.name)
-                    if match is None:
-                        stats.unmatched_models.append(entry.id)
-                        continue
-                    paper_id, is_open = match.paper_id, match.is_open
-                    hf_model_url = match.hf_model_url
-                    stats.auto_matched.append(entry.id)
-                else:
-                    paper_id = (
-                        papers_by_arxiv.get(identity.arxiv_id)
-                        if identity.arxiv_id
-                        else papers_by_source.get(identity.source_url)
-                    )
-                    is_open = identity.is_open
-                    if paper_id is None:
-                        stats.missing_papers.append(
-                            f"{entry.id}:{identity.arxiv_id or identity.source_url}"
-                        )
-                        continue
+def legacy_upstream_id(row: Evaluation) -> str | None:
+    """Read the upstream id the pre-engine CoArena sync wrote in a methodology."""
+    match = _LEGACY_ID.search(row.methodology or "")
+    return match and match.group(1)
 
-                methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} upstream_id={entry.id}; "
-                    f"basis={entry.rating_basis}; status={entry.rating_status}; "
-                    f"95% CI ±{entry.ci:g}; win rate {entry.win_rate:.3f}; "
-                    f"online Elo {entry.online_elo:.3f}; fetched {now.isoformat()}."
-                )
-                row = managed_by_key.get(entry.id)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.model_name = entry.name
-                row.methodology = methodology
-                row.metrics = {METRIC_NAME: entry.elo}
-                row.uses_additional_data = False
-                row.is_open = is_open
-                if hf_model_url:
-                    row.hf_model_url = hf_model_url
-                row.best_metric = METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = COARENA_SOURCE_URL
-                row.external = True
-                row.updated_at = now
-                stats.matched += 1
 
-            matcher.report_unmatched(
-                [model for model in unknown.values() if model.name not in auto_matched]
-            )
-            for row in managed_rows:
-                model_id = self._managed_model_id(row.methodology)
-                if model_id and model_id not in upstream_ids:
-                    self.db.delete(row)
-                    stats.deleted += 1
-
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id,
-                dataset.id,
-                metric_name=METRIC_NAME,
-                commit=False,
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
-
-    @staticmethod
-    def _managed_model_id(methodology: str | None) -> str | None:
-        if not methodology or not methodology.startswith(MANAGED_METHODOLOGY_PREFIX):
-            return None
-        marker = " upstream_id="
-        start = methodology.find(marker)
-        if start == -1:
-            return None
-        start += len(marker)
-        end = methodology.find(";", start)
-        return methodology[start:] if end == -1 else methodology[start:end]
+BOARD = LiveLeaderboard(
+    source="CoArena",
+    provider="coarena",
+    url=COARENA_SOURCE_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=METRIC_NAME,
+    identities=MODEL_PAPER_IDENTITIES,
+    min_selected=MIN_SELECTED_ENTRIES,
+    effort_in_model_name=True,
+    legacy_key=legacy_upstream_id,
+)

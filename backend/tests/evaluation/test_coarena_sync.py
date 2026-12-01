@@ -1,112 +1,52 @@
-"""Validation and idempotency tests for the living CoArena sync."""
+"""Parser, fetch and engine tests for the living CoArena board."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import date
 
 import httpx
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Base,
-    Dataset,
-    Evaluation,
-    HfArtifact,
-    Metric,
-    ModelProviderAlias,
-    ModelRelease,
-    ModelReleaseArtifact,
-    ModelReleaseSignal,
-    Paper,
-    PaperHfArtifact,
-    Task,
-    TaskDataset,
-    TaskDatasetMetric,
-)
+from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
 from backend.services.coarena_sync_service import (
+    BOARD,
     COARENA_ENDPOINT,
-    COARENA_SOURCE_URL,
-    MANAGED_METHODOLOGY_PREFIX,
     METRIC_NAME,
     MODEL_PAPER_IDENTITIES,
     CoArenaEntry,
-    CoArenaSyncService,
-    fetch_coarena_leaderboard,
+    fetch_coarena,
+    leaderboard_entries,
     parse_coarena_leaderboard,
+)
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
 )
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
-
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+LEGACY_PREFIX = "Managed by the Papers with Code CoArena live sync."
+TEST_BOARD = replace(BOARD, min_selected=1)
+FABLE_5 = MODEL_PAPER_IDENTITIES["fable-5"].source_url
 
 
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDataset.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            HfArtifact.__table__,
-            PaperHfArtifact.__table__,
-            ModelRelease.__table__,
-            ModelReleaseArtifact.__table__,
-            ModelProviderAlias.__table__,
-            ModelReleaseSignal.__table__,
-        ],
+def _session():
+    return board_session(BOARD, {1: FABLE_5, 2: "2607.24653"})
+
+
+def _legacy(paper_id: int, name: str, upstream_id: str) -> Evaluation:
+    return legacy_row(
+        BOARD,
+        paper_id,
+        name,
+        methodology=(
+            f"{LEGACY_PREFIX} upstream_id={upstream_id}; basis=bradley_terry; "
+            "status=ranked; 95% CI ±20; win rate 0.400; online Elo 990.000; "
+            "fetched 2026-11-01T00:00:00+00:00."
+        ),
+        metrics={METRIC_NAME: 900.0},
+        evaluated_on=date(2026, 11, 1),
     )
-    session = Session(engine)
-    task = Task(id=7, name="Computer Use Agents", slug="computer-use-agents")
-    dataset = Dataset(id=2000, name="CoArena", slug="coarena")
-    metric = Metric(id=745, name=METRIC_NAME, direction="higher_is_better")
-    session.add_all([task, dataset, metric])
-    session.add(TaskDataset(task_id=task.id, dataset_id=dataset.id))
-    session.add(
-        TaskDatasetMetric(
-            task_id=task.id,
-            dataset_id=dataset.id,
-            metric_id=metric.id,
-        )
-    )
-    session.add_all(
-        [
-            Paper(
-                id=1,
-                title="Claude Fable 5",
-                source="external",
-                source_url=("https://www.anthropic.com/news/claude-fable-5-mythos-5"),
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=2,
-                title="Kimi K3",
-                arxiv_id="2607.24653",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-        ]
-    )
-    session.commit()
-    return session
 
 
 def _payload_row(index: int) -> dict:
@@ -141,21 +81,6 @@ def _entry(model_id: str, name: str, elo: float) -> CoArenaEntry:
     )
 
 
-def test_parse_and_fetch_public_leaderboard_contract():
-    payload = {"entries": [_payload_row(index) for index in range(5)]}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == COARENA_ENDPOINT
-        return httpx.Response(200, json=payload)
-
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        entries = fetch_coarena_leaderboard(client)
-
-    assert entries[0].id == "model-0"
-    assert entries[0].elo == 1005
-    assert entries[-1].company == "Example"
-
-
 def test_parser_accepts_stable_rating_status():
     rows = [_payload_row(index) for index in range(5)]
     rows[0]["ratingStatus"] = "stable"
@@ -186,102 +111,82 @@ def test_parser_rejects_truncated_duplicate_or_unrated_data():
         parse_coarena_leaderboard({"entries": rows})
 
 
-def test_sync_upserts_matched_rows_and_deletes_only_stale_managed_rows():
+def test_fetch_coarena_returns_entries_keyed_by_upstream_id():
+    payload = {"entries": [_payload_row(index) for index in range(5)]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == COARENA_ENDPOINT
+        return httpx.Response(200, json=payload)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        entries = fetch_coarena(client)
+
+    first = entries[0]
+    assert (first.name, first.key, first.value, first.lab) == (
+        "Model 0",
+        "model-0",
+        1005,
+        "Example",
+    )
+    assert first.detail == (
+        "Elo 1005.0 (95% CI ±30; win rate 0.400; ranked, bradley-terry rating)"
+    )
+
+
+def test_engine_adopts_legacy_rows_by_upstream_id_and_retires_dropped_ids():
     session = _session()
-    session.add_all(
+    fable = _legacy(1, "Old Fable label", "fable-5")
+    gone = _legacy(1, "Gone", "gone-model")
+    manual = legacy_row(
+        BOARD, 1, "Manual row", methodology="Human curated", metrics={METRIC_NAME: 1}
+    )
+    session.add_all([fable, gone, manual])
+    session.commit()
+    fable_id = fable.id
+    entries = leaderboard_entries(
         [
-            Evaluation(
-                paper_id=1,
-                task_id=7,
-                dataset_id=2000,
-                model_name="Old Fable label",
-                methodology=(f"{MANAGED_METHODOLOGY_PREFIX} upstream_id=fable-5; old"),
-                metrics={METRIC_NAME: 900},
-                best_metric=METRIC_NAME,
-                source_url=COARENA_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=7,
-                dataset_id=2000,
-                model_name="Gone model",
-                methodology=(f"{MANAGED_METHODOLOGY_PREFIX} upstream_id=gone; old"),
-                metrics={METRIC_NAME: 800},
-                best_metric=METRIC_NAME,
-                source_url=COARENA_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=7,
-                dataset_id=2000,
-                model_name="Manual row",
-                methodology="Human curated",
-                metrics={METRIC_NAME: 1200},
-                best_metric=METRIC_NAME,
-                source_url=COARENA_SOURCE_URL,
-                external=True,
-            ),
+            _entry("fable-5", "Claude Fable 5", 1043.877),
+            _entry("kimi-k3", "Kimi K3", 1006.5),
+            _entry("ghost-1", "Ghost 1", 1000),
         ]
     )
-    session.commit()
 
-    entries = [
-        _entry("fable-5", "Claude Fable 5", 1080.5),
-        _entry("kimi-k3", "Kimi K3", 950.25),
-        _entry("unreviewed", "Unreviewed", 900),
-    ]
-    now = datetime(2026, 8, 16, 12, 0, tzinfo=UTC)
-    stats = CoArenaSyncService(session).sync(entries, fetched_at=now)
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
 
-    assert stats.to_dict() == {
-        "fetched": 3,
-        "matched": 2,
-        "created": 1,
-        "updated": 1,
-        "deleted": 1,
-        "auto_matched": [],
-        "unmatched_models": ["unreviewed"],
-        "missing_papers": [],
-    }
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
+    assert (stats.matched, stats.created, stats.renamed) == (2, 1, 1)
+    assert stats.deleted == ["Gone"]
+    assert stats.unreviewed == ["Ghost 1"]
+    rows = rows_by_name(session)
     assert set(rows) == {"Claude Fable 5", "Kimi K3", "Manual row"}
-    assert rows["Claude Fable 5"].metrics == {METRIC_NAME: 1080.5}
+    fable = rows["Claude Fable 5"]
+    assert (fable.id, fable.metrics) == (fable_id, {METRIC_NAME: 1043.877})
+    assert fable.evaluated_on == date(2026, 11, 1)
+    assert fable.methodology.startswith(
+        f'{LEGACY_PREFIX} Official leaderboard entry "Claude Fable 5" '
+        "[upstream id fable-5]: Elo 1043.9"
+    )
     assert rows["Kimi K3"].is_open is True
-    assert rows["Manual row"].best_rank == 1
-    assert rows["Claude Fable 5"].best_rank == 2
-    assert "95% CI ±25" in rows["Claude Fable 5"].methodology
+    assert {pt.paper_id for pt in session.query(PaperTask)} == {1, 2}
 
-    second = CoArenaSyncService(session).sync(entries, fetched_at=now)
-    assert second.created == 0
-    assert second.updated == 2
+    second = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
     assert session.query(Evaluation).count() == 3
 
 
-def test_current_model_with_missing_paper_keeps_previous_row():
+def test_current_model_with_missing_paper_keeps_its_legacy_row():
     session = _session()
-    row = Evaluation(
-        paper_id=1,
-        task_id=7,
-        dataset_id=2000,
-        model_name="Gemini 3.6 Flash",
-        methodology=(f"{MANAGED_METHODOLOGY_PREFIX} upstream_id=gemini-3-flash; old"),
-        metrics={METRIC_NAME: 1000},
-        best_metric=METRIC_NAME,
-        source_url=COARENA_SOURCE_URL,
-        external=True,
-    )
-    session.add(row)
+    session.add(_legacy(1, "Claude Opus 5", "opus-5"))
     session.commit()
 
-    stats = CoArenaSyncService(session).sync(
-        [_entry("gemini-3-flash", "Gemini 3.6 Flash", 1050)]
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries(
+            [_entry("fable-5", "Claude Fable 5", 1040), _entry("opus-5", "Opus", 1)]
+        )
     )
-    assert len(stats.missing_papers) == 1
-    assert (
-        session.query(Evaluation).filter_by(model_name="Gemini 3.6 Flash").count() == 1
-    )
+
+    assert stats.missing_papers == ["Opus"]
+    assert stats.deleted == []
+    assert rows_by_name(session)["Claude Opus 5"].metrics == {METRIC_NAME: 900.0}
 
 
 def test_null_company_does_not_block_other_rated_models():
@@ -326,26 +231,26 @@ def test_unknown_models_match_announcements_or_become_radar_signals():
     )
     add_release_evidence(session, 3)
     session.commit()
-    entries = [
-        _entry("nova-agent-2", "Nova Agent 2", 1100),
-        replace(_entry("ghost-1", "Ghost 1", 1000), company="Ghost Labs"),
-    ]
-    now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
+    entries = leaderboard_entries(
+        [
+            _entry("fable-5", "Claude Fable 5", 1040),
+            _entry("nova-agent-2", "Nova Agent 2", 1100),
+            replace(_entry("ghost-1", "Ghost 1", 1000), company="Ghost Labs"),
+        ]
+    )
 
-    stats = CoArenaSyncService(session).sync(entries, fetched_at=now)
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
 
-    assert stats.auto_matched == ["nova-agent-2"]
-    assert stats.unmatched_models == ["ghost-1"]
+    assert stats.auto_matched == ["Nova Agent 2"]
+    assert stats.unreviewed == ["Ghost 1"]
     row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
     assert (row.model_name, row.metrics) == ("Nova Agent 2", {METRIC_NAME: 1100})
-    assert row.is_open is False
     signal = session.query(ModelReleaseSignal).one()
     assert (signal.lab, signal.model_name) == ("Ghost Labs", "Ghost 1")
 
-    second = CoArenaSyncService(session).sync(entries, fetched_at=now)
-    assert (second.created, second.updated, second.deleted) == (0, 1, 0)
+    second = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+    assert (second.created, second.changed) == (0, 0)
     assert session.query(Evaluation).filter(Evaluation.paper_id == 3).count() == 1
-    assert session.query(ModelReleaseSignal).one().sightings == 2
 
 
 def test_parse_accepts_rows_without_provider_model_field():
@@ -354,3 +259,39 @@ def test_parse_accepts_rows_without_provider_model_field():
         row.pop("model", None)
     entries = parse_coarena_leaderboard(payload)
     assert [entry.id for entry in entries] == [f"model-{i}" for i in range(6)]
+
+
+def test_renamed_entry_keeps_its_row_by_upstream_id():
+    session = _session()
+    session.add(
+        Paper(
+            id=3,
+            title="Introducing Nova Agent 2",
+            source="external",
+            source_url="https://example.com/nova-agent-2",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 3)
+    session.commit()
+    fable = _entry("fable-5", "Claude Fable 5", 1040)
+    LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries([fable, _entry("nova-agent-2", "Nova Agent 2", 1100)])
+    )
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
+    assert '"Nova Agent 2" [upstream id nova-agent-2]: ' in row.methodology
+    row.methodology += " Reviewer note."
+    row.evaluated_on = date(2026, 11, 1)
+    session.commit()
+    row_id = row.id
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries([fable, _entry("nova-agent-2", "Nova Agent Two", 1110)])
+    )
+
+    assert stats.deleted == []
+    assert stats.missing_upstream == []
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
+    assert (row.id, row.evaluated_on) == (row_id, date(2026, 11, 1))
+    assert row.methodology.endswith("Reviewer note.")

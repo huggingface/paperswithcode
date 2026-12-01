@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 
+from backend.services import coarena_sync_service as coarena
 from backend.services import frontier_rsi_sync_service as frontier_rsi
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
@@ -27,6 +28,8 @@ from backend.services import rsi_exam_sync_service as rsi_exam
 from backend.services import rsi_infra_sync_service as rsi_infra
 from backend.services import surge_chartography_sync_service as surge_chartography
 from backend.services import swe_marathon_sync_service as swe_marathon
+from backend.services import tabarena_sync_service as tabarena
+from backend.services import three_d_arena_sync_service as three_d_arena
 from backend.services import vals_finance_agent_sync_service as vals_finance_agent
 from backend.services.carbon_board_identities import IDENTITIES
 from backend.services.live_leaderboard_sync import (
@@ -582,8 +585,12 @@ CRITPT_SELF_REPORTED = {
 
 @dataclass(frozen=True)
 class BoardSync:
+    """A board and its fetcher; ``skip_statuses`` are upstream HTTP errors
+    that skip a run and keep the existing rows instead of failing it."""
+
     board: LiveLeaderboard
     fetch: Callable[[httpx.Client | None], list[LeaderboardEntry]]
+    skip_statuses: frozenset[int] = frozenset()
 
 
 def _fetching(
@@ -800,4 +807,11 @@ BOARD_SYNCS: dict[str, BoardSync] = {
     "sync_frontier_rsi": BoardSync(frontier_rsi.BOARD, frontier_rsi.fetch_frontier_rsi),
     "sync_rsi_infra": BoardSync(rsi_infra.BOARD, rsi_infra.fetch_rsi_infra),
     "sync_hfe": BoardSync(hfe.BOARD, hfe.fetch_hfe),
+    "sync_coarena": BoardSync(coarena.BOARD, coarena.fetch_coarena),
+    "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
+    "sync_3d_arena": BoardSync(
+        three_d_arena.BOARD,
+        three_d_arena.fetch_3d_arena,
+        skip_statuses=frozenset({429}),
+    ),
 }

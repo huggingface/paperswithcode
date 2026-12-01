@@ -2,6 +2,8 @@
 
 import argparse
 
+import httpx
+
 from backend.database.connection import db_manager
 from backend.services.carbon_board_syncs import BOARD_SYNCS
 from backend.services.live_leaderboard_sync import (
@@ -20,10 +22,23 @@ class LiveLeaderboardJob(CronJobBase):
     def fetch(self) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
         """Return each board this job publishes with its upstream entries."""
         sync = BOARD_SYNCS[self.job_name]
-        return [(sync.board, sync.fetch(None))]
+        try:
+            entries = sync.fetch(None)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in sync.skip_statuses:
+                raise
+            self.logger.warning(
+                "%s_upstream_unavailable status=%s; existing rows are kept",
+                self.job_name,
+                exc.response.status_code,
+            )
+            return []
+        return [(sync.board, entries)]
 
     def run(self):
         boards = self.fetch()
+        if not boards:
+            return
         session = db_manager.session_local()
         try:
             for board, entries in boards:

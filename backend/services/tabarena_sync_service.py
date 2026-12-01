@@ -1,39 +1,31 @@
-"""Synchronize the living TabArena model leaderboard into evaluation rows."""
+"""Live board for the living TabArena model leaderboard.
+
+TabArena's Space publishes its canonical default model view as a CSV: one row
+per model and variant (default, tuned, tuned + ensembled) with its Elo. A
+reviewed manifest maps each model to its introducing paper; every variant of a
+model shares that paper. The shared ``LiveLeaderboardSyncService`` publishes
+the rows.
+"""
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
+from io import StringIO
 from math import isfinite
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 import pandas as pd
-from sqlalchemy import func
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    HfArtifact,
-    Paper,
-    PaperHfArtifact,
-    PaperProjectPage,
-    PaperRepository,
-    ProjectPage,
-    Repository,
+from backend.models.database import Evaluation
+from backend.services.leaderboard_model_matching_service import link_owner
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
 )
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-    link_owner,
-)
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
 
 TABARENA_SOURCE_URL = "https://huggingface.co/spaces/TabArena/leaderboard"
 TABARENA_CSV_URL = (
@@ -43,9 +35,11 @@ TABARENA_CSV_URL = (
 DATASET_SLUG = "tabarena-v0-1"
 TASK_SLUG = "tabular-learning"
 METRIC_NAME = "Elo"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("TabArena")
 MIN_EXPECTED_ENTRIES = 50
 MAX_EXPECTED_ENTRIES = 200
+MIN_SELECTED_ENTRIES = 40
+VARIANTS = ("default", "tuned", "tuned + ensembled")
+USER_AGENT = "paperswithcode-tabarena-sync/1.0"
 
 EXPECTED_COLUMNS = (
     "#",
@@ -76,13 +70,6 @@ MODEL_CELL_RE = re.compile(
 )
 CI_RE = re.compile(r"^\+[0-9]+(?:\.[0-9]+)?/-[0-9]+(?:\.[0-9]+)?$")
 
-URL_ARXIV_OVERRIDES = {
-    "https://www.nature.com/articles/s41586-024-08328-6": "2207.01848",
-    "https://github.com/LAMDA-Tabular/TabSwift": "2606.07345",
-    "https://openreview.net/pdf?id=Y00pwFyrHR": "2608.01400",
-    "https://github.com/google-research/tabfm": "2609.37959",
-}
-
 
 @dataclass(frozen=True)
 class TabArenaEntry:
@@ -103,28 +90,126 @@ class TabArenaEntry:
     tags: tuple[str, ...]
 
 
-@dataclass
-class TabArenaSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unmatched_sources: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
+_MODELS: dict[str, ModelIdentity] = {
+    "LimiX-2-1016": ModelIdentity("LimiX-2-1016", arxiv_id="2609.17488", is_open=True),
+    "TabPFN-3.5": ModelIdentity("TabPFN-3.5", arxiv_id="2609.17895", is_open=True),
+    "Inpriora": ModelIdentity(
+        "Inpriora",
+        source_url="https://github.com/ai-for-data/inpriora/blob/main/README.md",
+        is_open=True,
+    ),
+    "Lattice": ModelIdentity(
+        "Lattice", source_url="https://github.com/hachure-ai/Lattice", is_open=True
+    ),
+    "TabFM": ModelIdentity("TabFM", arxiv_id="2609.37959", is_open=True),
+    "TabPFN-3.5-Fast": ModelIdentity(
+        "TabPFN-3.5-Fast", arxiv_id="2609.17895", is_open=True
+    ),
+    "Mitra-v2": ModelIdentity("Mitra-v2", arxiv_id="2609.04540", is_open=True),
+    "EXAONE-Tabular": ModelIdentity(
+        "EXAONE-Tabular",
+        source_url="https://github.com/LGAI-Research/EXAONE-Tabular",
+        is_open=True,
+    ),
+    "Lattice-tiny": ModelIdentity(
+        "Lattice-tiny", source_url="https://github.com/hachure-ai/Lattice", is_open=True
+    ),
+    "TabAbax": ModelIdentity("TabAbax", arxiv_id="2611.00562", is_open=True),
+    "TabPFN-3": ModelIdentity("TabPFN-3", arxiv_id="2605.13986", is_open=True),
+    "Xiaomi-TabLDM": ModelIdentity(
+        "Xiaomi-TabLDM",
+        arxiv_id="2609.03880",
+        is_open=True,
+        hf_model_url="https://huggingface.co/occams/Xiaomi-TabLDM",
+    ),
+    "TabPFN-2.6": ModelIdentity("TabPFN-2.6", arxiv_id="2511.08667", is_open=True),
+    "TabICLv2": ModelIdentity("TabICLv2", arxiv_id="2602.11139", is_open=True),
+    "RealTabPFN-2.5": ModelIdentity(
+        "RealTabPFN-2.5", arxiv_id="2511.08667", is_open=True
+    ),
+    "TabM-A": ModelIdentity("TabM-A", arxiv_id="2609.16309", is_open=True),
+    "RealMLP": ModelIdentity("RealMLP", arxiv_id="2407.04491", is_open=True),
+    "TabDPT-Turbo": ModelIdentity("TabDPT-Turbo", arxiv_id="2608.01400", is_open=True),
+    "TabDPT": ModelIdentity("TabDPT", arxiv_id="2410.18164", is_open=True),
+    "MLP-A": ModelIdentity("MLP-A", arxiv_id="2609.16309", is_open=True),
+    "LightPFN": ModelIdentity(
+        "LightPFN",
+        source_url="https://github.com/GioOtto/LightPFN/blob/main/paper/LightPFN15_report.pdf",
+        is_open=True,
+    ),
+    "TabM": ModelIdentity("TabM", arxiv_id="2410.24210", is_open=True),
+    "LightGBM": ModelIdentity(
+        "LightGBM",
+        source_url="https://papers.nips.cc/paper_files/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html",
+        is_open=True,
+    ),
+    "CatBoost": ModelIdentity("CatBoost", arxiv_id="1706.09516", is_open=True),
+    "iLTM": ModelIdentity("iLTM", arxiv_id="2511.15941", is_open=True),
+    "ModernNCA": ModelIdentity("ModernNCA", arxiv_id="2407.03257", is_open=True),
+    "ChimeraBoost": ModelIdentity(
+        "ChimeraBoost",
+        source_url="https://github.com/bbstats/chimeraboost",
+        is_open=True,
+    ),
+    "TabPack": ModelIdentity("TabPack", arxiv_id="2607.05380", is_open=True),
+    "XGBoost": ModelIdentity("XGBoost", arxiv_id="1603.02754", is_open=True),
+    "LimiX": ModelIdentity("LimiX", arxiv_id="2509.03505", is_open=True),
+    "xRFM": ModelIdentity("xRFM", arxiv_id="2508.10053", is_open=True),
+    "TabSwift": ModelIdentity("TabSwift", arxiv_id="2606.07345", is_open=True),
+    "TabPFNv2": ModelIdentity("TabPFNv2", arxiv_id="2207.01848", is_open=True),
+    "Mitra": ModelIdentity("Mitra", arxiv_id="2510.21204", is_open=True),
+    "TabICL": ModelIdentity("TabICL", arxiv_id="2502.05564", is_open=True),
+    "BetaTabPFN": ModelIdentity("BetaTabPFN", arxiv_id="2502.02527", is_open=True),
+    "SAP-RPT-OSS": ModelIdentity("SAP-RPT-OSS", arxiv_id="2506.10707", is_open=True),
+    "TorchMLP": ModelIdentity("TorchMLP", arxiv_id="2003.06505", is_open=True),
+    "EBM": ModelIdentity(
+        "EBM",
+        source_url="https://www.cs.cornell.edu/~yinlou/papers/lou-kdd13.pdf",
+        is_open=True,
+    ),
+    "PrismBoost": ModelIdentity(
+        "PrismBoost",
+        source_url="https://github.com/PrismBoost/PrismBoost/blob/main/README.md",
+        is_open=True,
+    ),
+    "ExtraTrees": ModelIdentity(
+        "ExtraTrees",
+        source_url="https://link.springer.com/article/10.1007/s10994-006-6226-1",
+        is_open=True,
+    ),
+    "FastaiMLP": ModelIdentity("FastaiMLP", arxiv_id="2003.06505", is_open=True),
+    "APLR": ModelIdentity(
+        "APLR",
+        source_url="https://github.com/ottenbreit-data-science/aplr",
+        is_open=True,
+    ),
+    "TabSTAR-v1.1": ModelIdentity("TabSTAR-v1.1", arxiv_id="2505.18125", is_open=True),
+    "RandomForest": ModelIdentity(
+        "RandomForest",
+        source_url="https://link.springer.com/article/10.1023/A:1010933404324",
+        is_open=True,
+    ),
+    "Nori-30M": ModelIdentity(
+        "Nori-30M",
+        source_url="https://doi.org/10.5281/zenodo.20710462",
+        is_open=True,
+        hf_model_url="https://huggingface.co/Synthefy/Nori-30M",
+    ),
+    "Nori": ModelIdentity(
+        "Nori", source_url="https://doi.org/10.5281/zenodo.20710462", is_open=True
+    ),
+    "PerpetualBooster": ModelIdentity(
+        "PerpetualBooster", source_url="https://perpetual-ml.com/", is_open=True
+    ),
+    "OrionMSP": ModelIdentity("OrionMSP", arxiv_id="2511.02818", is_open=True),
+    "TabFlex": ModelIdentity("TabFlex", arxiv_id="2506.05584", is_open=True),
+}
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "fetched": self.fetched,
-            "matched": self.matched,
-            "created": self.created,
-            "updated": self.updated,
-            "deleted": self.deleted,
-            "auto_matched": self.auto_matched,
-            "unmatched_sources": self.unmatched_sources,
-            "missing_papers": self.missing_papers,
-        }
+MODEL_IDENTITIES: dict[str, ModelIdentity] = {
+    f"{name} ({variant})": replace(identity, model_name=f"{name} ({variant})")
+    for name, identity in _MODELS.items()
+    for variant in VARIANTS
+}
 
 
 def _number(raw: Any, *, field_name: str, model_name: str) -> float:
@@ -141,8 +226,6 @@ def _number(raw: Any, *, field_name: str, model_name: str) -> float:
 
 def parse_tabarena_leaderboard(csv_text: str) -> list[TabArenaEntry]:
     """Parse and strictly validate the Space's canonical default leaderboard."""
-    from io import StringIO
-
     frame = pd.read_csv(StringIO(csv_text))
     if not set(EXPECTED_COLUMNS).issubset(frame.columns):
         raise ValueError("TabArena CSV columns do not match the published contract")
@@ -277,264 +360,55 @@ def parse_tabarena_leaderboard(csv_text: str) -> list[TabArenaEntry]:
     return sorted(entries, key=lambda entry: entry.position)
 
 
-def fetch_tabarena_leaderboard(
-    client: httpx.Client | None = None,
-) -> list[TabArenaEntry]:
-    """Fetch the canonical CSV used by the Space's default model view."""
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(30, connect=5),
-        follow_redirects=True,
-        headers={"User-Agent": "paperswithcode-tabarena-sync/1.0"},
-    )
-    try:
-        response = active_client.get(TABARENA_CSV_URL)
-        response.raise_for_status()
-        return parse_tabarena_leaderboard(response.text)
-    finally:
-        if owned_client:
-            active_client.close()
-
-
-def _normalize_url(url: str) -> str:
-    parsed = urlsplit(url.strip())
-    path = parsed.path.rstrip("/")
-    if parsed.netloc.lower() == "github.com":
-        path = path.lower()
-    return urlunsplit(
-        (parsed.scheme.lower(), parsed.netloc.lower(), path, parsed.query, "")
-    )
-
-
-def _arxiv_id(url: str) -> str | None:
-    match = re.fullmatch(r"https://arxiv\.org/abs/([^/?#]+)", _normalize_url(url))
-    return match.group(1).split("v", 1)[0] if match else None
-
-
-def _hf_repo_id(url: str) -> str | None:
-    parsed = urlsplit(url)
-    if parsed.netloc.lower() != "huggingface.co":
-        return None
-    parts = [part for part in parsed.path.split("/") if part]
-    if len(parts) != 2 or parts[0] in {"datasets", "spaces"}:
-        return None
-    return "/".join(parts)
-
-
-def _leaderboard_model(entry: TabArenaEntry) -> LeaderboardModel:
-    """The model without its TabArena variant, published by its link's owner.
+def leaderboard_entries(entries: list[TabArenaEntry]) -> list[LeaderboardEntry]:
+    """Name each entry with its variant; match it by its bare model name.
 
     The CSV has no organization column, so the lab is the GitHub or Hugging
     Face account (or blog author) of the model's link. Other links point at
     classic baselines' papers or docs; they get no lab, so they never take a
     release-radar slot.
     """
-    owner = link_owner(entry.model_url) or ""
-    return LeaderboardModel(entry.model_name.rsplit(" (", 1)[0], owner)
+    return [
+        LeaderboardEntry(
+            entry.model_name,
+            entry.elo,
+            (
+                f"Elo {entry.elo:g} (95% CI {entry.elo_ci}; normalized score "
+                f"{entry.score:g}; average rank {entry.average_rank:g}; "
+                f"imputed {entry.imputed_pct:g}%; "
+                f"verified {'yes' if entry.verified else 'no'})"
+            ),
+            lab=link_owner(entry.model_url) or "",
+            match_name=entry.model_name.rsplit(" (", 1)[0],
+        )
+        for entry in entries
+    ]
 
 
-class TabArenaSyncService:
-    """Replace only evaluation rows owned by the TabArena live sync."""
+def fetch_tabarena(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    csv_text = fetch_text(TABARENA_CSV_URL, client, user_agent=USER_AGENT)
+    return leaderboard_entries(parse_tabarena_leaderboard(csv_text))
 
-    def __init__(self, db: Session):
-        self.db = db
 
-    def _paper_ids_by_url(
-        self, entries: list[TabArenaEntry]
-    ) -> tuple[dict[str, int], set[str]]:
-        raw_urls = {entry.model_url for entry in entries}
-        normalized_urls = {_normalize_url(url) for url in raw_urls}
-        arxiv_by_url = {
-            url: _arxiv_id(url) or URL_ARXIV_OVERRIDES.get(url) for url in raw_urls
-        }
-        arxiv_ids = {value for value in arxiv_by_url.values() if value}
-        papers_by_arxiv = {
-            paper.arxiv_id: paper.id
-            for paper in self.db.query(Paper)
-            .filter(Paper.arxiv_id.in_(arxiv_ids), Paper.is_latest_version)
-            .all()
-        }
+def legacy_model_name(row: Evaluation) -> str | None:
+    """The pre-engine TabArena sync keyed its rows by the variant model name."""
+    return row.model_name
 
-        candidates: dict[str, set[int]] = {url: set() for url in normalized_urls}
-        for paper in (
-            self.db.query(Paper)
-            .filter(
-                func.lower(Paper.source_url).in_({url.lower() for url in raw_urls}),
-                Paper.is_latest_version,
-            )
-            .all()
-        ):
-            candidates[_normalize_url(paper.source_url)].add(paper.id)
-        for paper_id, url in (
-            self.db.query(PaperRepository.paper_id, Repository.url)
-            .join(Repository, Repository.id == PaperRepository.repository_id)
-            .join(Paper, Paper.id == PaperRepository.paper_id)
-            .filter(
-                func.lower(Repository.url).in_({url.lower() for url in raw_urls}),
-                Paper.is_latest_version,
-            )
-            .all()
-        ):
-            candidates[_normalize_url(url)].add(paper_id)
-        for paper_id, url in (
-            self.db.query(PaperProjectPage.paper_id, ProjectPage.url)
-            .join(ProjectPage, ProjectPage.id == PaperProjectPage.project_page_id)
-            .join(Paper, Paper.id == PaperProjectPage.paper_id)
-            .filter(ProjectPage.url.in_(raw_urls), Paper.is_latest_version)
-            .all()
-        ):
-            candidates[_normalize_url(url)].add(paper_id)
 
-        hf_urls = {url: _hf_repo_id(url) for url in raw_urls}
-        hf_repo_ids = {repo_id for repo_id in hf_urls.values() if repo_id}
-        for paper_id, repo_id in (
-            self.db.query(PaperHfArtifact.paper_id, HfArtifact.repo_id)
-            .join(HfArtifact, HfArtifact.id == PaperHfArtifact.hf_artifact_id)
-            .join(Paper, Paper.id == PaperHfArtifact.paper_id)
-            .filter(HfArtifact.repo_id.in_(hf_repo_ids), Paper.is_latest_version)
-            .all()
-        ):
-            for url, expected_repo_id in hf_urls.items():
-                if expected_repo_id == repo_id:
-                    candidates[_normalize_url(url)].add(paper_id)
-
-        resolved: dict[str, int] = {}
-        missing_arxiv: set[str] = set()
-        for raw_url in raw_urls:
-            arxiv_id = arxiv_by_url[raw_url]
-            if arxiv_id:
-                paper_id = papers_by_arxiv.get(arxiv_id)
-                if paper_id is None:
-                    missing_arxiv.add(f"{raw_url}:{arxiv_id}")
-                else:
-                    resolved[raw_url] = paper_id
-                continue
-            matches = candidates[_normalize_url(raw_url)]
-            if len(matches) == 1:
-                resolved[raw_url] = next(iter(matches))
-        return resolved, missing_arxiv
-
-    def sync(
-        self,
-        entries: list[TabArenaEntry],
-        *,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> TabArenaSyncStats:
-        if not entries:
-            raise ValueError("Refusing to synchronize an empty TabArena leaderboard")
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = TabArenaSyncStats(fetched=len(entries))
-
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "TabArena", TASK_SLUG, DATASET_SLUG, (METRIC_NAME,)
-            )
-            paper_ids_by_url, missing_arxiv = self._paper_ids_by_url(entries)
-            stats.missing_papers.extend(sorted(missing_arxiv))
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.best_metric == METRIC_NAME,
-                    Evaluation.source_url == TABARENA_SOURCE_URL,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed_by_name = {row.model_name: row for row in managed_rows}
-            upstream_names = {entry.model_name for entry in entries}
-            unknown = {
-                entry.model_name: _leaderboard_model(entry)
-                for entry in entries
-                if entry.model_url not in paper_ids_by_url
-                and not any(
-                    item.startswith(f"{entry.model_url}:") for item in missing_arxiv
-                )
-            }
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="tabarena",
-                leaderboard_name="TabArena",
-                leaderboard_url=TABARENA_SOURCE_URL,
-            )
-            auto_matched = matcher.match(list(unknown.values()))
-
-            for entry in entries:
-                paper_id = paper_ids_by_url.get(entry.model_url)
-                hf_model_url = entry.model_url if _hf_repo_id(entry.model_url) else None
-                if entry.model_name in unknown:
-                    match = auto_matched.get(unknown[entry.model_name].name)
-                    if match is None:
-                        stats.unmatched_sources.append(
-                            f"{entry.model_name}:{entry.model_url}"
-                        )
-                        continue
-                    paper_id = match.paper_id
-                    hf_model_url = hf_model_url or match.hf_model_url
-                    stats.auto_matched.append(entry.model_name)
-                if paper_id is None:
-                    continue
-
-                methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} Canonical default Space view: models only, "
-                    f"all 51 datasets, all tasks and splits, imputation enabled. Upstream "
-                    f"position {entry.position + 1}; Elo 95% CI {entry.elo_ci}; normalized "
-                    f"score {entry.score:g}; average rank {entry.average_rank:g}; harmonic "
-                    f"rank {entry.harmonic_rank:g}; improvability {entry.improvability_pct:g}%; "
-                    f"median train/predict time {entry.median_train_time:g}/"
-                    f"{entry.median_predict_time:g} seconds per 1K rows; hardware "
-                    f"{entry.hardware}; verified={'yes' if entry.verified else 'no'}; "
-                    f"imputed={entry.imputed_pct:g}%; fetched {now.isoformat()}."
-                )
-                row = managed_by_name.get(entry.model_name)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.model_name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.methodology = methodology
-                row.metrics = {METRIC_NAME: entry.elo}
-                row.uses_additional_data = False
-                row.is_open = "closed-source-api" not in entry.tags
-                row.best_metric = METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = TABARENA_SOURCE_URL
-                row.external = True
-                row.hf_model_url = hf_model_url
-                row.updated_at = now
-                stats.matched += 1
-
-            matcher.report_unmatched(
-                [model for model in unknown.values() if model.name not in auto_matched]
-            )
-            for row in managed_rows:
-                if row.model_name not in upstream_names:
-                    self.db.delete(row)
-                    stats.deleted += 1
-
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id,
-                dataset.id,
-                metric_name=METRIC_NAME,
-                commit=False,
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+BOARD = LiveLeaderboard(
+    source="TabArena",
+    provider="tabarena",
+    url=TABARENA_SOURCE_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=METRIC_NAME,
+    identities=MODEL_IDENTITIES,
+    min_selected=MIN_SELECTED_ENTRIES,
+    protocol=(
+        "Canonical default Space view: models only, all 51 datasets, all tasks "
+        "and splits, imputation enabled."
+    ),
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    legacy_key=legacy_model_name,
+)

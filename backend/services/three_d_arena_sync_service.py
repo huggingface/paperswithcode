@@ -1,63 +1,64 @@
-"""Synchronize the living 3D Arena leaderboard into evaluation rows."""
+"""Live board for the living 3D Arena image-to-3D leaderboard.
+
+The 3D Arena Space publishes an Elo per model from pairwise render votes. An
+exact reviewed manifest maps upstream model names to introducing papers; the
+shared ``LiveLeaderboardSyncService`` publishes the rows.
+"""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    Paper,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-)
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 ARENA_ENDPOINT = "https://3d-arena-3d-arena.hf.space/api/leaderboard?vote_type=render"
 ARENA_SOURCE_URL = "https://huggingface.co/spaces/3d-arena/3d-arena"
 DATASET_SLUG = "3d-arena-iso3d-living"
 TASK_SLUG = "3d-generation"
 METRIC_NAME = "Elo (live, external)"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("3D Arena")
 MIN_EXPECTED_ENTRIES = 15
 MAX_EXPECTED_ENTRIES = 100
+MIN_SELECTED_ENTRIES = 10
 RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
 MAX_FETCH_ATTEMPTS = 4
 RETRY_BACKOFF_SECONDS = (2.0, 4.0, 8.0)
 MAX_RETRY_AFTER_SECONDS = 30.0
 
 
-MODEL_PAPER_ARXIV_IDS: dict[str, str] = {
-    "TRELLIS-3DGS": "2412.01506",
-    "TRELLIS": "2412.01506",
-    "Hunyuan3D-2": "2501.12202",
-    "Hunyuan3D-2.1": "2506.15442",
-    "InstantMesh": "2404.07191",
-    "Pixal3D": "2605.10922",
-    "SAM-3D-Objects-3DGS": "2511.16624",
-    "Unique3D": "2405.20343",
-    "SF3D": "2408.00653",
-    "MeshFormer": "2408.10198",
-    "Real3D": "2406.08479",
-    "TRELLIS.2-4B": "2512.14692",
-    "SPAR3D": "2501.04689",
-    "TripoSR": "2403.02151",
-    "LGM": "2402.05054",
-    "3DTopia-XL": "2409.12957",
-    "UniLat3D-3DGS": "2509.25079",
-    "UniLat3D-Mesh": "2509.25079",
+MODEL_IDENTITIES: dict[str, ModelIdentity] = {
+    "TRELLIS-3DGS": ModelIdentity("TRELLIS-3DGS", arxiv_id="2412.01506", is_open=True),
+    "TRELLIS": ModelIdentity("TRELLIS", arxiv_id="2412.01506", is_open=True),
+    "Hunyuan3D-2": ModelIdentity("Hunyuan3D-2", arxiv_id="2501.12202", is_open=True),
+    "Hunyuan3D-2.1": ModelIdentity(
+        "Hunyuan3D-2.1", arxiv_id="2506.15442", is_open=True
+    ),
+    "InstantMesh": ModelIdentity("InstantMesh", arxiv_id="2404.07191", is_open=True),
+    "Pixal3D": ModelIdentity("Pixal3D", arxiv_id="2605.10922", is_open=True),
+    "SAM-3D-Objects-3DGS": ModelIdentity(
+        "SAM-3D-Objects-3DGS", arxiv_id="2511.16624", is_open=True
+    ),
+    "Unique3D": ModelIdentity("Unique3D", arxiv_id="2405.20343", is_open=True),
+    "SF3D": ModelIdentity("SF3D", arxiv_id="2408.00653", is_open=True),
+    "MeshFormer": ModelIdentity("MeshFormer", arxiv_id="2408.10198", is_open=False),
+    "Real3D": ModelIdentity("Real3D", arxiv_id="2406.08479", is_open=True),
+    "TRELLIS.2-4B": ModelIdentity("TRELLIS.2-4B", arxiv_id="2512.14692", is_open=True),
+    "SPAR3D": ModelIdentity("SPAR3D", arxiv_id="2501.04689", is_open=True),
+    "TripoSR": ModelIdentity("TripoSR", arxiv_id="2403.02151", is_open=True),
+    "LGM": ModelIdentity("LGM", arxiv_id="2402.05054", is_open=True),
+    "3DTopia-XL": ModelIdentity("3DTopia-XL", arxiv_id="2409.12957", is_open=True),
+    "UniLat3D-3DGS": ModelIdentity(
+        "UniLat3D-3DGS", arxiv_id="2509.25079", is_open=True
+    ),
+    "UniLat3D-Mesh": ModelIdentity(
+        "UniLat3D-Mesh", arxiv_id="2509.25079", is_open=True
+    ),
 }
 
 
@@ -68,30 +69,6 @@ class ArenaEntry:
     score: int
     votes: int
     open_source: bool
-
-
-@dataclass
-class ArenaSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unmatched_models: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "fetched": self.fetched,
-            "matched": self.matched,
-            "created": self.created,
-            "updated": self.updated,
-            "deleted": self.deleted,
-            "auto_matched": self.auto_matched,
-            "unmatched_models": self.unmatched_models,
-            "missing_papers": self.missing_papers,
-        }
 
 
 def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
@@ -195,157 +172,37 @@ def fetch_arena_leaderboard(
             active_client.close()
 
 
-class ThreeDArenaSyncService:
-    """Replace only the evaluation rows owned by the 3D Arena live sync."""
-
-    def __init__(self, db: Session):
-        self.db = db
-
-    def sync(
-        self,
-        entries: list[ArenaEntry],
-        *,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> ArenaSyncStats:
-        if not entries:
-            raise ValueError("Refusing to synchronize an empty 3D Arena leaderboard")
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = ArenaSyncStats(fetched=len(entries))
-
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db, "3D Arena", TASK_SLUG, DATASET_SLUG, (METRIC_NAME,)
-            )
-            paper_ids_by_arxiv = {
-                paper.arxiv_id: paper.id
-                for paper in self.db.query(Paper)
-                .filter(
-                    Paper.arxiv_id.in_(set(MODEL_PAPER_ARXIV_IDS.values())),
-                    Paper.is_latest_version,
-                )
-                .all()
-            }
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.best_metric == METRIC_NAME,
-                    Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                )
-                .all()
-            )
-            managed_by_name: dict[str, Evaluation] = {}
-            duplicate_rows: list[Evaluation] = []
-            for row in managed_rows:
-                existing = managed_by_name.get(row.model_name)
-                if existing is None:
-                    managed_by_name[row.model_name] = row
-                    continue
-                keep, discard = _preferred_managed_row(existing, row)
-                managed_by_name[row.model_name] = keep
-                duplicate_rows.append(discard)
-            upstream_names = {entry.name for entry in entries}
-            unknown = [
-                LeaderboardModel(entry.name, entry.name)
-                for entry in entries
-                if entry.name not in MODEL_PAPER_ARXIV_IDS
-            ]
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="3d-arena",
-                leaderboard_name="3D Arena",
-                leaderboard_url=ARENA_SOURCE_URL,
-            )
-            auto_matched = matcher.match(unknown)
-
-            for entry in entries:
-                arxiv_id = MODEL_PAPER_ARXIV_IDS.get(entry.name)
-                hf_model_url = None
-                if arxiv_id is None:
-                    match = auto_matched.get(entry.name)
-                    if match is None:
-                        stats.unmatched_models.append(entry.name)
-                        continue
-                    paper_id, hf_model_url = match.paper_id, match.hf_model_url
-                    stats.auto_matched.append(entry.name)
-                else:
-                    paper_id = paper_ids_by_arxiv.get(arxiv_id)
-                    if paper_id is None:
-                        stats.missing_papers.append(f"{entry.name}:{arxiv_id}")
-                        continue
-
-                methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} Upstream rank {entry.rank}; "
-                    f"{entry.votes} votes; fetched {now.isoformat()}."
-                )
-                row = managed_by_name.get(entry.name)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.methodology = methodology
-                row.metrics = {METRIC_NAME: entry.score}
-                row.uses_additional_data = False
-                row.is_open = entry.open_source
-                if hf_model_url:
-                    row.hf_model_url = hf_model_url
-                row.best_metric = METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = ARENA_SOURCE_URL
-                row.external = True
-                row.updated_at = now
-                stats.matched += 1
-
-            matcher.report_unmatched(
-                [model for model in unknown if model.name not in auto_matched]
-            )
-            skipped_duplicates = {id(row) for row in duplicate_rows}
-            for row in duplicate_rows:
-                self.db.delete(row)
-                stats.deleted += 1
-            for row in managed_rows:
-                if id(row) in skipped_duplicates:
-                    continue
-                if row.model_name not in upstream_names:
-                    self.db.delete(row)
-                    stats.deleted += 1
-
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id,
-                dataset.id,
-                metric_name=METRIC_NAME,
-                commit=False,
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+def leaderboard_entries(entries: list[ArenaEntry]) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            entry.name,
+            entry.score,
+            f"Elo {entry.score} from {entry.votes} votes",
+            lab=entry.name,
+        )
+        for entry in entries
+    ]
 
 
-def _preferred_managed_row(
-    existing: Evaluation, candidate: Evaluation
-) -> tuple[Evaluation, Evaluation]:
-    """Keep the canonical Space URL row when two managed copies exist."""
-    if (
-        existing.source_url != ARENA_SOURCE_URL
-        and candidate.source_url == ARENA_SOURCE_URL
-    ):
-        return candidate, existing
-    return existing, candidate
+def fetch_3d_arena(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_arena_leaderboard(client))
+
+
+def legacy_model_name(row: Evaluation) -> str | None:
+    """The pre-engine 3D Arena sync keyed its rows by the upstream model name."""
+    return row.model_name
+
+
+BOARD = LiveLeaderboard(
+    source="3D Arena",
+    provider="3d-arena",
+    url=ARENA_SOURCE_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=METRIC_NAME,
+    identities=MODEL_IDENTITIES,
+    min_selected=MIN_SELECTED_ENTRIES,
+    protocol="Elo from pairwise votes on rendered image-to-3D outputs.",
+    effort_in_model_name=True,
+    legacy_key=legacy_model_name,
+)
