@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the X-thread sheet import four times a day (03, 09, 15, 21 UTC)
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:00:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

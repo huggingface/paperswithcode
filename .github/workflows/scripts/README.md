@@ -218,6 +218,8 @@ uv run --env-file backend/keys.env python -m backend.scripts.refresh_x_post_like
 papers and links them to the paper page's "X threads" card. It is no longer
 scheduled (retired 2026-11-30 because its searches used up the prepaid X API
 credits; see ADR 0013), so it runs only by hand, and every search is billed.
+Paper threads now come from Grok Bot searches imported from a Drive sheet;
+see `deploy/sheet-routines/README.md`.
 Each run takes up to 40 arXiv papers from the last 10 days that are trending or featured
 on Hugging Face daily papers and have no X threads, and runs one X API v2
 recent search per paper over links to the paper (the arXiv ID in any URL,
