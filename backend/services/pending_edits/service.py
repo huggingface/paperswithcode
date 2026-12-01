@@ -30,12 +30,12 @@ from backend.services.autonomous_capabilities import (
 )
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.autonomous_policy import AutonomousPolicy
-from backend.services.pending_edit_auto_approval import (
+from backend.services.pending_edits.auto_approval import (
     AUTO_EDIT_TYPES,
     AUTO_REVIEWER,
     AutoApprovalPolicy,
 )
-from backend.services.pending_edit_errors import (
+from backend.services.pending_edits.errors import (
     PendingEditAlreadyReviewedError,
     PendingEditApplyError,
     PendingEditConflictError,
@@ -44,15 +44,15 @@ from backend.services.pending_edit_errors import (
     SubmissionRateLimitError,
     SubmissionSuspendedError,
 )
-from backend.services.pending_edit_transactions import review_transaction
-from backend.services.pending_edit_mutations import PendingEditMutationService
-from backend.services.pending_edit_payloads import (
+from backend.services.pending_edits.transactions import review_transaction
+from backend.services.pending_edits.mutations import PendingEditMutationService
+from backend.services.pending_edits.payloads import (
     EDIT_TYPES,
     edit_spec,
     payload_is_noop,
     validate_payload,
 )
-from backend.services.pending_edit_snapshots import PendingEditSnapshotService
+from backend.services.pending_edits.snapshots import PendingEditSnapshotService
 from backend.services.user_profile_service import UserProfileError, UserProfileService
 from backend.utils.exceptions import PaperNotFoundError
 

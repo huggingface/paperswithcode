@@ -40,8 +40,10 @@ from backend.services.cron_registry import get_cron_job, list_cron_jobs
 from backend.services.cron_token_probe import TOKEN_PROBES, probe_cron_token
 from backend.services.embedding_contracts import EmbeddingRunManifest
 from backend.services.entity_image_service import add_entity_image
-from backend.services.github_issue_body_service import generate_github_issue_draft
-from backend.services.github_issue_publish_service import publish_github_issue
+from backend.services.github_issues.issue_body_service import (
+    generate_github_issue_draft,
+)
+from backend.services.github_issues.issue_publish_service import publish_github_issue
 from backend.services.method_admin_service import add_or_update_method
 from backend.services.paper_embedding_pipeline import (
     activate_generation,

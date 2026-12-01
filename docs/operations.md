@@ -521,7 +521,7 @@ different terminal decision, or already-reviewed row fails closed.
 
 ### Payload shapes
 
-`EDIT_SPECS` in `backend/services/pending_edit_payloads.py` is the
+`EDIT_SPECS` in `backend/services/pending_edits/payloads.py` is the
 authoritative list of edit types and validators. Besides the shapes below,
 `organizations`, `source_url`, `hf_artifacts`, and `x_threads` edit a paper,
 and `new_task`, `new_method`, `new_benchmark`, `new_metric`, `new_conference`,

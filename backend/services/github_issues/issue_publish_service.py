@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Callable
 
 from backend.config import get_settings
-from backend.services.github_issue_body_service import (
+from backend.services.github_issues.issue_body_service import (
     GithubIssueDraft,
     normalize_repository_url,
 )

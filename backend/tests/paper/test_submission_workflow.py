@@ -17,7 +17,7 @@ from backend.services import paper_ingestion_service as ingestion_module
 from backend.services import paper_submission_service as submission_module
 from backend.services.paper_ingestion_service import PaperIngestionError
 from backend.services.paper_version_refresh_service import ArxivPaperRefreshResult
-from backend.services.pending_edit_errors import (
+from backend.services.pending_edits.errors import (
     PendingEditError,
     SubmissionRateLimitError,
     SubmissionSuspendedError,

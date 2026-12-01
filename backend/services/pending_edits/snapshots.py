@@ -33,7 +33,7 @@ from backend.models.database import (
 )
 from backend.services.evaluation_curation_service import EvaluationCurationService
 from backend.services.paper_curation_service import PaperCurationService
-from backend.services.pending_edit_errors import PendingEditError
+from backend.services.pending_edits.errors import PendingEditError
 from backend.utils.exceptions import PaperNotFoundError
 
 CREATED_ENTITY_MODELS = {

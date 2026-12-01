@@ -3,7 +3,7 @@ import asyncio
 import httpx
 
 from backend.config import Settings
-from backend.services import github_preview_service as previews
+from backend.services.github_issues import preview_service as previews
 
 
 def test_github_preview_uses_server_token_and_caches_response():

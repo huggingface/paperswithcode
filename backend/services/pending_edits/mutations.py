@@ -51,8 +51,8 @@ from backend.services.method_service import MethodService
 from backend.services.metric_service import MetricService
 from backend.services.paper_association_service import PaperAssociationService
 from backend.services.paper_service import PaperService
-from backend.services.pending_edit_errors import PendingEditError
-from backend.services.pending_edit_payloads import (
+from backend.services.pending_edits.errors import PendingEditError
+from backend.services.pending_edits.payloads import (
     Payload,
     organization_slug,
     validate_payload,

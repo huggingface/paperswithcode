@@ -24,6 +24,7 @@ from backend.models.database import (
     ChatTurnLatency,
 )
 from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.utils.time import as_utc
 
 logger = logging.getLogger(__name__)
 QUALIFICATION_PROFILES = {
@@ -43,12 +44,6 @@ QUALIFICATION_EVENT_TYPES = frozenset(
         "workspace_evicted",
     }
 )
-
-
-def _as_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
 
 
 class QualificationEvidenceUnavailable(RuntimeError):
@@ -286,7 +281,7 @@ class ChatDurableQualificationEvidenceService:
             or scope.app_release_id != settings.release_id
             or scope.profile not in QUALIFICATION_PROFILES
             or (scope.window_ended_at is not None and not allow_ended)
-            or _as_utc(scope.expires_at) <= now
+            or as_utc(scope.expires_at) <= now
         ):
             raise QualificationEvidenceUnavailable("qualification scope is unavailable")
         return scope
@@ -313,8 +308,8 @@ class ChatDurableQualificationEvidenceService:
             profile="32-functional-turns",
             workload=workload,
             app_release_id=scope.app_release_id,
-            window_started_at=_as_utc(scope.window_started_at),
-            expires_at=_as_utc(scope.expires_at),
+            window_started_at=as_utc(scope.window_started_at),
+            expires_at=as_utc(scope.expires_at),
         )
 
     def executor_live_cap(
@@ -416,8 +411,8 @@ class ChatDurableQualificationEvidenceService:
         now = self.now()
         if (
             latency.qualification_run_id != scope.run_id
-            or _as_utc(scope.expires_at) <= now
-            or _as_utc(latency.admitted_at) < _as_utc(scope.window_started_at)
+            or as_utc(scope.expires_at) <= now
+            or as_utc(latency.admitted_at) < as_utc(scope.window_started_at)
         ):
             return False
         return True
@@ -429,11 +424,11 @@ class ChatDurableQualificationEvidenceService:
         settings: Settings,
     ) -> DurableQualificationEvidence:
         scope = self.require_collectable_scope(scope_id, settings=settings, lock=True)
-        ended = _as_utc(scope.window_ended_at) if scope.window_ended_at else self.now()
+        ended = as_utc(scope.window_ended_at) if scope.window_ended_at else self.now()
         if scope.window_ended_at is None:
             scope.window_ended_at = ended
             self.db.flush()
-        started = _as_utc(scope.window_started_at)
+        started = as_utc(scope.window_started_at)
         expected_users = QUALIFICATION_PROFILES[scope.profile]
         latency_rows = self.db.execute(
             select(
@@ -579,10 +574,10 @@ class ChatDurableQualificationEvidenceService:
         billed_duration_ms = 0
         interval_counts_by_session: Counter[uuid.UUID] = Counter()
         for interval in intervals:
-            interval_started = _as_utc(
+            interval_started = as_utc(
                 interval.provider_created_at or interval.reserved_at
             )
-            interval_ended = _as_utc(interval.terminal_at)
+            interval_ended = as_utc(interval.terminal_at)
             overlap_start = max(interval_started, started)
             overlap_end = min(interval_ended, ended)
             if overlap_end > overlap_start:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +17,7 @@ from backend.models.database import (
     ChatTurnAdmissionBudget,
     ChatTurnReservation,
 )
+from backend.utils.time import as_utc
 
 TURN_LIMIT = 32
 ENVIRONMENT_LIMIT = 32
@@ -215,7 +216,7 @@ class ChatTurnAdmissionService:
         if row.resource_started_at is None:
             raise ValueError("Turn resource was not started")
         row.resource_ended_at = row.resource_ended_at or now
-        if self._aware(row.resource_ended_at) < self._aware(row.resource_started_at):
+        if as_utc(row.resource_ended_at) < as_utc(row.resource_started_at):
             raise ValueError("Turn resource settlement is invalid")
         db.flush()
         if row.terminal_outcome is None:
@@ -411,8 +412,7 @@ class ChatTurnAdmissionService:
             0,
             math.ceil(
                 (
-                    ChatTurnAdmissionService._aware(row.resource_ended_at)
-                    - ChatTurnAdmissionService._aware(row.resource_started_at)
+                    as_utc(row.resource_ended_at) - as_utc(row.resource_started_at)
                 ).total_seconds()
             ),
         )
@@ -447,10 +447,6 @@ class ChatTurnAdmissionService:
         if row.resource_ended_at is None:
             return None
         return provider_cost + cls._resource_cost(row, cost_per_second_microusd)
-
-    @staticmethod
-    def _aware(value: datetime) -> datetime:
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
     @staticmethod
     def _validate_request(

@@ -19,6 +19,7 @@ from backend.models.database import (
     ChatSandboxBudgetState,
     ChatSandboxCircuitEvent,
 )
+from backend.utils.time import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,6 @@ class SpendAlertDeliveryClaim:
     lease_expires_at: datetime
     environment: str
     payload: dict[str, str]
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 class ChatSandboxSpendAlertDispatcher:
@@ -150,7 +147,7 @@ class ChatSandboxSpendAlertDispatcher:
         return delivered
 
     def _candidate_ids(self, channel: SpendAlertChannel) -> list[uuid.UUID]:
-        now = _as_utc(self.utcnow())
+        now = as_utc(self.utcnow())
         statement = (
             select(ChatSandboxCircuitEvent.id)
             .join(
@@ -199,7 +196,7 @@ class ChatSandboxSpendAlertDispatcher:
     ) -> SpendAlertDeliveryClaim | None:
         with self.session_factory() as db, db.begin():
             event = self._load_event(db, event_id)
-            now = _as_utc(self.utcnow())
+            now = as_utc(self.utcnow())
             if event is None or not self._eligible(event, channel, now):
                 return None
             lease_expires_at = now + timedelta(seconds=DELIVERY_LEASE_SECONDS)
@@ -229,7 +226,7 @@ class ChatSandboxSpendAlertDispatcher:
             event = self._load_event(db, claim.event_id, environment=claim.environment)
             if event is None or not self._matches_claim(event, claim):
                 return False
-            now = _as_utc(self.utcnow())
+            now = as_utc(self.utcnow())
             if claim.channel is SpendAlertChannel.PRIMARY:
                 event.delivery_state = "delivered"
                 event.next_delivery_attempt_at = None
@@ -245,7 +242,7 @@ class ChatSandboxSpendAlertDispatcher:
             event = self._load_event(db, claim.event_id, environment=claim.environment)
             if event is None or not self._matches_claim(event, claim):
                 return False
-            next_attempt_at = _as_utc(self.utcnow()) + timedelta(
+            next_attempt_at = as_utc(self.utcnow()) + timedelta(
                 seconds=min(300, 15 * (2**claim.attempt))
             )
             if claim.channel is SpendAlertChannel.PRIMARY:
@@ -308,7 +305,7 @@ class ChatSandboxSpendAlertDispatcher:
 
     @staticmethod
     def _is_due(value: datetime | None, now: datetime) -> bool:
-        return value is None or _as_utc(value) <= now
+        return value is None or as_utc(value) <= now
 
     @staticmethod
     def _matches_claim(
@@ -327,7 +324,7 @@ class ChatSandboxSpendAlertDispatcher:
             state == "delivering"
             and attempts == claim.attempt
             and deadline is not None
-            and _as_utc(deadline) == claim.lease_expires_at
+            and as_utc(deadline) == claim.lease_expires_at
         )
 
     def _primary_payload(

@@ -2,7 +2,7 @@ import pytest
 
 from backend.config import get_settings
 from backend.cli import build_parser
-from backend.services.github_issue_body_service import (
+from backend.services.github_issues.issue_body_service import (
     PaperEvaluation,
     RankingPlacement,
     TaskLink,
@@ -274,7 +274,7 @@ def test_pwc_cli_requires_explicit_publish_confirmation():
 def test_generate_draft_keeps_github_targets_with_mixed_official_remotes(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from backend.services import github_issue_body_service as service
+    from backend.services.github_issues import issue_body_service as service
 
     paper = SimpleNamespace(id=1, title="Mixed official code")
     row = (

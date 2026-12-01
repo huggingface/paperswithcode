@@ -10,7 +10,9 @@ from sqlalchemy.exc import OperationalError
 from backend.services import (
     dataset_service,
     evaluation_service,
-    github_issue_body_service,
+)
+from backend.services.github_issues import (
+    issue_body_service as github_issue_body_service,
 )
 from backend.services.evaluation_service import EvaluationService
 from backend.services.metric_value_service import parse_metric_value

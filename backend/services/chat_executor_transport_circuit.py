@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +13,7 @@ from backend.models.database import (
     ChatExecutorTransportAlert,
     ChatExecutorTransportCircuit,
 )
+from backend.utils.time import as_utc
 
 ROUTE_HEALTH_MAX_SECONDS = 5
 FAILURE_WINDOW_SECONDS = 60
@@ -91,7 +92,7 @@ class ExecutorTransportCircuit:
         if row.state == "security_hold":
             return self._legacy(row, available=legacy_available)
         if row.state == "open":
-            if row.open_until is None or now < self._aware(row.open_until):
+            if row.open_until is None or now < as_utc(row.open_until):
                 return self._legacy(row, available=legacy_available)
             row.state = "half_open"
             row.canary_owner = None
@@ -100,7 +101,7 @@ class ExecutorTransportCircuit:
         if (
             row.canary_owner is None
             or row.canary_expires_at is None
-            or self._aware(row.canary_expires_at) <= now
+            or as_utc(row.canary_expires_at) <= now
             or row.canary_owner == canary_owner
         ):
             row.canary_owner = canary_owner
@@ -128,7 +129,7 @@ class ExecutorTransportCircuit:
             return True
         if row.state == "open":
             return False
-        if row.failure_window_started_at is None or now - self._aware(
+        if row.failure_window_started_at is None or now - as_utc(
             row.failure_window_started_at
         ) > timedelta(seconds=FAILURE_WINDOW_SECONDS):
             row.failure_window_started_at = now
@@ -257,10 +258,6 @@ class ExecutorTransportCircuit:
         )
 
     @staticmethod
-    def _aware(value: datetime) -> datetime:
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
-    @staticmethod
     def _legacy(
         row: ChatExecutorTransportCircuit, *, available: bool
     ) -> CircuitDecision:
@@ -276,11 +273,11 @@ class ExecutorTransportCircuit:
 
         dialect = db.get_bind().dialect.name
         if test_now is not None and dialect == "sqlite":
-            return cls._aware(test_now)
+            return as_utc(test_now)
         value = db.scalar(select(func.current_timestamp()))
         if value is None:
             raise RuntimeError("Executor transport circuit clock is unavailable")
-        return cls._aware(value)
+        return as_utc(value)
 
     def _row(self, db: Session, *, lock: bool) -> ChatExecutorTransportCircuit:
         statement = select(ChatExecutorTransportCircuit).where(

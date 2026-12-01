@@ -32,7 +32,7 @@ from backend.services.contribution_audit_service import (
     ContributionAuditEventNotFoundError,
     ContributionAuditRollbackError,
 )
-from backend.services.pending_edit_snapshots import PendingEditSnapshotService
+from backend.services.pending_edits.snapshots import PendingEditSnapshotService
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
 
 

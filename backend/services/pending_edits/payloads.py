@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from backend.models.evaluations import EvaluationCreateData, EvaluationUpdateRequest
 
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.pending_edit_errors import PendingEditError
+from backend.services.pending_edits.errors import PendingEditError
 from backend.utils.slug_utils import slugify
 from backend.services.x_thread_service import MAX_X_THREADS_PER_PAPER, parse_x_post_id
 from backend.utils.public_urls import PublicUrlValidationError, normalize_public_url

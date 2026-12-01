@@ -2,7 +2,7 @@
 
 import re
 
-from backend.services.github_issue_body_service import (
+from backend.services.github_issues.issue_body_service import (
     GithubIssueDraft,
     outreach_signer,
     render_badge_markdown,

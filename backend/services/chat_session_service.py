@@ -9,7 +9,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import delete, func, or_, select
@@ -72,6 +72,7 @@ from backend.services.chat_turn_admission import (
     TurnReservationError,
 )
 from backend.services.chat_turn_lifecycle import CLAIMED_STATES
+from backend.utils.time import utc_now
 
 if TYPE_CHECKING:
     from backend.services.chat_external_worker_capacity import (
@@ -296,10 +297,6 @@ def owner_from_user(
     )
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def _normalized(value: str, limit: int) -> str:
     return " ".join(value.split())[:limit]
 
@@ -514,7 +511,7 @@ class ChatSessionService:
         try:
             claim = ChatLocalTurnLeaseService(
                 self.db, self.settings, repository=repository
-            ).request_cancelling(turn_id, now=_now())
+            ).request_cancelling(turn_id, now=utc_now())
         except (StaleTurnClaim, InvalidTurnTransition, TurnNotClaimable):
             return None
         except (TurnJobError, ValueError, SQLAlchemyError) as error:
@@ -539,7 +536,7 @@ class ChatSessionService:
             raise self._durable_control_error()
         try:
             repository.interrupt_control_missing(
-                self.db, claim=request.claim, now=_now()
+                self.db, claim=request.claim, now=utc_now()
             )
         except InvalidTurnTransition:
             return
@@ -560,7 +557,7 @@ class ChatSessionService:
                 message.error_code = "cancel_control_missing"
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def finalize_cancel(self, owner: ChatOwner, request: CancelTurnRequest) -> None:
         """Persist the canonical cancelled projection for the exact live claim."""
@@ -581,7 +578,7 @@ class ChatSessionService:
                 claim=request.claim,
                 state="interrupted",
                 failure_code="cancelled",
-                now=_now(),
+                now=utc_now(),
             )
         except InvalidTurnTransition:
             return
@@ -602,7 +599,7 @@ class ChatSessionService:
                 message.error_code = "cancelled"
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def _reconcile_durable_expiry(
         self, session: ChatSession, turn_id: uuid.UUID, now: datetime
@@ -849,7 +846,7 @@ class ChatSessionService:
             primary_paper_id=primary_paper_id,
             execution_backend=execution_backend,
             agent_harness=agent_harness,
-            updated_at=_now(),
+            updated_at=utc_now(),
         )
         self.db.add(session)
         self.db.flush()
@@ -915,7 +912,7 @@ class ChatSessionService:
                 func.pg_advisory_xact_lock(func.hashtextextended(owner.hf_user_id, 0))
             )
         )
-        now = _now()
+        now = utc_now()
         rows = list(
             self.db.execute(
                 select(ChatSession)
@@ -944,7 +941,7 @@ class ChatSessionService:
                 func.pg_advisory_xact_lock(func.hashtextextended(owner.hf_user_id, 0))
             )
         )
-        now = _now()
+        now = utc_now()
         rows = list(
             self.db.execute(
                 select(ChatSession)
@@ -995,7 +992,7 @@ class ChatSessionService:
         session.title_status = "complete"
         session.title_generation_id = None
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1007,7 +1004,7 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "This chat is generating a response"
@@ -1026,7 +1023,7 @@ class ChatSessionService:
                     "Start a new chat to use this OpenRouter model securely.",
                 )
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1038,14 +1035,14 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "This chat is generating a response"
             )
         session.reasoning_effort = effort
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1216,7 +1213,7 @@ class ChatSessionService:
     def _apply_expired_replay(
         self, session: ChatSession, existing: ChatMessageRecord
     ) -> None:
-        self._reconcile_durable_expiry(session, existing.turn_id, _now())
+        self._reconcile_durable_expiry(session, existing.turn_id, utc_now())
         if existing.status == PREPARING_STATUS:
             self.edits.expire_preparation(session, existing)
         else:
@@ -1253,7 +1250,7 @@ class ChatSessionService:
     ) -> bool:
         if not session.active_turn_id:
             return False
-        self._reconcile_durable_expiry(session, session.active_turn_id, _now())
+        self._reconcile_durable_expiry(session, session.active_turn_id, utc_now())
         if stale:
             if stale.status == PREPARING_STATUS:
                 self.edits.expire_preparation(session, stale)
@@ -1674,7 +1671,7 @@ class ChatSessionService:
             if session_id is None:
                 raise self._durable_admission_error(error) from error
             session = self._owned(owner, session_id, lock=True)
-            now = _now()
+            now = utc_now()
             stale = self._load_expired_active_message(session, now)
             if not session.active_turn_id:
                 raise self._durable_admission_error(error) from error
@@ -1722,7 +1719,7 @@ class ChatSessionService:
                 else "low"
             )
         )
-        now = _now()
+        now = utc_now()
         try:
             replay = self._resolve_replay(
                 session,
@@ -2184,7 +2181,7 @@ class ChatSessionService:
         session.projection_bytes += projection_bytes
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return assistant
 
@@ -2218,7 +2215,7 @@ class ChatSessionService:
         job = ChatLocalTurnLeaseService(self.db, self.settings).fail_unclaimed(
             admission.turn_id,
             failure_code=_sanitized_failure_code(code),
-            now=_now(),
+            now=utc_now(),
         )
         if job is None:
             return
@@ -2251,7 +2248,7 @@ class ChatSessionService:
                 session.projection_bytes += _payload_bytes(validated_blocks)
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def _write_durable_terminal(
         self,
@@ -2269,7 +2266,7 @@ class ChatSessionService:
         ChatLocalTurnLeaseService(self.db, self.settings).write_terminal(
             admission.durable_claim,
             state=state,
-            now=_now(),
+            now=utc_now(),
             failure_code=(
                 None if failure_code is None else _sanitized_failure_code(failure_code)
             ),
@@ -2296,7 +2293,7 @@ class ChatSessionService:
             cost_per_second_microusd=ChatSandboxSpendService(
                 self.db, self.settings
             ).cost_per_second(),
-            now=_now(),
+            now=utc_now(),
         )
 
     def mark_transcript_degraded(
@@ -2350,9 +2347,9 @@ class ChatSessionService:
         session.title_source = "fallback" if fallback else "llm"
         session.title_status = "fallback" if fallback else "complete"
         session.title_model = self.settings.chat_title_model
-        session.title_generated_at = _now()
+        session.title_generated_at = utc_now()
         session.title_generation_id = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         return normalized
 
     def cancel_title(
@@ -2363,7 +2360,7 @@ class ChatSessionService:
             return False
         session.title_generation_id = None
         session.title_status = "pending"
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         return True
 
     def delete_session(
@@ -2381,7 +2378,7 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "Stop generation before deleting this chat"

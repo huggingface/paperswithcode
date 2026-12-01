@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import UTC, datetime
 from io import BytesIO
 
 from pydantic import TypeAdapter
@@ -37,10 +36,7 @@ from backend.services.chat_session_service import (
     ChatServiceError,
     ChatSessionService,
 )
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
+from backend.utils.time import utc_now
 
 
 SNAPSHOT_VERSION = 1
@@ -201,7 +197,7 @@ class ChatShareService:
                 chat_session_id=session.id,
                 snapshot_version=SNAPSHOT_VERSION,
                 messages=[],
-                updated_at=_now(),
+                updated_at=utc_now(),
             )
             self.db.add(share)
             self.db.flush()
@@ -221,7 +217,7 @@ class ChatShareService:
         )
         share.snapshot_version = SNAPSHOT_VERSION
         share.messages = snapshot
-        share.updated_at = _now()
+        share.updated_at = utc_now()
         self.db.flush()
         return share
 
