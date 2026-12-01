@@ -9,6 +9,7 @@
  * UI hides those panels when null.
  */
 
+import { benchmarkPath } from "@/lib/routes";
 import { format, parseISO } from "date-fns";
 
 import type { LeaderboardRankSummary, Paper, Repository } from "./api/papers.types";
@@ -144,13 +145,9 @@ export function toSotaRanks(ranks: LeaderboardRankSummary[] | null | undefined):
   return (ranks || [])
     .filter((r) => r.best_rank >= 1 && r.best_rank <= 3)
     .map((r) => {
-      let href: string | null = null;
-      if (r.dataset_slug) {
-        const query = new URLSearchParams();
-        if (r.task_slug) query.set("task", r.task_slug);
-        query.set("eval", r.evaluation_id);
-        href = `/benchmark/${r.dataset_slug}?${query}`;
-      }
+      const href = r.dataset_slug
+        ? benchmarkPath(r.dataset_slug, { task: r.task_slug, eval: r.evaluation_id })
+        : null;
       return { name: r.dataset_name, href, rank: r.best_rank };
     });
 }

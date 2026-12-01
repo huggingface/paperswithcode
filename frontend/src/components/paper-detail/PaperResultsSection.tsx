@@ -1,3 +1,4 @@
+import { taskPath, benchmarkPath } from "@/lib/routes";
 import { EyeOff, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -141,7 +142,7 @@ export function PaperResultsSection({
               <span>
                 {group.taskSlug ? (
                   <>
-                    <Link to={`/tasks/${group.taskSlug}`}>{group.taskName}</Link>
+                    <Link to={taskPath(group.taskSlug)}>{group.taskName}</Link>
                     <a
                       href={resultsTaskHash(group.taskSlug)}
                       className="section-anchor-link results-task-permalink"
@@ -177,7 +178,7 @@ export function PaperResultsSection({
                   <tr key={evaluation.id}>
                     <td className="benchmark">
                       {evaluation.dataset_slug ? (
-                        <Link to={`/benchmark/${evaluation.dataset_slug}`}>
+                        <Link to={benchmarkPath(evaluation.dataset_slug)}>
                           {evaluation.dataset_name || "—"}
                         </Link>
                       ) : evaluation.dataset_name || "—"}
@@ -210,10 +211,10 @@ export function PaperResultsSection({
                     </td>
                     <td className="compare">
                       {evaluation.dataset_slug && (
-                        <Link to={`/benchmark/${evaluation.dataset_slug}?${[
-                          evaluation.task_slug ? `task=${encodeURIComponent(evaluation.task_slug)}` : "",
-                          `eval=${encodeURIComponent(evaluation.id)}`,
-                        ].filter(Boolean).join("&")}`}>
+                        <Link to={benchmarkPath(evaluation.dataset_slug, {
+                          task: evaluation.task_slug,
+                          eval: evaluation.id,
+                        })}>
                           Compare →
                         </Link>
                       )}

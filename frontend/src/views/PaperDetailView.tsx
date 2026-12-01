@@ -1,3 +1,5 @@
+import { copyText, useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { methodPath, benchmarkPath } from "@/lib/routes";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import "./PaperDetailView.css";
@@ -208,16 +210,13 @@ const PaperDetailView: React.FC = () => {
   const citationCopy = presentation?.citationCopy ?? "";
   const copyableRanks = presentation?.copyableRanks ?? [];
 
-  const [citationCopied, setCitationCopied] = useState(false);
+  const { copied: citationCopied, copy: copyCitation } = useCopyToClipboard(1500);
 
   const handleCopyCitation = async () => {
     if (!citationCopy) return;
-    try {
-      await navigator.clipboard.writeText(citationCopy);
-      setCitationCopied(true);
+    if (await copyCitation(citationCopy)) {
       toast({ title: "Citation copied", description: "BibTeX entry copied to clipboard." });
-      window.setTimeout(() => setCitationCopied(false), 1500);
-    } catch {
+    } else {
       toast({
         title: "Copy failed",
         description: "Could not access the clipboard. Please copy manually.",
@@ -231,13 +230,12 @@ const PaperDetailView: React.FC = () => {
     const paperId = paper.arxiv_id || paper.id;
     const markdown = leaderboardBadgeMarkdown(paperId, copyableRanks);
     if (!markdown) return;
-    try {
-      await navigator.clipboard.writeText(markdown);
+    if (await copyText(markdown)) {
       toast({
         title: "PwC badges copied",
         description: "Each badge follows its current leaderboard result.",
       });
-    } catch {
+    } else {
       toast({
         title: "Copy failed",
         description: "Could not access the clipboard. Please try again.",
@@ -651,7 +649,7 @@ const PaperDetailView: React.FC = () => {
                     key={`method-${m.id}`}
                     type="button"
                     className="introduced-pill"
-                    onClick={() => navigate(`/methods/${m.slug || m.id}`)}
+                    onClick={() => navigate(methodPath(m))}
                   >
                     {m.name}
                     <span className="introduced-arrow">→</span>
@@ -662,7 +660,7 @@ const PaperDetailView: React.FC = () => {
                     key={`benchmark-${b.id}`}
                     type="button"
                     className="introduced-pill"
-                    onClick={() => navigate(`/benchmark/${b.slug || b.id}`)}
+                    onClick={() => navigate(benchmarkPath(b))}
                   >
                     {b.name}
                     <span className="introduced-arrow">→</span>

@@ -1,3 +1,4 @@
+import { methodPath } from "@/lib/routes";
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -34,7 +35,7 @@ const MethodsIndexView: React.FC = () => {
     return trendingQ.data?.results.map((method) => ({
       id: method.id,
       name: method.name,
-      href: `/methods/${method.slug || method.id}`,
+      href: methodPath(method),
       areaName: method.area_id ? areaNames.get(method.area_id) : undefined,
       recentPaperCount: method.recent_paper_count,
       shareLift: method.share_lift,
@@ -120,7 +121,7 @@ const MethodsIndexView: React.FC = () => {
               meta={`${methods.length} methods · ${totalPapers.toLocaleString()} papers`}
             >
               {methods.map((m) => (
-                <Link key={m.id} to={`/methods/${m.slug || m.id}`} className="tag-cell">
+                <Link key={m.id} to={methodPath(m)} className="tag-cell">
                   <div className="name" style={{ fontFamily: "var(--mono)", fontSize: 15 }}>
                     {m.name}
                     {trendingMethodIds.has(m.id) && (

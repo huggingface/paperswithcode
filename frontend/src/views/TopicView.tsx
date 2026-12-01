@@ -1,6 +1,7 @@
+import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Check, Link2, Lock, Plus } from 'lucide-react';
 import { PaperFeedList, type PaperFeedCard } from '@/components/PaperFeed';
 import { PaperDateFilter } from '@/components/PaperDateFilter';
@@ -25,14 +26,11 @@ export default function TopicView() {
   const user = useOptionalAuth()?.user;
   const subject = user?.hf_subject;
   // Sort and date range live in the URL like other paper feeds; a topic shows all time by default.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, setSearchParams, updateSearchParams } = useSearchParamState();
   const order: TopicPaperOrder = searchParams.get('order') === 'newest' ? 'newest' : 'trending';
   const dateRange = readPaperDateRange(searchParams);
   const showOrder = (value: TopicPaperOrder) => {
-    const next = new URLSearchParams(searchParams);
-    if (value === 'newest') next.set('order', value);
-    else next.delete('order');
-    setSearchParams(next);
+    updateSearchParams({ order: value === 'newest' ? value : null });
   };
   const topic = useQuery({
     ...researchQueries.publicTopic(topicId, subject),
