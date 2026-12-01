@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -519,7 +520,7 @@ def web_search_available(settings: Settings) -> bool:
             available = ChatWebSearchBudgetService(db, settings).available()
             db.commit()
             return available
-    except Exception as error:
+    except SQLAlchemyError as error:
         logger.warning(
             "web search availability check failed error=%s", type(error).__name__
         )

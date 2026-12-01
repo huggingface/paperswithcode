@@ -453,6 +453,9 @@ def test_chat_endpoint_rejects_when_capacity_is_occupied(monkeypatch, caplog):
         def __exit__(self, *_args):
             return None
 
+        def commit(self):
+            return None
+
         def rollback(self):
             return None
 
@@ -557,6 +560,9 @@ def test_stream_endpoint_rejects_nonexistent_active_qualification_scope(
             return self
 
         def __exit__(self, *_args):
+            return None
+
+        def commit(self):
             return None
 
         def rollback(self):

@@ -7,6 +7,7 @@ import uuid
 from contextlib import nullcontext
 from dataclasses import dataclass
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -16,7 +17,10 @@ from backend.services.openrouter_budget_service import (
     OpenRouterBudgetUnavailable,
     require_openrouter_budget,
 )
-from backend.services.openrouter_byok_service import OpenRouterBYOKService
+from backend.services.openrouter_byok_service import (
+    OpenRouterBYOKService,
+    OpenRouterCredentialUnavailable,
+)
 from backend.services.openrouter_user_budget_service import (
     PUBLIC_SUPPORT_URL,
     OpenRouterUserBudgetService,
@@ -45,7 +49,7 @@ def _selected_byok(db: Session, settings: Settings, owner_id: str):
     try:
         with nested:
             return OpenRouterBYOKService(db, settings).selected(owner_id)
-    except Exception as error:
+    except (OpenRouterCredentialUnavailable, SQLAlchemyError) as error:
         logger.error(
             "openrouter credential selection unavailable error=%s",
             type(error).__name__,
@@ -77,7 +81,7 @@ async def authorize_openrouter(
             funded_available = OpenRouterUserBudgetService(db, settings).can_fund_call(
                 owner_id
             )
-        except Exception as error:
+        except SQLAlchemyError as error:
             logger.error(
                 "openrouter user budget database failure error=%s",
                 type(error).__name__,
