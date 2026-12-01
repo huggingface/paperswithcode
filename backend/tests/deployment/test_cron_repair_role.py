@@ -267,7 +267,8 @@ def test_cron_health_combines_launcher_history_across_job_directories(
     import json
     from types import SimpleNamespace
 
-    from backend.services import cron_health
+    from backend.services.cron import evidence as cron_health
+    from backend.services.cron.timestamps import parse_timestamp
 
     main_dir = tmp_path / "cron-logs"
     repair_dir = tmp_path / "repair-cron-logs"
@@ -302,7 +303,7 @@ def test_cron_health_combines_launcher_history_across_job_directories(
     )
 
     history = cron_health.fetch_launcher_history(
-        now=cron_health._parse_log_timestamp("2026-11-24T11:00:00Z")
+        now=parse_timestamp("2026-11-24T11:00:00Z")
     )
 
     assert history["update_citations"]["failures"] == 1

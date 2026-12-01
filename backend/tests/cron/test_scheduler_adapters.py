@@ -42,10 +42,11 @@ def test_systemd_adapter_reads_only_registry_units():
     job = _job("monitor_chat_operational_alerts")
     with (
         patch(
-            "backend.services.cron_health.subprocess.run", side_effect=responses
+            "backend.services.cron.scheduler_evidence.subprocess.run",
+            side_effect=responses,
         ) as run,
         patch(
-            "backend.services.cron_health._system_boot_started_at",
+            "backend.services.cron.scheduler_evidence._system_boot_started_at",
             return_value="2026-08-14T08:00:00Z",
         ),
     ):
@@ -89,9 +90,12 @@ def test_systemd_adapter_does_not_treat_a_stop_job_as_a_queued_start():
     ]
     job = _job("monitor_chat_operational_alerts")
     with (
-        patch("backend.services.cron_health.subprocess.run", side_effect=responses),
         patch(
-            "backend.services.cron_health._system_boot_started_at",
+            "backend.services.cron.scheduler_evidence.subprocess.run",
+            side_effect=responses,
+        ),
+        patch(
+            "backend.services.cron.scheduler_evidence._system_boot_started_at",
             return_value="2026-08-14T08:00:00Z",
         ),
     ):
@@ -136,7 +140,10 @@ def test_multi_unit_adapter_preserves_the_oldest_queued_lane_trigger():
         ],
     ]
 
-    with patch("backend.services.cron_health._read_systemd_pair", side_effect=statuses):
+    with patch(
+        "backend.services.cron.scheduler_evidence._read_systemd_pair",
+        side_effect=statuses,
+    ):
         status = fetch_systemd_status(job)
 
     assert status["service_start_queued"] is True
@@ -164,9 +171,12 @@ def test_systemd_adapter_attaches_persistent_execution_when_boot_lost_timestamps
         "source": "launcher_and_file_log",
     }
     with (
-        patch("backend.services.cron_health._read_systemd_pair", return_value=pair),
         patch(
-            "backend.services.cron_health.fetch_persistent_execution",
+            "backend.services.cron.scheduler_evidence._read_systemd_pair",
+            return_value=pair,
+        ),
+        patch(
+            "backend.services.cron.scheduler_evidence.fetch_persistent_execution",
             return_value=persistent,
         ) as fetch_persistent,
     ):
