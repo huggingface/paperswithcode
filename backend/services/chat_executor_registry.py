@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -20,6 +20,7 @@ from backend.models.database import (
     ChatExecutorRollbackAudit,
     ChatExecutorShard,
 )
+from backend.utils.time import as_utc
 
 NONCE_TTLS = {"launch": 60, "reconnect": 45, "liveness": 2, "recovery": 10}
 MAX_NONCE_RETENTION_SECONDS = 24 * 60 * 60
@@ -71,12 +72,7 @@ class ChatExecutorRegistry:
         value = db.scalar(select(func.current_timestamp()))
         if value is None:
             raise ExecutorStorageUnavailable("Executor registry clock is unavailable")
-        return ChatExecutorRegistry._as_utc(value)
-
-    @staticmethod
-    def _as_utc(value: datetime) -> datetime:
-        """Normalize timestamps returned without tzinfo by SQLite test databases."""
-        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+        return as_utc(value)
 
     @staticmethod
     def _bounded(value: str, *, maximum: int, name: str) -> str:
@@ -222,8 +218,7 @@ class ChatExecutorRegistry:
             or registration.shard_generation != shard_generation
             or registration.shard_generation != shard.generation
             or registration.key_epoch != cell.key_epoch
-            or self._as_utc(registration.expires_at)
-            < now + timedelta(seconds=ttl_seconds)
+            or as_utc(registration.expires_at) < now + timedelta(seconds=ttl_seconds)
         ):
             raise ExecutorClaimUnavailable("Executor registration fence is stale")
         self.consume_nonce(
@@ -290,7 +285,7 @@ class ChatExecutorRegistry:
             or shard is None
             or row.state != "active"
             or row.claim_generation != claim.claim_generation
-            or self._as_utc(row.expires_at) < now
+            or as_utc(row.expires_at) < now
             or registration.state != "claimed"
             or registration.cell_id != row.cell_id
             or registration.shard_id != row.shard_id
@@ -401,7 +396,7 @@ class ChatExecutorRegistry:
             shard is None
             or shard.state != "draining"
             or shard.drain_deadline_at is None
-            or self._as_utc(shard.drain_deadline_at) > now
+            or as_utc(shard.drain_deadline_at) > now
         ):
             raise ExecutorClaimUnavailable("Executor shard drain is not complete")
         shard.state = "fenced"
@@ -453,7 +448,7 @@ class ChatExecutorRegistry:
             or target.revoked_at is not None
             or (
                 target.compatibility_expires_at is not None
-                and self._as_utc(target.compatibility_expires_at) < now
+                and as_utc(target.compatibility_expires_at) < now
             )
         ):
             raise ExecutorRollbackRejected("Executor activation target is ineligible")
@@ -756,12 +751,11 @@ class ChatExecutorRegistry:
             cell is None
             or cell.circuit_state != "open"
             or cell.opened_at is None
-            or self._as_utc(cell.opened_at)
-            > now - timedelta(seconds=CANARY_DELAY_SECONDS)
+            or as_utc(cell.opened_at) > now - timedelta(seconds=CANARY_DELAY_SECONDS)
             or (
                 cell.canary_lease_id is not None
                 and cell.canary_lease_expires_at is not None
-                and self._as_utc(cell.canary_lease_expires_at) >= now
+                and as_utc(cell.canary_lease_expires_at) >= now
             )
         ):
             raise ExecutorCircuitConflict("Executor canary lease is unavailable")
@@ -796,7 +790,7 @@ class ChatExecutorRegistry:
             or cell.circuit_state != "half_open"
             or cell.canary_lease_id != lease_id
             or cell.canary_lease_expires_at is None
-            or self._as_utc(cell.canary_lease_expires_at) < now
+            or as_utc(cell.canary_lease_expires_at) < now
         ):
             raise ExecutorCircuitConflict("Executor canary fence is stale")
         if not success:
@@ -878,7 +872,7 @@ class ChatExecutorRegistry:
             or target.qualification_evidence_ref != qualification_evidence_ref
             or (
                 target.compatibility_expires_at is not None
-                and self._as_utc(target.compatibility_expires_at) < now
+                and as_utc(target.compatibility_expires_at) < now
             )
             or not self._is_ancestor(db, source=source, target_digest=target.digest)
         ):

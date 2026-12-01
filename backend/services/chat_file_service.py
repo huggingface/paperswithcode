@@ -18,7 +18,7 @@ import uuid
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -36,6 +36,7 @@ from backend.services.chat_session_service import (
     owner_storage_bytes,
 )
 from backend.services.hf_bucket_filesystem import BucketFileSystem
+from backend.utils.time import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -193,10 +194,6 @@ def estimate_tokens(
     if media_type.startswith("image/"):
         return IMAGE_TOKENS, None
     return max(1, size_bytes // TEXT_BYTES_PER_TOKEN), None
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 USER_FILES_BLOCK = re.compile(r"\A<user_files>\n((?:[^\n]*\n)*?)</user_files>\n")
@@ -494,7 +491,7 @@ class ChatFileService:
                 select(ChatUploadedFile).where(
                     ChatUploadedFile.hf_user_id == hf_user_id,
                     ChatUploadedFile.state == "pending",
-                    ChatUploadedFile.created_at < _now() - STALE_PENDING_AFTER,
+                    ChatUploadedFile.created_at < utc_now() - STALE_PENDING_AFTER,
                 )
             )
         )

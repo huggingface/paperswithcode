@@ -31,6 +31,7 @@ from backend.services.chat_sandbox_capacity_repository import (
     LIVE_LEASE_STATES,
     lock_capacity,
 )
+from backend.utils.time import as_utc
 
 METERING_CLOCK_SKEW_SECONDS = 5
 PROVIDER_MAX_SANDBOX_LIFETIME_SECONDS = 86_400
@@ -169,8 +170,7 @@ class ChatSandboxSpendService:
                 sweep_after_trip = bool(
                     sweep is not None
                     and previous.tripped_at is not None
-                    and self._aware(sweep.created_at)
-                    >= self._aware(previous.tripped_at)
+                    and as_utc(sweep.created_at) >= as_utc(previous.tripped_at)
                 )
                 policy_matches = (
                     (
@@ -285,7 +285,7 @@ class ChatSandboxSpendService:
         for interval in superseded_rows:
             self._settle_reconciled_interval(
                 interval,
-                terminal_at=self._aware(superseded[interval.id]),
+                terminal_at=as_utc(superseded[interval.id]),
                 reason="lease_superseded_reconciled",
                 now=now,
             )
@@ -312,8 +312,8 @@ class ChatSandboxSpendService:
         )
         for interval, lease in rows:
             terminal_at = max(
-                self._aware(interval.provider_created_at or interval.reserved_at),
-                self._aware(lease.updated_at),
+                as_utc(interval.provider_created_at or interval.reserved_at),
+                as_utc(lease.updated_at),
             )
             self._settle_reconciled_interval(
                 interval,
@@ -355,8 +355,8 @@ class ChatSandboxSpendService:
         )
         for interval, lease in rows:
             terminal_at = max(
-                self._aware(interval.provider_created_at or interval.reserved_at),
-                self._aware(lease.updated_at),
+                as_utc(interval.provider_created_at or interval.reserved_at),
+                as_utc(lease.updated_at),
             )
             self._settle_reconciled_interval(
                 interval,
@@ -376,7 +376,7 @@ class ChatSandboxSpendService:
         ran (or charged) it.
         """
 
-        started = self._aware(interval.provider_created_at or interval.reserved_at)
+        started = as_utc(interval.provider_created_at or interval.reserved_at)
         return min(
             observed_at,
             started + timedelta(seconds=PROVIDER_MAX_SANDBOX_LIFETIME_SECONDS),
@@ -400,16 +400,12 @@ class ChatSandboxSpendService:
         interval.reconciliation_state = "confirmed"
         interval.updated_at = now
 
-    @staticmethod
-    def _aware(value: datetime) -> datetime:
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
     def _metered_end(
         self, interval: ChatSandboxComputeInterval, now: datetime
     ) -> datetime:
-        start = self._aware(interval.reserved_at)
+        start = as_utc(interval.reserved_at)
         if interval.terminal_at is not None:
-            return self._aware(interval.terminal_at)
+            return as_utc(interval.terminal_at)
         return min(
             now,
             start
@@ -423,7 +419,7 @@ class ChatSandboxSpendService:
         end: datetime,
         now: datetime,
     ) -> int:
-        overlap_start = max(self._aware(interval.reserved_at), start)
+        overlap_start = max(as_utc(interval.reserved_at), start)
         overlap_end = min(self._metered_end(interval, now), end)
         seconds = max(0, int((overlap_end - overlap_start).total_seconds()))
         return seconds * self._interval_rate(interval)
@@ -442,13 +438,13 @@ class ChatSandboxSpendService:
             or state.last_reconciled_at is None
         ):
             return False
-        reconciled_at = self._aware(state.last_reconciled_at)
+        reconciled_at = as_utc(state.last_reconciled_at)
         provider_coverage_end = reconciled_at.replace(
             minute=0,
             second=0,
             microsecond=0,
         )
-        return self._aware(interval.terminal_at) <= provider_coverage_end
+        return as_utc(interval.terminal_at) <= provider_coverage_end
 
     @staticmethod
     def _is_uncreated_failure(interval: ChatSandboxComputeInterval) -> bool:
@@ -487,13 +483,13 @@ class ChatSandboxSpendService:
             for interval in rows:
                 if self._is_uncreated_failure(interval):
                     continue
-                interval_start = self._aware(interval.reserved_at)
+                interval_start = as_utc(interval.reserved_at)
                 provider_created_at = (
                     None
                     if interval.provider_created_at is None
-                    else self._aware(interval.provider_created_at)
+                    else as_utc(interval.provider_created_at)
                 )
-                terminal_at = self._aware(interval.terminal_at)
+                terminal_at = as_utc(interval.terminal_at)
                 if (
                     interval.cpu_request_millicores <= 0
                     or interval.memory_request_mib <= 0
@@ -516,7 +512,7 @@ class ChatSandboxSpendService:
 
         coverage_end = None
         if state.last_reconciled_at is not None:
-            coverage_end = self._aware(state.last_reconciled_at).replace(
+            coverage_end = as_utc(state.last_reconciled_at).replace(
                 minute=0,
                 second=0,
                 microsecond=0,
@@ -611,11 +607,11 @@ class ChatSandboxSpendService:
         ):
             integrity_reason = "accounting_integrity"
         last_metered = state.last_metered_at
-        if last_metered is not None and self._aware(last_metered) > now + timedelta(
+        if last_metered is not None and as_utc(last_metered) > now + timedelta(
             seconds=METERING_CLOCK_SKEW_SECONDS
         ):
             observed_now = self.utcnow()
-            if self._aware(last_metered) <= observed_now + timedelta(
+            if as_utc(last_metered) <= observed_now + timedelta(
                 seconds=METERING_CLOCK_SKEW_SECONDS
             ):
                 now = max(now, observed_now)
@@ -627,7 +623,7 @@ class ChatSandboxSpendService:
         cycle_start = datetime(
             state.billing_cycle.year, state.billing_cycle.month, 1, tzinfo=UTC
         )
-        cycle_finish = self._aware(state.cycle_end_at)
+        cycle_finish = as_utc(state.cycle_end_at)
         intervals = list(
             self.db.execute(
                 select(ChatSandboxComputeInterval)
@@ -649,16 +645,14 @@ class ChatSandboxSpendService:
             integrity_reason = "metering_degraded"
         reserved = 0
         for interval in intervals:
-            interval_start = self._aware(interval.reserved_at)
+            interval_start = as_utc(interval.reserved_at)
             provider_created_at = (
                 None
                 if interval.provider_created_at is None
-                else self._aware(interval.provider_created_at)
+                else as_utc(interval.provider_created_at)
             )
             terminal_at = (
-                None
-                if interval.terminal_at is None
-                else self._aware(interval.terminal_at)
+                None if interval.terminal_at is None else as_utc(interval.terminal_at)
             )
             if (
                 interval.cpu_limit_millicores <= 0
@@ -768,7 +762,7 @@ class ChatSandboxSpendService:
             )
             reconciled_at = state.last_reconciled_at
             if reconciled_at is not None:
-                reconciled_at = self._aware(reconciled_at)
+                reconciled_at = as_utc(reconciled_at)
             self.db.add(
                 ChatSandboxCircuitEvent(
                     id=uuid.uuid4(),
@@ -1170,7 +1164,7 @@ class ChatSandboxSpendService:
             state = self.refresh(attempted_at, capacity_locked=True)
         prior_attempt = state.last_reconciliation_attempt_at
         if prior_attempt is not None:
-            prior_attempt = self._aware(prior_attempt)
+            prior_attempt = as_utc(prior_attempt)
             if (now - prior_attempt).total_seconds() < (
                 self.settings.chat_sandbox_reconciliation_interval_seconds
             ):
@@ -1207,7 +1201,7 @@ class ChatSandboxSpendService:
         if (
             owner is None
             or owner.last_reconciliation_attempt_at is None
-            or self._aware(owner.last_reconciliation_attempt_at) != claim.attempted_at
+            or as_utc(owner.last_reconciliation_attempt_at) != claim.attempted_at
         ):
             return None
 
@@ -1225,7 +1219,7 @@ class ChatSandboxSpendService:
         if (
             latest_state_id != owner.id
             or latest_attempt is None
-            or self._aware(latest_attempt) != claim.attempted_at
+            or as_utc(latest_attempt) != claim.attempted_at
         ):
             return None
 
@@ -1356,7 +1350,7 @@ class ChatSandboxSpendService:
         cycle_start = datetime(
             state.billing_cycle.year, state.billing_cycle.month, 1, tzinfo=UTC
         )
-        cycle_finish = self._aware(state.cycle_end_at)
+        cycle_finish = as_utc(state.cycle_end_at)
         cycle_rows = (
             self.db.execute(
                 select(ChatSandboxComputeInterval).where(
@@ -1375,7 +1369,7 @@ class ChatSandboxSpendService:
         for row in cycle_rows:
             if self._is_uncreated_failure(row):
                 continue
-            row_start = max(self._aware(row.reserved_at), cycle_start)
+            row_start = max(as_utc(row.reserved_at), cycle_start)
             row_end = min(self._metered_end(row, now), now, cycle_finish)
             cursor = row_start
             while cursor < row_end:
@@ -1390,9 +1384,7 @@ class ChatSandboxSpendService:
                     cursor.date().isoformat(),
                     {"blank_pool_microusd": 0, "assigned_microusd": 0},
                 )
-                claimed_at = (
-                    None if row.claimed_at is None else self._aware(row.claimed_at)
-                )
+                claimed_at = None if row.claimed_at is None else as_utc(row.claimed_at)
                 if row.origin == "blank_pool" and (
                     claimed_at is None or cursor < claimed_at
                 ):
@@ -1450,10 +1442,10 @@ class ChatSandboxSpendService:
             for row in cycle_rows
             if not self._is_uncreated_failure(row)
             and self._metered_end(row, now) > recent_start
-            and self._aware(row.reserved_at) < now
+            and as_utc(row.reserved_at) < now
         ]
         observed_start = min(
-            (max(self._aware(row.reserved_at), recent_start) for row in recent_rows),
+            (max(as_utc(row.reserved_at), recent_start) for row in recent_rows),
             default=now,
         )
         observed_hours = max(0.0, (now - observed_start).total_seconds() / 3600)
@@ -1504,7 +1496,7 @@ class ChatSandboxSpendService:
             "last_reconciled_at": state.last_reconciled_at,
             "last_reconciliation_attempt_at": state.last_reconciliation_attempt_at,
             "next_reconciliation_at": (
-                self._aware(
+                as_utc(
                     state.last_reconciliation_attempt_at
                     or state.last_reconciled_at
                     or state.created_at

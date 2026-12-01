@@ -7,7 +7,7 @@ import secrets
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Mapping, Protocol
 
@@ -29,6 +29,7 @@ from backend.services.chat_sandbox_pricing import (
     MODAL_CPU_USD_PER_CORE_SECOND as MODAL_CPU_USD_PER_CORE_SECOND,
     MODAL_MEMORY_USD_PER_GIB_SECOND as MODAL_MEMORY_USD_PER_GIB_SECOND,
 )
+from backend.utils.time import as_utc
 
 
 class CapacityLocker(Protocol):
@@ -653,7 +654,7 @@ class ChatSandboxPoolRepository:
             and row.modal_sandbox_id != expected_sandbox_id
         ):
             return None
-        if row.state == "draining" and self._as_utc(row.updated_at) > self._as_utc(
+        if row.state == "draining" and as_utc(row.updated_at) > as_utc(
             stale_draining_before
         ):
             return None
@@ -787,9 +788,9 @@ class ChatSandboxPoolRepository:
                 or row.memory_request_mib != compatibility.memory_request_mib
                 or row.memory_limit_mib != compatibility.memory_limit_mib
             )
-            creation_expired = row.state == "starting" and self._as_utc(
+            creation_expired = row.state == "starting" and as_utc(
                 row.updated_at
-            ) <= self._as_utc(starting_expired_before)
+            ) <= as_utc(starting_expired_before)
             failure_code = (
                 "sandbox_start_failed"
                 if creation_expired
@@ -804,7 +805,7 @@ class ChatSandboxPoolRepository:
                 or row.state == "claimed"
                 or not enabled
                 or incompatible
-                or self._as_utc(row.expires_at) <= self._as_utc(rotation_before)
+                or as_utc(row.expires_at) <= as_utc(rotation_before)
                 or row.billing_month != self.billing_month(now)
                 or budget_blocked
                 or creation_expired
@@ -1086,7 +1087,7 @@ class ChatSandboxPoolRepository:
             and pool is not None
             and pool.state == "starting"
             and pool.modal_sandbox_id in {None, sandbox_id}
-            and self._as_utc(pool.updated_at) > self._as_utc(fresh_start_after)
+            and as_utc(pool.updated_at) > as_utc(fresh_start_after)
         ):
             return ProviderPoolInspection(ProviderPoolDisposition.PROTECTED_FRESH_START)
         if (
@@ -1094,7 +1095,7 @@ class ChatSandboxPoolRepository:
             and pool is not None
             and pool.state == "draining"
             and pool.modal_sandbox_id is None
-            and self._as_utc(pool.updated_at) > self._as_utc(stale_draining_before)
+            and as_utc(pool.updated_at) > as_utc(stale_draining_before)
         ):
             return ProviderPoolInspection(ProviderPoolDisposition.PROTECTED_ACTIVE)
         if not exact_identity or pool is None:
@@ -1165,8 +1166,8 @@ class ChatSandboxPoolRepository:
 
     @staticmethod
     def finalize_cost(row: ChatSandboxPool, now: datetime) -> tuple[int, float]:
-        created_at = ChatSandboxPoolRepository._as_utc(row.created_at)
-        expires_at = ChatSandboxPoolRepository._as_utc(row.expires_at)
+        created_at = as_utc(row.created_at)
+        expires_at = as_utc(row.expires_at)
         end = min(now, expires_at)
         seconds = max(0, round((end - created_at).total_seconds()))
         cost = seconds * (
@@ -1176,10 +1177,6 @@ class ChatSandboxPoolRepository:
         row.blank_billable_seconds = seconds
         row.estimated_blank_cost_usd = cost
         return seconds, cost
-
-    @staticmethod
-    def _as_utc(value: datetime) -> datetime:
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
     @staticmethod
     def _token_hash(token: str) -> str:
