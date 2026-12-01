@@ -33,7 +33,6 @@ def _settings(**updates) -> Settings:
         environment="staging",
         release_id="release-staging",
         db_search_path="staging,public",
-        chat_durable_turn_dispatch_enabled=True,
         chat_worker_contract_version="worker-v1",
         chat_max_concurrency=2,
     ).model_copy(update=updates)
@@ -203,26 +202,6 @@ def test_two_probes_overlap_only_after_both_running_claims_are_committed(
         ]
         for result in results
     )
-    with factory() as db:
-        assert db.scalar(select(func.count()).select_from(ChatTurnJob)) == 0
-        assert db.scalar(select(func.count()).select_from(ChatSession)) == 0
-
-
-def test_probe_refuses_disabled_bridge_before_writing_rows() -> None:
-    factory = _factory()
-
-    result = run_durable_bridge_probe(
-        session_factory=factory,
-        settings=_settings(chat_durable_turn_dispatch_enabled=False),
-        release_id="release-staging",
-        worker_contract_version="worker-v1",
-        schema_audit=_audit(),
-        opaque_identity="loadtest-opaque-a",
-    )
-
-    assert result.success is False
-    assert result.metrics[-1].name == "bridge.cleanup"
-    assert result.metrics[-1].success is True
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(ChatTurnJob)) == 0
         assert db.scalar(select(func.count()).select_from(ChatSession)) == 0

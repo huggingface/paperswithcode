@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -522,125 +520,6 @@ def test_staging_chat_pi_prewarm_mode_preserves_other_configuration(
     assert configure_host_env.decoded_value(
         written["lines"]["PWC_CHAT_PI_PREWARM_ENABLED"]
     ) == ("true" if enabled else "false")
-
-
-@pytest.mark.parametrize("enabled", [True, False])
-def test_staging_chat_durable_dispatch_mode_is_narrow_and_staging_only(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    enabled: bool,
-):
-    source = tmp_path / "source.env"
-    source.write_text("SOURCE=unused\n", encoding="utf-8")
-    config_root = tmp_path / "config"
-    config_root.mkdir()
-    staging_lines = (
-        "UNRELATED=preserved\n"
-        "PWC_CHAT_MAX_CONCURRENCY=2\n"
-        "PWC_CHAT_EXTERNAL_PI_ADMISSION_ENABLED=true\n"
-        "PWC_CHAT_SANDBOX_EXECUTOR_ENABLED=true\n"
-        "PWC_CHAT_REMOTE_WORKSPACE_TOOLS_ENABLED=false\n"
-        "PWC_CHAT_DEEPSEEK_V4_FLASH_PROVIDER=huggingface\n"
-    )
-    staging_path = config_root / "staging.env"
-    staging_path.write_text(staging_lines, encoding="utf-8")
-    staging_path.chmod(0o600)
-    production_path = config_root / "production.env"
-    production_bytes = b"# production bytes must remain exact\nPRODUCTION=untouched\n"
-    production_path.write_bytes(production_bytes)
-    real_chown = os.chown
-    chown_requests = []
-    group_requests = []
-
-    def apply_test_identity(path: Path, uid: int, gid: int) -> None:
-        chown_requests.append((path, uid, gid))
-        real_chown(path, os.getuid(), os.getgid())
-
-    def test_group(group: str) -> SimpleNamespace:
-        group_requests.append(group)
-        return SimpleNamespace(gr_name=group, gr_gid=os.getgid())
-
-    monkeypatch.setattr(configure_host_env, "CONFIG_ROOT", config_root)
-    monkeypatch.setattr(configure_host_env.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(configure_host_env.grp, "getgrnam", test_group)
-    monkeypatch.setattr(configure_host_env.os, "chown", apply_test_identity)
-    mode = (
-        "--staging-chat-durable-dispatch-enable-only"
-        if enabled
-        else "--staging-chat-durable-dispatch-disable-only"
-    )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["configure_host_env.py", "--legacy-env", str(source), mode],
-    )
-
-    assert configure_host_env.main() == 0
-    assert capsys.readouterr().out == (
-        f"{'enabled' if enabled else 'disabled'} staging chat durable dispatch; "
-        "no service was restarted\n"
-    )
-    assert staging_path.read_text(encoding="utf-8") == (
-        "PWC_CHAT_DEEPSEEK_V4_FLASH_PROVIDER=huggingface\n"
-        f"PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED={'true' if enabled else 'false'}\n"
-        "PWC_CHAT_EXTERNAL_PI_ADMISSION_ENABLED=true\n"
-        "PWC_CHAT_MAX_CONCURRENCY=2\n"
-        "PWC_CHAT_REMOTE_WORKSPACE_TOOLS_ENABLED=false\n"
-        "PWC_CHAT_SANDBOX_EXECUTOR_ENABLED=true\n"
-        "UNRELATED=preserved\n"
-    )
-    [(temporary, uid, gid)] = chown_requests
-    assert Path(temporary).parent == staging_path.parent
-    assert Path(temporary).name.startswith(".staging.env.")
-    assert (uid, gid) == (0, os.getgid())
-    assert group_requests == ["pwc-staging"]
-    assert staging_path.stat().st_uid == os.getuid()
-    assert staging_path.stat().st_gid == os.getgid()
-    assert staging_path.stat().st_mode & 0o777 == 0o640
-    assert config_root.stat().st_mode & 0o777 == 0o711
-    assert production_path.read_bytes() == production_bytes
-
-
-@pytest.mark.parametrize(
-    "extra_args",
-    [
-        ["--staging-chat-capacity-only"],
-        ["--staging-chat-durable-dispatch-disable-only"],
-        ["--confirm", "DEPLOY_PRODUCTION"],
-    ],
-)
-def test_staging_chat_durable_dispatch_mode_must_run_alone_without_confirmation(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    extra_args: list[str],
-):
-    source = tmp_path / "source.env"
-    source.write_text("SOURCE=unused\n", encoding="utf-8")
-    config_root = tmp_path / "config"
-    config_root.mkdir()
-    (config_root / "staging.env").write_text("KEEP=value\n", encoding="utf-8")
-    monkeypatch.setattr(configure_host_env, "CONFIG_ROOT", config_root)
-    monkeypatch.setattr(configure_host_env.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "configure_host_env.py",
-            "--legacy-env",
-            str(source),
-            "--staging-chat-durable-dispatch-enable-only",
-            *extra_args,
-        ],
-    )
-
-    with pytest.raises(SystemExit):
-        configure_host_env.main()
-    assert (config_root / "staging.env").read_text(encoding="utf-8") == "KEEP=value\n"
-    assert "staging durable dispatch enable/disable must run alone" in (
-        capsys.readouterr().err
-    )
 
 
 @pytest.mark.parametrize("enabled", [True, False])

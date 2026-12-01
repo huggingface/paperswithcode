@@ -14,7 +14,6 @@ from backend.services.chat_runtime_contract import (
 
 def _ready_contract() -> ExternalAdmissionContract:
     return ExternalAdmissionContract(
-        durable_dispatch=True,
         event_journal_schema=True,
         external_supervisor=True,
         ready_worker_registry=True,
@@ -35,7 +34,6 @@ def test_durable_external_admission_accepts_only_the_complete_contract() -> None
 @pytest.mark.parametrize(
     "field",
     [
-        "durable_dispatch",
         "event_journal_schema",
         "external_supervisor",
         "ready_worker_registry",

@@ -377,19 +377,16 @@ scheduler tail latency without changing the circuit's worst-case resource rate.
 Reapplying the qualified capacity shape preserves an explicit blank-pool toggle;
 pool enablement and disablement remain separate operator actions.
 
-Durable turn dispatch (`PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED=true`) is on in
-both environments and is part of the durable external Pi profile. The staging
-gates remain available for requalification from the active immutable release:
-`backend.scripts.qualify_chat_durable_dispatch` with `--audit-disabled-only`
-(refuses an enabled bridge) or `--qualify-enabled-only` (refuses a disabled
-bridge) and `--confirm QUALIFY_STAGING_DURABLE_DISPATCH`; it runs the catalog
-inspection in a database-enforced read-only transaction and never calls a
-model, provider, sandbox, or user-visible chat route. Run gates as
-`pwc-staging` with `/etc/paperswithcode/staging.env` and the release's
-`runtimes/<uv-lock-sha256>/bin/python`, with `PWC_RELEASE_ID` and
+Durable turn dispatch is the only chat turn path in every environment; the
+former `PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED` flag is retired, and a leftover
+line in a host env file is ignored. The staging gate remains available for
+requalification: `backend.scripts.qualify_chat_durable_dispatch` with
+`--confirm QUALIFY_STAGING_DURABLE_DISPATCH` (`--qualify-enabled-only` is still
+accepted); it runs the catalog inspection in a database-enforced read-only
+transaction and never calls a model, provider, sandbox, or user-visible chat
+route. Run it as `pwc-staging` with `/etc/paperswithcode/staging.env` and the
+release's `runtimes/<uv-lock-sha256>/bin/python`, with `PWC_RELEASE_ID` and
 `PWC_CHAT_WORKER_CONTRACT_VERSION` taken from the release's `release.json`.
-`configure_host_env.py --staging-chat-durable-dispatch-{enable,disable}-only`
-toggles only that flag; follow it with an exact-SHA `--refresh-environment`.
 
 ### Chat capacity tiers
 

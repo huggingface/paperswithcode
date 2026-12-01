@@ -296,7 +296,6 @@ def test_durable_scope_block_has_one_replayable_canonical_terminal(
         title_token = uuid.uuid4()
         settings = get_settings().model_copy(
             update={
-                "chat_durable_turn_dispatch_enabled": True,
                 "chat_scope_guardrail_enabled": True,
                 "chat_scope_guardrail_hf_token": "hf-test",
                 "chat_scope_guardrail_hf_bill_to": "org",
@@ -1603,11 +1602,6 @@ def test_worker_checkpoint_survives_queue_projection_and_journal(monkeypatch, in
             release_admission=lambda: asyncio.sleep(0),
         )
         monkeypatch.setattr(orchestrator, "_assert_durable_lease", lambda: None)
-        monkeypatch.setattr(
-            orchestrator,
-            "_legacy_cancel_requested",
-            lambda: asyncio.sleep(0, result=False),
-        )
 
         async def dispatch(event):
             orchestrator.lifecycle = replace(

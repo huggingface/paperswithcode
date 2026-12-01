@@ -21,9 +21,7 @@ from backend.services import chat_application_service as chat_application
 from backend.services import chat_admission_service as chat_admission
 from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
 from backend.services.chat_session_service import (
-    ChatOwner,
     ChatServiceError,
-    ChatSessionService,
     TurnAdmission,
 )
 
@@ -33,6 +31,8 @@ from backend.utils.auth import require_user
 from backend.tests.chat.endpoint_harness import (
     _cookie_request,
 )
+
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
 
 
 def test_stream_spend_rejection_preserves_exact_503_before_admission(monkeypatch):
@@ -86,7 +86,6 @@ def test_duplicate_durable_post_attaches_without_preparation_or_source(monkeypat
             "chat_enabled": True,
             "chat_public_admission_enabled": True,
             "chat_sandbox_admission_enabled": True,
-            "chat_durable_turn_dispatch_enabled": True,
         }
     )
     calls = {"begin": 0}
@@ -512,7 +511,6 @@ def test_stream_endpoint_rejects_forged_qualification_scope_header(monkeypatch):
         _env_file=None,
         environment="staging",
         release_id="0123456789ab-staging",
-        chat_durable_turn_dispatch_enabled=True,
     )
     monkeypatch.setattr(
         chat_router, "has_valid_non_cookie_admin_credential", lambda *_args: True
@@ -551,7 +549,6 @@ def test_stream_endpoint_rejects_nonexistent_active_qualification_scope(
         chat_enabled=True,
         chat_public_admission_enabled=True,
         chat_sandbox_admission_enabled=True,
-        chat_durable_turn_dispatch_enabled=True,
         hf_token="test-token",
     )
 
@@ -689,72 +686,3 @@ def test_paper_hydration_failure_precedes_turn_admission_and_runner(monkeypatch)
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "paper_context_unavailable"
     assert calls == {"begin_turn": 0, "runner": 0}
-
-
-def test_new_chat_capacity_rejection_precedes_session_creation(monkeypatch):
-    class FakeDB:
-        def __init__(self):
-            self.counts = iter((0, 2))
-
-        def execute(self, _query):
-            return None
-
-        def scalar(self, _query):
-            return next(self.counts)
-
-    settings = get_settings().model_copy(update={"chat_max_concurrency": 2})
-    service = ChatSessionService(FakeDB(), settings)
-    created = []
-    monkeypatch.setattr(
-        service,
-        "create_session",
-        lambda *_args, **_kwargs: created.append(True),
-    )
-
-    with pytest.raises(ChatServiceError) as error:
-        service.begin_turn(
-            ChatOwner(hf_user_id="third-user", hf_username="third"),
-            session_id=None,
-            client_message_id="third-request",
-            text="This content must not be stored",
-        )
-
-    assert error.value.code == "chat_capacity"
-    assert error.value.active_count == 2
-    assert created == []
-
-
-def test_one_user_can_admit_two_concurrent_active_turns(monkeypatch):
-    class FakeDB:
-        def __init__(self):
-            self.counts = iter((1, 1))
-
-        def execute(self, _query):
-            return None
-
-        def scalar(self, _query):
-            return next(self.counts)
-
-    class ReachedSessionCreation(Exception):
-        pass
-
-    def reached_creation(*_args, **_kwargs):
-        raise ReachedSessionCreation
-
-    settings = get_settings().model_copy(
-        update={"chat_max_concurrency": 2, "chat_user_max_concurrency": 2}
-    )
-    service = ChatSessionService(FakeDB(), settings)
-    monkeypatch.setattr(
-        service,
-        "create_session",
-        reached_creation,
-    )
-
-    with pytest.raises(ReachedSessionCreation):
-        service.begin_turn(
-            ChatOwner(hf_user_id="same-user", hf_username="same"),
-            session_id=None,
-            client_message_id="second-request",
-            text="A second concurrent turn is allowed",
-        )

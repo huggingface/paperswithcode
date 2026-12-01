@@ -49,12 +49,7 @@ class ChatLocalTurnLeaseService:
         self.repository = repository or ChatTurnJobRepository()
         self.owner = owner
 
-    def _require_enabled(self) -> None:
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            raise RuntimeError("Durable turn dispatch is disabled")
-
     def claim(self, turn_id: uuid.UUID, *, now: datetime) -> TurnLeaseClaim:
-        self._require_enabled()
         return self.repository.claim(
             self.db,
             turn_id=turn_id,
@@ -65,7 +60,6 @@ class ChatLocalTurnLeaseService:
         )
 
     def heartbeat(self, claim: TurnLeaseClaim, *, now: datetime) -> ChatTurnJob:
-        self._require_enabled()
         return self.repository.heartbeat(
             self.db,
             claim=claim,
@@ -76,7 +70,6 @@ class ChatLocalTurnLeaseService:
     def transition_running(
         self, claim: TurnLeaseClaim, *, now: datetime
     ) -> ChatTurnJob:
-        self._require_enabled()
         return self.repository.transition(
             self.db,
             claim=claim,
@@ -87,7 +80,6 @@ class ChatLocalTurnLeaseService:
     def request_cancelling(
         self, turn_id: uuid.UUID, *, now: datetime
     ) -> TurnLeaseClaim | None:
-        self._require_enabled()
         return self.repository.request_cancelling(
             self.db,
             turn_id=turn_id,
@@ -98,7 +90,6 @@ class ChatLocalTurnLeaseService:
         )
 
     def interrupt_expired(self, turn_id: uuid.UUID, *, now: datetime) -> ChatTurnJob:
-        self._require_enabled()
         return self.repository.interrupt_exact_expired(
             self.db,
             turn_id=turn_id,
@@ -116,7 +107,6 @@ class ChatLocalTurnLeaseService:
         now: datetime,
         failure_code: str | None = None,
     ) -> ChatTurnJob:
-        self._require_enabled()
         return self.repository.write_terminal(
             self.db,
             claim=claim,

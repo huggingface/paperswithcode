@@ -60,7 +60,6 @@ from backend.models.chat import (
     ChatWebSearchBudgetResponse,
     CreateSessionRequest,
     UpdateSessionRequest,
-    sse_event,
 )
 from backend.models.database import (
     ChatArtifactVersion,
@@ -80,9 +79,6 @@ from backend.services.latex_paper_service import LatexPaperService
 from backend.services.chat_detached_runtime import (
     detached_chat_runtime,
     replay_detached_frames,
-)
-from backend.services.chat_live_stream_service import (
-    live_chat_stream_registry,
 )
 from backend.services.chat_mcp_app_proxy import (
     APP_HTML_MIME,
@@ -1026,11 +1022,7 @@ def reconnect_active_stream(
     db: Session = Depends(get_database_session),
     settings: Settings = Depends(get_settings),
 ):
-    after_sequence = (
-        _last_event_sequence(request)
-        if settings.chat_durable_turn_dispatch_enabled
-        else 0
-    )
+    after_sequence = _last_event_sequence(request)
     owner = owner_from_user(user)
     try:
         session, _messages = ChatSessionService(db, settings).get_session(
@@ -1046,34 +1038,13 @@ def reconnect_active_stream(
                 "message": "This chat is not generating.",
             },
         )
-    stream = None
-    if not settings.chat_durable_turn_dispatch_enabled:
-        stream = live_chat_stream_registry().get(
-            session_id, session.active_turn_id, owner.hf_user_id
-        )
-        if stream is None:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "chat_stream_unavailable",
-                    "message": "The active response cannot be reconnected.",
-                },
-            )
 
     async def event_stream():
         yield b": " + (b" " * SSE_PROXY_FLUSH_PADDING_BYTES) + b"\n\n"
-        if settings.chat_durable_turn_dispatch_enabled:
-            async for frame in detached_turn_coordinator().subscribe(
-                turn_id=session.active_turn_id, after_sequence=after_sequence
-            ):
-                yield encode_journal_frame(frame)
-        else:
-            assert stream is not None
-            async for frame in stream.subscribe():
-                if frame.event is None:
-                    yield b": ping\n\n"
-                else:
-                    yield sse_event(frame.event, **frame.payload)
+        async for frame in detached_turn_coordinator().subscribe(
+            turn_id=session.active_turn_id, after_sequence=after_sequence
+        ):
+            yield encode_journal_frame(frame)
 
     return StreamingResponse(
         event_stream(),
@@ -1712,38 +1683,22 @@ async def cancel_active_turn(
     settings: Settings = Depends(get_settings),
 ):
     owner = owner_from_user(user)
-    if getattr(settings, "chat_durable_turn_dispatch_enabled", False):
-        try:
-            coordinator_kwargs = (
-                {"external_cancel": detached_chat_runtime(settings).cancel}
-                if settings.chat_external_pi_admission_enabled
-                else {}
-            )
-            await ChatTurnCancellationCoordinator(
-                db,
-                settings,
-                shared_sandbox_manager(settings),
-                observe=durable_lifecycle_observer(settings),
-                **coordinator_kwargs,
-            ).cancel(owner, session_id)
-        except ChatServiceError as exc:
-            db.rollback()
-            _raise(exc)
-        return Response(status_code=204)
     try:
-        turn_id = ChatSessionService(db, settings).request_legacy_cancel(
-            owner, session_id
+        coordinator_kwargs = (
+            {"external_cancel": detached_chat_runtime(settings).cancel}
+            if settings.chat_external_pi_admission_enabled
+            else {}
         )
-        db.commit()
+        await ChatTurnCancellationCoordinator(
+            db,
+            settings,
+            shared_sandbox_manager(settings),
+            observe=durable_lifecycle_observer(settings),
+            **coordinator_kwargs,
+        ).cancel(owner, session_id)
     except ChatServiceError as exc:
         db.rollback()
         _raise(exc)
-    if turn_id is None:
-        return Response(status_code=204)
-    manager = shared_sandbox_manager(settings)
-    cancelled = await manager.cancel(session_id, turn_id)
-    if not cancelled:
-        await manager.terminate(session_id, failure_code="cancel_control_missing")
     return Response(status_code=204)
 
 
@@ -1981,11 +1936,7 @@ async def stream_chat(
 ):
     settings = get_settings()
     qualification_scope = _durable_qualification_scope(request, settings)
-    after_sequence = (
-        _last_event_sequence(request)
-        if settings.chat_durable_turn_dispatch_enabled
-        else 0
-    )
+    after_sequence = _last_event_sequence(request)
     credential = inference_credential_for_request(request, user, settings)
     owner = owner_from_user(
         user,
@@ -2024,13 +1975,11 @@ async def stream_chat(
                 yield encode_journal_frame(frame)
             elif frame.event is None:
                 yield b": ping\n\n"
-            elif settings.chat_durable_turn_dispatch_enabled:
+            else:
                 sequence += 1
                 yield encode_journal_frame(
                     JournalFrame(sequence, frame.event, frame.payload)
                 )
-            else:
-                yield sse_event(frame.event, **frame.payload)
 
     return StreamingResponse(
         event_stream(),

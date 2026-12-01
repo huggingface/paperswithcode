@@ -569,7 +569,6 @@ def _system_prerequisites(settings: object, release_id: str):
             "chat_pi_runtime_enabled",
             "chat_external_pi_supervisor_enabled",
             "chat_external_pi_ready_registry_enabled",
-            "chat_durable_turn_dispatch_enabled",
             "chat_turn_event_journal_schema_enabled",
             "chat_sandbox_executor_enabled",
             "chat_remote_workspace_tools_enabled",

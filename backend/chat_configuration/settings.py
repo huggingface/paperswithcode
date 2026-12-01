@@ -319,7 +319,6 @@ class ChatExternalPiSettings(BaseModel):
     chat_remote_read_enabled: bool = Field(default=False)
     chat_safe_cli_fast_path_enabled: bool = Field(default=False)
     chat_lazy_workspace_enabled: bool = Field(default=False)
-    chat_durable_turn_dispatch_enabled: bool = Field(default=False)
     chat_turn_event_journal_schema_enabled: bool = Field(default=False)
     chat_turn_event_replay_grace_seconds: int = Field(default=300, ge=30, le=3600)
     chat_turn_event_cleanup_batch_size: int = Field(default=100, ge=1, le=100)

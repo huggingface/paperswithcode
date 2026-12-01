@@ -17,6 +17,8 @@ from backend.tests.chat.admission_harness import (
     _session,
 )
 
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
+
 
 @pytest.mark.parametrize("reader", [False, True])
 @pytest.mark.parametrize("poster", [False, True])
@@ -59,7 +61,6 @@ def test_external_admission_and_transport_use_requested_identity(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": True,
             "chat_default_agent_harness": "pi",
             "chat_executor_remote_transport_enabled": True,

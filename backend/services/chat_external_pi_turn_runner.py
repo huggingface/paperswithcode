@@ -359,7 +359,6 @@ class ExternalPiChatTurnRunner:
                         if event.get("type") == "worker_ready":
                             supports_durable_ack = (
                                 event.get("durable_event_ack") is True
-                                and self.settings.chat_durable_turn_dispatch_enabled
                             )
                             acknowledged_sequence = sequence
                             continue

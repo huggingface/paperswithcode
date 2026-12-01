@@ -299,11 +299,11 @@ class ChatDurableQualificationEvidenceService:
         settings: Settings,
     ) -> QualificationContext:
         scope = self.require_active_scope(scope_id, settings=settings, lock="key_share")
-        if (
-            not settings.chat_durable_turn_dispatch_enabled
-            or scope.profile != "32-functional-turns"
-            or workload not in {"no_tool", "read", "bash"}
-        ):
+        if scope.profile != "32-functional-turns" or workload not in {
+            "no_tool",
+            "read",
+            "bash",
+        }:
             raise QualificationEvidenceUnavailable(
                 "qualification capacity scope is unavailable"
             )

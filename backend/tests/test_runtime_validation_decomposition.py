@@ -236,7 +236,6 @@ def test_external_pi_migration_switches_are_independent_and_fail_closed(
     assert settings.chat_remote_read_enabled is False
     assert settings.chat_safe_cli_fast_path_enabled is False
     assert settings.chat_lazy_workspace_enabled is False
-    assert settings.chat_durable_turn_dispatch_enabled is False
     settings.chat_external_pi_worker_url = "http://127.0.0.1:8766"
     settings.chat_external_pi_worker_id = "worker-legacy"
     settings.chat_external_pi_worker_token = "s" * 32
@@ -276,7 +275,6 @@ def test_external_pi_shadow_worker_starts_at_eight_but_remains_configurable():
 def test_durable_turn_controls_keep_current_capacity_and_allow_100_qualification():
     defaults = Settings(_env_file=None)
 
-    assert defaults.chat_durable_turn_dispatch_enabled is False
     assert defaults.chat_max_concurrency == 1
     assert defaults.chat_timeout_seconds == 180
     assert (
@@ -469,7 +467,6 @@ def _configure_durable_external_admission_resource_profile(settings):
     settings.chat_external_pi_runtime_contract_version = "durable-external-pi-v1"
     settings.chat_remote_workspace_tools_enabled = True
     settings.chat_lazy_workspace_enabled = True
-    settings.chat_durable_turn_dispatch_enabled = True
     settings.chat_sandbox_executor_enabled = True
     settings.chat_sandbox_executor_contract_version = "sandbox-executor-v1"
     settings.chat_remote_bash_enabled = True
@@ -520,7 +517,6 @@ def test_staging_can_qualify_durable_bridge_without_external_admission(
     settings_factory,
 ):
     settings, _release = settings_factory("staging")
-    settings.chat_durable_turn_dispatch_enabled = True
 
     runtime_validation.validate_external_pi_migration_policy(settings)
 
@@ -565,13 +561,12 @@ def test_external_pi_admission_requires_the_executor_bridge(settings_factory):
     settings.chat_external_pi_admission_enabled = True
     settings.chat_remote_workspace_tools_enabled = True
     settings.chat_lazy_workspace_enabled = True
-    settings.chat_durable_turn_dispatch_enabled = True
 
     with pytest.raises(RuntimeError, match="sandbox executor with Bash and Read"):
         runtime_validation.validate_external_pi_migration_policy(settings)
 
 
-def test_external_pi_admission_requires_durable_bridge_and_exact_contracts(
+def test_external_pi_admission_requires_exact_contracts(
     settings_factory,
 ):
     settings, _release = settings_factory("staging")
@@ -587,10 +582,6 @@ def test_external_pi_admission_requires_durable_bridge_and_exact_contracts(
     settings.chat_remote_bash_enabled = True
     settings.chat_remote_read_enabled = True
 
-    with pytest.raises(RuntimeError, match="durable turn dispatch"):
-        runtime_validation.validate_external_pi_migration_policy(settings)
-
-    settings.chat_durable_turn_dispatch_enabled = True
     with pytest.raises(RuntimeError, match="complete durable runtime contract"):
         runtime_validation.validate_external_pi_migration_policy(settings)
 
@@ -619,7 +610,6 @@ def test_external_pi_startup_rejects_authoring_modes(settings_factory, authoring
     settings.chat_sandbox_executor_contract_version = "sandbox-executor-v1"
     settings.chat_remote_bash_enabled = True
     settings.chat_remote_read_enabled = True
-    settings.chat_durable_turn_dispatch_enabled = True
     settings.chat_turn_event_journal_schema_enabled = True
     settings.chat_external_pi_supervisor_enabled = True
     settings.chat_external_pi_ready_registry_enabled = True
@@ -650,7 +640,6 @@ def test_external_pi_startup_keeps_exact_ordinary_research_deadline(
     settings.chat_sandbox_executor_contract_version = "sandbox-executor-v1"
     settings.chat_remote_bash_enabled = True
     settings.chat_remote_read_enabled = True
-    settings.chat_durable_turn_dispatch_enabled = True
     settings.chat_turn_event_journal_schema_enabled = True
     settings.chat_external_pi_supervisor_enabled = True
     settings.chat_external_pi_ready_registry_enabled = True
@@ -675,7 +664,6 @@ def _arm_persistent_executor_transport(settings):
     settings.chat_sandbox_executor_contract_version = "sandbox-executor-v1"
     settings.chat_remote_bash_enabled = True
     settings.chat_remote_read_enabled = True
-    settings.chat_durable_turn_dispatch_enabled = True
     settings.chat_turn_event_journal_schema_enabled = True
     settings.chat_external_pi_supervisor_enabled = True
     settings.chat_external_pi_ready_registry_enabled = True
@@ -1002,7 +990,6 @@ def _durable_external_qualification_resource_profile(settings):
     settings.chat_external_pi_ready_registry_enabled = True
     settings.chat_external_pi_runtime_contract_version = "durable-external-pi-v1"
     settings.chat_external_pi_worker_contract_version = "external-pi-v1"
-    settings.chat_durable_turn_dispatch_enabled = True
     settings.chat_turn_event_journal_schema_enabled = True
     settings.chat_sandbox_executor_enabled = True
     settings.chat_sandbox_executor_contract_version = "sandbox-executor-v1"
@@ -1033,7 +1020,6 @@ def test_direct_openai_accepts_only_complete_staging_durable_qualification_profi
         ("chat_external_pi_ready_registry_enabled", False),
         ("chat_external_pi_runtime_contract_version", ""),
         ("chat_external_pi_worker_contract_version", ""),
-        ("chat_durable_turn_dispatch_enabled", False),
         ("chat_turn_event_journal_schema_enabled", False),
         ("chat_sandbox_executor_enabled", False),
         ("chat_sandbox_executor_contract_version", ""),
@@ -1544,7 +1530,6 @@ def test_profile_resolution_preserves_distinct_qualification_and_serving(
 @pytest.mark.parametrize(
     "field",
     [
-        "chat_durable_turn_dispatch_enabled",
         "chat_turn_event_journal_schema_enabled",
         "chat_external_pi_supervisor_enabled",
         "chat_external_pi_ready_registry_enabled",

@@ -450,11 +450,7 @@ def validate_chat_schema(db, settings: Settings) -> None:
         )
         | (web_search_tables if settings.chat_web_search_enabled else set())
         | (pi_tables if settings.chat_pi_runtime_enabled else set())
-        | (
-            durable_turn_tables
-            if settings.chat_durable_turn_dispatch_enabled
-            else set()
-        )
+        | durable_turn_tables
         | (
             external_worker_tables
             if settings.chat_external_pi_admission_enabled
@@ -636,11 +632,7 @@ def validate_chat_schema(db, settings: Settings) -> None:
         | (web_search_columns if settings.chat_web_search_enabled else set())
         | (hf_catalog_columns if settings.chat_hf_catalog_enabled else set())
         | (pi_columns if settings.chat_pi_runtime_enabled else set())
-        | (
-            durable_turn_columns
-            if settings.chat_durable_turn_dispatch_enabled
-            else set()
-        )
+        | durable_turn_columns
         | (
             external_worker_columns
             if settings.chat_external_pi_admission_enabled
@@ -808,50 +800,49 @@ def validate_chat_schema(db, settings: Settings) -> None:
         raise RuntimeError("required external worker schema is missing")
     if missing or missing_columns:
         raise RuntimeError("required chat sandbox schema is missing")
-    if settings.chat_durable_turn_dispatch_enabled:
-        durable_contract = set(
-            db.execute(
-                text("""
-                    SELECT indexname
-                    FROM pg_indexes
-                    WHERE schemaname = current_schema()
-                      AND indexname IN (
-                          'idx_chat_turn_jobs_expiry',
-                          'idx_chat_turn_jobs_terminal_cleanup',
-                          'idx_chat_turn_event_chunks_after',
-                          'uq_chat_turn_event_chunk_start'
-                      )
-                    """)
-            ).scalars()
-        )
-        if durable_contract != {
-            "idx_chat_turn_jobs_expiry",
-            "idx_chat_turn_jobs_terminal_cleanup",
-            "idx_chat_turn_event_chunks_after",
-            "uq_chat_turn_event_chunk_start",
-        }:
-            raise RuntimeError("required durable chat schema is missing")
-        durable_constraints = set(
-            db.execute(
-                text("""
-                    SELECT conname
-                    FROM pg_constraint
-                    WHERE conname IN (
-                        'chat_turn_jobs_state_check',
-                        'chat_turn_jobs_lease_fields_check',
-                        'chat_turn_jobs_terminal_timestamp_check',
-                        'ck_chat_turn_event_chunk_range'
-                    )
-                    """)
-            ).scalars()
-        )
-        if durable_constraints != {
-            "chat_turn_jobs_state_check",
-            "chat_turn_jobs_lease_fields_check",
-            "chat_turn_jobs_terminal_timestamp_check",
-            "ck_chat_turn_event_chunk_range",
-        }:
-            raise RuntimeError("required durable chat schema is missing")
+    durable_contract = set(
+        db.execute(
+            text("""
+                SELECT indexname
+                FROM pg_indexes
+                WHERE schemaname = current_schema()
+                  AND indexname IN (
+                      'idx_chat_turn_jobs_expiry',
+                      'idx_chat_turn_jobs_terminal_cleanup',
+                      'idx_chat_turn_event_chunks_after',
+                      'uq_chat_turn_event_chunk_start'
+                  )
+                """)
+        ).scalars()
+    )
+    if durable_contract != {
+        "idx_chat_turn_jobs_expiry",
+        "idx_chat_turn_jobs_terminal_cleanup",
+        "idx_chat_turn_event_chunks_after",
+        "uq_chat_turn_event_chunk_start",
+    }:
+        raise RuntimeError("required durable chat schema is missing")
+    durable_constraints = set(
+        db.execute(
+            text("""
+                SELECT conname
+                FROM pg_constraint
+                WHERE conname IN (
+                    'chat_turn_jobs_state_check',
+                    'chat_turn_jobs_lease_fields_check',
+                    'chat_turn_jobs_terminal_timestamp_check',
+                    'ck_chat_turn_event_chunk_range'
+                )
+                """)
+        ).scalars()
+    )
+    if durable_constraints != {
+        "chat_turn_jobs_state_check",
+        "chat_turn_jobs_lease_fields_check",
+        "chat_turn_jobs_terminal_timestamp_check",
+        "ck_chat_turn_event_chunk_range",
+    }:
+        raise RuntimeError("required durable chat schema is missing")
     if settings.chat_external_pi_admission_enabled:
         worker_indexes = set(
             db.execute(

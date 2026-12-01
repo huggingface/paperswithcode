@@ -50,7 +50,6 @@ def _settings() -> Settings:
         environment="staging",
         release_id="release-staging",
         db_search_path="staging,public",
-        chat_durable_turn_dispatch_enabled=True,
         chat_worker_contract_version="worker-v1",
         chat_max_concurrency=2,
     )

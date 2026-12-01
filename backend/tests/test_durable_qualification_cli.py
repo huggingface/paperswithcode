@@ -398,7 +398,6 @@ def test_system_prerequisites_aggregate_all_configured_workers(monkeypatch):
         chat_pi_runtime_enabled=True,
         chat_external_pi_supervisor_enabled=True,
         chat_external_pi_ready_registry_enabled=True,
-        chat_durable_turn_dispatch_enabled=True,
         chat_turn_event_journal_schema_enabled=True,
         chat_sandbox_executor_enabled=True,
         chat_remote_workspace_tools_enabled=True,

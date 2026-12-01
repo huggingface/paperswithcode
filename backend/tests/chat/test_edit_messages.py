@@ -19,6 +19,8 @@ from backend.services.chat_session_service import (
     TurnAdmission,
 )
 
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
+
 
 class MemorySessionStore:
     def __init__(self):
@@ -734,14 +736,12 @@ def test_begin_turn_admits_completed_middle_message_without_superseding_it():
                 [
                     FakeResult(one=None),
                     FakeResult(),
-                    FakeResult(),
-                    FakeResult(),
                     FakeResult(one=target),
                     FakeResult(rows=suffix_ids),
                     FakeResult(rows=[]),
                 ]
             )
-            self.scalars = iter([0, 0, 300, 2])
+            self.scalars = iter([300, 2])
             self.added = []
 
         def execute(self, _query):
