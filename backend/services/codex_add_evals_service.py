@@ -467,6 +467,7 @@ def runner_summary(db: Session, settings: Settings) -> dict:
         db.query(PaperCurationJob.status, func.count(PaperCurationJob.id))
         .filter(
             PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
+            PaperCurationJob.runner == "pi",
             PaperCurationJob.created_at >= since,
         )
         .group_by(PaperCurationJob.status)
@@ -476,6 +477,7 @@ def runner_summary(db: Session, settings: Settings) -> dict:
         db.query(func.count(PaperCurationJob.id))
         .filter(
             PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
+            PaperCurationJob.runner == "pi",
             PaperCurationJob.pair_diff.isnot(None),
             PaperCurationJob.pair_judgment.is_(None),
         )
@@ -604,7 +606,10 @@ class CodexPaperJobService:
         dispatch: bool = True,
         retry_of_id: uuid.UUID | None = None,
         commit: bool = True,
+        shadow_model: str | None = None,
     ) -> CodexPaperJob:
+        if shadow_model and (trigger != "admin" or kind not in PI_SHADOW_KINDS):
+            raise ValueError("Model shadows pair only admin enrich or add-evals jobs")
         repository_sha = _git_revision()
         bootstrap_bundle_sha256 = _store_bootstrap_bundle(db, repository_sha)
         row = PaperCurationJob(
@@ -638,6 +643,32 @@ class CodexPaperJobService:
         )
         db.add(row)
         db.flush()
+        if shadow_model:
+            db.add(
+                PaperCurationJob(
+                    id=uuid.uuid4(),
+                    kind=kind,
+                    paper_id=paper_id,
+                    paper_route=paper_route,
+                    paper_title=paper_title,
+                    requested_by=requested_by,
+                    status="queued",
+                    trigger=PI_SHADOW_TRIGGER,
+                    policy_version=row.policy_version,
+                    priority=row.priority,
+                    repository_sha=row.repository_sha,
+                    skill_sha256=row.skill_sha256,
+                    bootstrap_bundle_sha256=bootstrap_bundle_sha256,
+                    validator_version=row.validator_version,
+                    runner="codex",
+                    paired_job_id=row.id,
+                    **{
+                        **_runner_fields(settings, "codex", kind),
+                        "model": shadow_model,
+                    },
+                )
+            )
+            db.flush()
         if trigger in {"hf-daily-cron", "hf-trending-cron"}:
             queue_missing_paper_thumbnail(db, row, db.get(Paper, paper_id))
         if commit:
@@ -1254,6 +1285,8 @@ class CodexPaperJobService:
             row.error = "Hugging Face Jobs namespace or credentials are not configured."
             row.finished_at = _now()
             db.commit()
+            if not is_pi_shadow(row):
+                self._release_model_shadows(db, settings, row)
             return
 
         try:
@@ -1305,6 +1338,70 @@ class CodexPaperJobService:
             db.commit()
         if not pi and row.status == "running":
             self._pair_pi_shadow(db, settings, row)
+        if not is_pi_shadow(row):
+            self._release_model_shadows(db, settings, row)
+
+    @staticmethod
+    def _model_shadows(db: Session, row: PaperCurationJob) -> list[PaperCurationJob]:
+        return (
+            db.query(PaperCurationJob)
+            .filter(
+                PaperCurationJob.paired_job_id == row.id,
+                PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
+                PaperCurationJob.runner == "codex",
+                PaperCurationJob.status == "queued",
+            )
+            .all()
+        )
+
+    def _release_model_shadows(
+        self, db: Session, settings: Settings, row: PaperCurationJob
+    ) -> None:
+        """Launch an admin job's queued model shadows from its starting context.
+
+        A shadow that cannot start beside its job is canceled, never left queued.
+        """
+        if getattr(row, "trigger", None) != "admin" or row.status not in {
+            "running",
+            *TERMINAL_STATUSES,
+        }:
+            return
+        for shadow in self._model_shadows(db, row):
+            if row.status != "running":
+                shadow.status = "canceled"
+                shadow.finished_at = _now()
+                db.commit()
+                continue
+            from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
+                CodexCurationPaperNotFoundError,
+            )
+
+            try:
+                shadow.context_snapshot = self._shadow_context(db, settings, row)
+                db.commit()
+            except (CodexCurationPaperNotFoundError, SQLAlchemyError):
+                db.rollback()
+                logger.exception("Model shadow context failed for job %s", row.id)
+                shadow.status = "failed"
+                shadow.error = "Starting context unavailable"
+                shadow.finished_at = _now()
+                db.commit()
+                continue
+            self._dispatch_row(db, settings, shadow)
+
+    def _shadow_context(
+        self, db: Session, settings: Settings, codex_row: PaperCurationJob
+    ) -> dict:
+        from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
+            CodexCurationCallbackService,
+        )
+
+        context = CodexCurationCallbackService(db, job_service=self).context(
+            codex_row, settings
+        )
+        context.pop("job", None)
+        context.pop("retry_feedback", None)
+        return jsonable_encoder(context)
 
     @staticmethod
     def _pi_shadow_sampled(settings: Settings, row: PaperCurationJob) -> bool:
@@ -1339,6 +1436,7 @@ class CodexPaperJobService:
             db.query(func.count(PaperCurationJob.id))
             .filter(
                 PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
+                PaperCurationJob.runner == "pi",
                 PaperCurationJob.status.in_(ACTIVE_STATUSES),
             )
             .scalar()
@@ -1347,16 +1445,11 @@ class CodexPaperJobService:
             logger.info("Pi shadow pool full; skipped pairing job %s", codex_row.id)
             return
         from backend.services.codex_curation_callback_service import (  # noqa: PLC0415
-            CodexCurationCallbackService,
             CodexCurationPaperNotFoundError,
         )
 
         try:
-            context = CodexCurationCallbackService(db, job_service=self).context(
-                codex_row, settings
-            )
-            context.pop("job", None)
-            context.pop("retry_feedback", None)
+            context = self._shadow_context(db, settings, codex_row)
             row = PaperCurationJob(
                 id=uuid.uuid4(),
                 kind=codex_row.kind,
@@ -1375,7 +1468,7 @@ class CodexPaperJobService:
                 validator_version=codex_row.validator_version,
                 runner="pi",
                 paired_job_id=codex_row.id,
-                context_snapshot=jsonable_encoder(context),
+                context_snapshot=context,
                 **_runner_fields(settings, "pi", codex_row.kind),
             )
             db.add(row)
@@ -1399,7 +1492,7 @@ class CodexPaperJobService:
         """
         pi = is_pi_shadow(row)
         if not pi and (
-            getattr(row, "trigger", "admin") != "hf-daily-cron"
+            getattr(row, "trigger", None) not in {"hf-daily-cron", "admin"}
             or row.kind not in PI_SHADOW_KINDS
         ):
             return
@@ -1413,7 +1506,7 @@ class CodexPaperJobService:
                 db.query(PaperCurationJob)
                 .filter(
                     PaperCurationJob.paired_job_id == row.id,
-                    PaperCurationJob.runner == "pi",
+                    PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
                 )
                 .first()
             )
@@ -1423,6 +1516,7 @@ class CodexPaperJobService:
             pi_row is None
             or codex_row is None
             or pi_row.status not in TERMINAL_STATUSES
+            or pi_row.status == "canceled"
             or codex_row.status not in TERMINAL_STATUSES
         ):
             return
@@ -2416,6 +2510,8 @@ class CodexPaperJobService:
         self._fail_release_signal(db, row)
         self._advance_workflow(db, row, settings)
         db.commit()
+        if not is_pi_shadow(row):
+            self._release_model_shadows(db, settings, row)
         self.dispatch_next(db, settings)
         return self.serialize(row, settings)
 

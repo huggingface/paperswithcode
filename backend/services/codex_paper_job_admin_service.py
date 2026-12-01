@@ -55,6 +55,7 @@ class CodexPaperJobAdminService:
         paper_id: int,
         requested_by: str,
         settings: Settings,
+        shadow_model: str | None = None,
     ) -> CodexPaperJob:
         self._require_enabled(settings)
         paper = self.db.query(Paper).filter(Paper.id == paper_id).one_or_none()
@@ -69,6 +70,7 @@ class CodexPaperJobAdminService:
             paper_title=paper.title,
             requested_by=requested_by,
             settings=settings,
+            shadow_model=shadow_model,
         )
 
     def get(self, job_id: uuid.UUID, settings: Settings) -> CodexPaperJob:

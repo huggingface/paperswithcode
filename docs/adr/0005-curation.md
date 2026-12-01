@@ -402,6 +402,12 @@ The curation scheduler trips a breaker on consecutive Codex trace failures. Pi r
 
 Code: `backend/services/curation_trace_service.py::CurationTraceService.preapply`, `backend/services/curation_trace_service.py::CurationTraceService.finalize`
 
+## Admin model shadows reuse the pi-shadow trigger
+
+An admin add-evals job may name a `shadow_model` to compare another OpenAI model before `PWC_CODEX_JOBS_MODEL` is switched. The comparison job is a Codex-runner row on the pi-shadow trigger, paired with the admin job. Reusing that trigger keeps it read-only, out of every scheduled lane and breaker, and inside the existing trigger check and one-active-stage index, so no migration is needed. The shadow is queued with the admin job and launched only once that job is running, from the same frozen starting context; if the admin job never runs, the shadow is canceled. Pi-only counts (the Pi slot pool, the runner summary and the gate report) filter on runner 'pi', so model shadows neither fill the Pi pool nor enter the Pi cutover gates, while `pwc curation judge-pairs` grades both kinds of pair.
+
+Code: `backend/services/codex_add_evals_service.py::CodexPaperJobService._release_model_shadows`
+
 ## Promoted-benchmark re-checks may write only that benchmark
 
 When a re-check job runs after a benchmark is promoted from a gap candidate, its context names promoted_benchmark and the job may write evaluation rows only for that benchmark, keeping the re-check from changing unrelated leaderboards.

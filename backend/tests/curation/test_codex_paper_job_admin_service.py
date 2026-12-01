@@ -100,6 +100,7 @@ def test_start_job_owns_exact_paper_projection_and_kind(kind):
                 "paper_title": "A useful paper",
                 "requested_by": "admin",
                 "settings": _settings(),
+                "shadow_model": None,
             },
         )
     ]
@@ -269,7 +270,7 @@ def test_blocking_job_operations_run_off_the_event_loop(
         with pytest.raises(HTTPException) as error:
             if operation == "start":
                 await router_module.start_job(
-                    SimpleNamespace(paper_id=42),
+                    SimpleNamespace(paper_id=42, shadow_model=None),
                     {"username": "admin"},
                     object(),
                     _settings(),

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import Dataset, Method, PaperCurationJob, Task
+from backend.services.codex_add_evals_service import PI_SHADOW_TRIGGER
 from backend.services.paper_markdown_service import read_paper_markdown_bounded
 
 logger = logging.getLogger(__name__)
@@ -334,7 +335,7 @@ def judge_pending_pairs(
     query = (
         select(PaperCurationJob)
         .where(
-            PaperCurationJob.runner == "pi",
+            PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
             PaperCurationJob.pair_diff.isnot(None),
             PaperCurationJob.pair_judgment.is_(None),
         )

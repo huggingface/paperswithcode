@@ -451,6 +451,7 @@ class HFDailyCurationService:
                 self.db.query(func.count(PaperCurationJob.id))
                 .filter(
                     PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
+                    PaperCurationJob.runner == "pi",
                     PaperCurationJob.created_at >= since,
                     *criteria,
                 )
