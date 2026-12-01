@@ -29,11 +29,16 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+def trending_week_window(today: date) -> tuple[date, date]:
+    return today - timedelta(days=TRENDING_WINDOW_DAYS - 1), today
+
+
 def _load_ranks(db: Session, today: date) -> dict[int, int]:
+    week_start, week_end = trending_week_window(today)
     paper_ids = PaperService(db).trending_paper_ids(
         TRENDING_RANK_LIMIT,
-        published_after=today - timedelta(days=TRENDING_WINDOW_DAYS - 1),
-        published_before=today,
+        published_after=week_start,
+        published_before=week_end,
     )
     return {paper_id: rank for rank, paper_id in enumerate(paper_ids, start=1)}
 
