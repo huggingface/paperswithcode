@@ -32,6 +32,8 @@ from backend.services import frontiercode_sync_service as frontiercode
 from backend.services import frontiercs_2_sync_service as frontiercs_2
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
+from backend.services import mmeb_sync_service as mmeb
+from backend.services import mmteb_sync_service as mmteb
 from backend.services import open_tts_sync_service as open_tts
 from backend.services import parsebench_sync_service as parsebench
 from backend.services import programbench_sync_service as programbench
@@ -893,6 +895,9 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync | FeedSync] = {
         ),
     ),
     "sync_extractbench": BoardSync(extractbench.BOARD, extractbench.fetch_extractbench),
+    "sync_mmteb_overall": FeedSync(boards=(mmteb.BOARD,), feeds=(mmteb.fetch_mmteb,)),
+    "sync_mmeb_v2": FeedSync(boards=(mmeb.BOARDS["v2"],), feeds=(mmeb.feed("v2"),)),
+    "sync_mmeb_v3": FeedSync(boards=(mmeb.BOARDS["v3"],), feeds=(mmeb.feed("v3"),)),
     "sync_arc_prize": FeedSync(
         boards=tuple(arc_prize.BOARDS.values()),
         feeds=(arc_prize.fetch_arc_prize,),

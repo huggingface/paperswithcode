@@ -1,58 +1,55 @@
-"""Contract and idempotency tests for the official MMTEB v2 API sync."""
+"""Contract and engine tests for the official MMTEB v2 API sync."""
 
 import json
 import sqlite3
-from datetime import UTC, datetime
+from dataclasses import replace
+from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
 from backend.models.database import (
-    Base,
-    Dataset,
     Evaluation,
     HfArtifact,
-    Metric,
-    ModelProviderAlias,
-    ModelRelease,
-    ModelReleaseArtifact,
     ModelReleaseSignal,
     Paper,
     PaperHfArtifact,
-    Task,
-    TaskDataset,
-    TaskDatasetMetric,
 )
 from backend.services import mmteb_sync_service
+from backend.services.carbon_board_syncs import BOARD_SYNCS
+from backend.services.leaderboard_model_matching_service import MatchedModel
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboardSyncService,
+)
 from backend.services.mmteb_sync_service import (
     BENCHMARK_NAME,
-    LANES,
-    LEGACY_METHODOLOGY_PREFIX,
-    MANAGED_METHODOLOGY_PREFIX,
+    BOARD,
     MMTEB_API_URL,
     MmtebEntry,
-    MmtebSyncService,
-    MmtebSyncStats,
+    fetch_mmteb,
     fetch_mmteb_leaderboard,
+    leaderboard_entries,
     parse_mmteb_leaderboard,
+    resolver,
+)
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
 )
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
+sqlite3.register_adapter(list, json.dumps)
 
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+METRIC = BOARD.metric
+FILLERS = {100 + index: f"2502.{100 + index:05d}" for index in range(10)}
+LEGACY_HEAD = (
+    "Managed by the Papers with Code MMTEB v2 live sync. "
+    "MTEB(Multilingual, v2) meanTask × 100; official API Borda rank 3; "
+    "fetched 2026-11-01T12:00:00+00:00. Only models with an unambiguous "
+    "local arXiv paper are synchronized."
+)
 
 
 def _api_row(index: int) -> dict:
@@ -87,104 +84,57 @@ def _payload(row_count: int = 100) -> dict:
 
 def _entry(
     model_name: str,
-    arxiv_ids: tuple[str, ...],
+    arxiv_ids: tuple[str, ...] = (),
     *,
-    model_url: str,
+    organization: str = "example",
+    mean_task: float | None = 0.72,
+    is_open: bool = True,
 ) -> MmtebEntry:
+    url = f"https://huggingface.co/{organization}/{model_name}"
     return MmtebEntry(
         model_name=model_name,
-        model_url=model_url,
+        model_url=url,
         api_rank=1,
-        mean_task=0.72,
+        mean_task=mean_task,
         arxiv_ids=arxiv_ids,
         total_params=1_500_000_000,
-        is_open=True,
-        hf_model_url=model_url,
+        is_open=is_open,
+        hf_model_url=url,
+        organization=organization,
     )
 
 
-def _session() -> Session:
-    sqlite3.register_adapter(list, json.dumps)
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDataset.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            HfArtifact.__table__,
-            PaperHfArtifact.__table__,
-            ModelRelease.__table__,
-            ModelReleaseArtifact.__table__,
-            ModelProviderAlias.__table__,
-            ModelReleaseSignal.__table__,
-        ],
+def _fillers() -> list[MmtebEntry]:
+    return [_entry(f"filler-{paper_id}", (key,)) for paper_id, key in FILLERS.items()]
+
+
+def _session():
+    return board_session(
+        BOARD,
+        {
+            1: "2501.00001",
+            2: "2501.00002",
+            3: "2501.00003",
+            4: "https://huggingface.co/example/external",
+            **FILLERS,
+        },
     )
-    session = Session(engine)
-    tasks = [Task(id=17, name="Embedding models", slug="embedding-models")]
-    dataset = Dataset(id=106, name="MMTEB v2", slug="mmteb-v2")
-    metrics = [Metric(id=165, name="MMTEB Score", direction="higher_is_better")]
-    session.add_all([*tasks, dataset, *metrics])
-    for task, metric in zip(tasks, metrics, strict=True):
-        session.add(TaskDataset(task_id=task.id, dataset_id=dataset.id))
-        session.add(
-            TaskDatasetMetric(
-                task_id=task.id,
-                dataset_id=dataset.id,
-                metric_id=metric.id,
-            )
-        )
-    session.add_all(
-        [
-            Paper(
-                id=1,
-                title="Alpha",
-                arxiv_id="2501.00001",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=2,
-                title="Beta current",
-                arxiv_id="2501.00002",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=3,
-                title="Beta previous",
-                arxiv_id="2501.00003",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=4,
-                title="External model",
-                source="external",
-                source_url="https://huggingface.co/example/external",
-                version="v1",
-                is_latest_version=True,
-            ),
-        ]
+
+
+def _sync(session, parsed: list[MmtebEntry], *, commit: bool = True):
+    board = replace(BOARD, resolve=resolver(parsed))
+    return LiveLeaderboardSyncService(session, board).sync(
+        leaderboard_entries(parsed), commit=commit
     )
+
+
+def _link_artifact(session, paper_id: int, repo_id: str) -> None:
     artifact = HfArtifact(
-        id=1,
-        kind="model",
-        repo_id="example/beta",
-        url="https://huggingface.co/example/beta",
+        kind="model", repo_id=repo_id, url=f"https://huggingface.co/{repo_id}"
     )
     session.add(artifact)
     session.flush()
-    session.add(PaperHfArtifact(paper_id=2, hf_artifact_id=artifact.id))
-    session.commit()
-    return session
+    session.add(PaperHfArtifact(paper_id=paper_id, hf_artifact_id=artifact.id))
 
 
 def test_parse_and_fetch_official_mmteb_api_contract():
@@ -196,6 +146,7 @@ def test_parse_and_fetch_official_mmteb_api_contract():
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         entries = fetch_mmteb_leaderboard(client)
+        [(board, published)] = fetch_mmteb(client)
 
     assert len(entries) == 100
     assert entries[0].model_name == "model-0"
@@ -204,6 +155,30 @@ def test_parse_and_fetch_official_mmteb_api_contract():
     assert entries[0].total_params == 1_500_000_000
     assert entries[0].hf_model_url == "https://huggingface.co/example/model-0"
     assert entries[0].mean_task == 0.7
+    assert board.resolve is not None
+    assert (board.dataset_slug, board.metric) == ("mmteb-v2", "MMTEB Score")
+    assert len(published) == 100
+    first = published[0]
+    assert (first.name, first.value, first.lab) == ("model-0", 70.0, "example")
+    assert (first.num_parameters, first.is_open, first.hf_model_url) == (
+        1_500_000_000,
+        True,
+        "https://huggingface.co/example/model-0",
+    )
+    assert first.detail == "official API Borda rank 1"
+
+
+def test_fetch_refuses_a_payload_with_too_few_scored_rows():
+    payload = _payload()
+    for row in payload["rows"][24:]:
+        row["meanTask"] = None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="only 24 scored rows"):
+            fetch_mmteb(client)
 
 
 def test_parser_fails_closed_on_wrong_benchmark_or_truncated_payload():
@@ -234,164 +209,144 @@ def test_parser_keeps_one_row_for_a_model_listed_twice():
         parse_mmteb_leaderboard(payload)
 
 
-def test_sync_fails_closed_when_full_payload_loses_lane_scores():
+def test_unscored_entries_are_not_published():
+    parsed = [_entry("alpha", ("2501.00001",)), _entry("blank", mean_task=None)]
+
+    assert [entry.name for entry in leaderboard_entries(parsed)] == ["alpha"]
+
+
+def test_single_cited_paper_binds_and_the_sync_is_idempotent():
     session = _session()
-    entries = [
-        _entry(
-            f"model-{index}",
-            ("2501.00001",),
-            model_url=f"https://huggingface.co/example/model-{index}",
-        )
-        for index in range(100)
-    ]
-    entries = [
-        MmtebEntry(
-            **{
-                **entry.__dict__,
-                "mean_task": None,
-            }
-        )
-        for entry in entries
-    ]
+    parsed = [_entry("alpha", ("2501.00001",), is_open=False), *_fillers()]
 
-    with pytest.raises(RuntimeError, match="only 0 scored rows"):
-        MmtebSyncService(session).sync(entries, lane_id="overall")
+    first = _sync(session, parsed)
 
-    assert session.query(Evaluation).count() == 0
+    assert (first.matched, first.created) == (11, 11)
+    row = rows_by_name(session)["alpha"]
+    assert row.paper_id == 1
+    assert row.metrics == {METRIC: 72.0}
+    assert row.best_metric == METRIC
+    assert (row.num_parameters, row.is_open) == (1_500_000_000, False)
+    assert row.hf_model_url == "https://huggingface.co/example/alpha"
+    assert row.methodology.startswith(BOARD.managed_prefix)
+    assert BOARD.protocol in row.methodology
+    assert session.get(Paper, 1).hf_models == ["https://huggingface.co/example/alpha"]
+
+    second = _sync(session, parsed)
+
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
+    assert session.query(Evaluation).count() == 11
+    assert session.get(Paper, 1).hf_models == ["https://huggingface.co/example/alpha"]
 
 
-def test_sync_fails_closed_when_full_payload_loses_arxiv_citations():
+def test_legacy_rows_are_revised_in_place_and_unlisted_ones_retire():
     session = _session()
-    entries = [
-        _entry(
-            f"model-{index}",
-            (),
-            model_url=f"https://huggingface.co/example/model-{index}",
-        )
-        for index in range(100)
-    ]
-
-    with pytest.raises(RuntimeError, match="resolved only 0 arXiv-backed rows"):
-        MmtebSyncService(session).sync(entries, lane_id="overall")
-
-    assert session.query(Evaluation).count() == 0
-
-
-def test_sync_fails_closed_on_large_regression_from_managed_row_count():
-    session = _session()
-    overall = LANES["overall"]
     session.add_all(
         [
-            Evaluation(
-                paper_id=1,
-                task_id=17,
-                dataset_id=106,
-                model_name=f"old-{index}",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} prior sync",
-                metrics={overall.metric_name: 70.0},
-                best_metric=overall.metric_name,
-            )
-            for index in range(50)
-        ]
-    )
-    session.commit()
-    entries = [
-        _entry(
-            f"model-{index}",
-            ("2501.00001",) if index < 20 else (),
-            model_url=f"https://huggingface.co/example/model-{index}",
-        )
-        for index in range(100)
-    ]
-
-    with pytest.raises(RuntimeError, match="refusing a drop over 50%"):
-        MmtebSyncService(session).sync(entries, lane_id="overall")
-
-    assert session.query(Evaluation).count() == 50
-
-
-def test_sync_keeps_only_arxiv_resolved_models_and_is_idempotent():
-    session = _session()
-    overall = LANES["overall"]
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=4,
-                task_id=17,
-                dataset_id=106,
-                model_name="external",
-                methodology=f"{LEGACY_METHODOLOGY_PREFIX} old snapshot",
-                metrics={overall.metric_name: 75.0},
-                best_metric=overall.metric_name,
+            legacy_row(
+                BOARD,
+                1,
+                "alpha",
+                methodology=LEGACY_HEAD,
+                metrics={METRIC: 70.0},
                 source_url=MMTEB_API_URL,
             ),
-            Evaluation(
-                paper_id=1,
-                task_id=17,
-                dataset_id=106,
-                model_name="manual",
+            legacy_row(
+                BOARD,
+                2,
+                "retired-model",
+                methodology=LEGACY_HEAD,
+                metrics={METRIC: 65.0},
+            ),
+            legacy_row(
+                BOARD,
+                1,
+                "manual",
                 methodology="Human curated",
-                metrics={overall.metric_name: 60.0},
-                best_metric=overall.metric_name,
+                metrics={METRIC: 60.0},
             ),
         ]
     )
     session.commit()
-    entries = [
-        _entry(
-            "alpha",
-            ("2501.00001",),
-            model_url="https://huggingface.co/example/alpha",
-        ),
-        _entry(
-            "beta",
-            ("2501.00002", "2501.00003"),
-            model_url="https://huggingface.co/example/beta",
-        ),
-        _entry(
-            "missing-local",
-            ("2501.99999",),
-            model_url="https://huggingface.co/example/missing-local",
-        ),
-        _entry(
-            "no-paper",
-            (),
-            model_url="https://huggingface.co/example/no-paper",
-        ),
-        _entry(
-            "manual",
-            ("2501.00001",),
-            model_url="https://huggingface.co/example/manual",
-        ),
-    ]
-    now = datetime(2026, 8, 23, 12, 0, tzinfo=UTC)
+    legacy_id = rows_by_name(session)["alpha"].id
+    parsed = [_entry("alpha", ("2501.00001",)), *_fillers()]
 
-    stats = MmtebSyncService(session).sync(entries, lane_id="overall", fetched_at=now)
+    stats = _sync(session, parsed)
 
-    assert stats.matched == 2
-    assert stats.created == 2
-    assert stats.deleted == 1
-    assert stats.no_arxiv_models == ["no-paper"]
-    assert stats.missing_papers == ["missing-local:2501.99999"]
-    assert stats.unmanaged_conflicts == ["manual"]
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert set(rows) == {"alpha", "beta", "manual"}
-    assert rows["alpha"].paper_id == 1
-    assert rows["beta"].paper_id == 2
-    assert rows["alpha"].metrics == {overall.metric_name: 72.0}
-    assert rows["alpha"].num_parameters == 1_500_000_000
-    assert rows["alpha"].hf_model_url == "https://huggingface.co/example/alpha"
-    assert rows["alpha"].is_open is True
-    assert rows["alpha"].methodology.startswith(MANAGED_METHODOLOGY_PREFIX)
-
-    second = MmtebSyncService(session).sync(
-        entries,
-        lane_id="overall",
-        fetched_at=now,
+    assert (stats.created, stats.changed) == (10, 1)
+    assert stats.deleted == ["retired-model"]
+    rows = rows_by_name(session)
+    assert "retired-model" not in rows
+    assert rows["alpha"].id == legacy_id
+    assert rows["alpha"].metrics == {METRIC: 72.0}
+    assert rows["alpha"].methodology.startswith(
+        f'{BOARD.managed_prefix} Official leaderboard entry "alpha"'
     )
-    assert second.created == 0
-    assert second.updated == 2
-    assert session.query(Evaluation).count() == 3
+    assert rows["alpha"].num_parameters == 1_500_000_000
+    assert (rows["manual"].methodology, rows["manual"].metrics) == (
+        "Human curated",
+        {METRIC: 60.0},
+    )
+
+    again = _sync(session, parsed)
+
+    assert (again.created, again.changed, again.deleted) == (0, 0, [])
+    assert rows_by_name(session)["alpha"].id == legacy_id
+
+
+def test_several_cited_papers_resolve_by_override_or_hub_link(monkeypatch):
+    session = _session()
+    monkeypatch.setattr(
+        mmteb_sync_service, "MODEL_ARXIV_OVERRIDES", {"gamma": "2501.00003"}
+    )
+    _link_artifact(session, 2, "example/beta")
+    session.get(Paper, 3).hf_models = ["https://huggingface.co/example/listed"]
+    session.commit()
+    cited = ("2501.00002", "2501.00003")
+    parsed = [
+        _entry("gamma", cited),
+        _entry("beta", cited),
+        _entry("listed", cited),
+        _entry("ambiguous", cited),
+        *_fillers(),
+    ]
+
+    stats = _sync(session, parsed)
+
+    rows = rows_by_name(session)
+    assert rows["gamma"].paper_id == 3
+    assert rows["beta"].paper_id == 2
+    assert rows["listed"].paper_id == 3
+    assert "ambiguous" not in rows
+    assert stats.unreviewed == ["ambiguous"]
+    assert session.query(ModelReleaseSignal).count() == 0
+    assert session.get(Paper, 3).hf_models == [
+        "https://huggingface.co/example/listed",
+        "https://huggingface.co/example/gamma",
+    ]
+
+
+def test_ambiguous_citations_are_not_matched_by_name():
+    session = _session()
+    session.add(
+        Paper(
+            id=5,
+            title="Twin-Embed: Multilingual Embeddings",
+            source="external",
+            source_url="https://example.com/twin-embed",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 5)
+    session.commit()
+    parsed = [_entry("Twin-Embed", ("2501.00002", "2501.00003")), *_fillers()]
+
+    stats = _sync(session, parsed)
+
+    assert stats.unreviewed == ["Twin-Embed"]
+    assert "Twin-Embed" not in rows_by_name(session)
+    assert session.query(ModelReleaseSignal).count() == 0
 
 
 def test_unknown_models_match_announcements_or_become_radar_signals():
@@ -408,94 +363,130 @@ def test_unknown_models_match_announcements_or_become_radar_signals():
     )
     add_release_evidence(session, 5)
     session.commit()
-    entries = [
-        _entry(
-            "alpha", ("2501.00001",), model_url="https://huggingface.co/example/alpha"
-        ),
-        MmtebEntry(
-            **{
-                **_entry(
-                    "Nova-Embed-2",
-                    (),
-                    model_url="https://huggingface.co/nova/Nova-Embed-2",
-                ).__dict__,
-                "organization": "nova",
-            }
-        ),
-        MmtebEntry(
-            **{
-                **_entry(
-                    "ghost-embed",
-                    ("2501.99999",),
-                    model_url="https://huggingface.co/ghost-lab/ghost-embed",
-                ).__dict__,
-                "organization": "ghost-lab",
-            }
-        ),
+    parsed = [
+        _entry("alpha", ("2501.00001",)),
+        _entry("Nova-Embed-2", organization="nova"),
+        _entry("ghost-embed", ("2501.99999",), organization="ghost-lab"),
+        *_fillers(),
     ]
-    now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
 
-    stats = MmtebSyncService(session).sync(entries, lane_id="overall", fetched_at=now)
+    stats = _sync(session, parsed)
 
-    assert stats.auto_matched == ["Nova-Embed-2"]
-    assert stats.no_arxiv_models == []
-    assert stats.missing_papers == ["ghost-embed:2501.99999"]
-    assert stats.to_dict()["auto_matched"] == ["Nova-Embed-2"]
+    assert "Nova-Embed-2" in stats.auto_matched
+    assert stats.unreviewed == ["ghost-embed"]
     row = session.query(Evaluation).filter(Evaluation.paper_id == 5).one()
     assert row.model_name == "Nova-Embed-2"
-    assert row.is_open is True
+    assert (row.is_open, row.num_parameters) == (True, 1_500_000_000)
     assert row.hf_model_url == "https://huggingface.co/nova/Nova-Embed-2"
-    assert row.methodology.startswith(MANAGED_METHODOLOGY_PREFIX)
+    assert row.methodology.startswith(BOARD.managed_prefix)
     signal = session.query(ModelReleaseSignal).one()
     assert (signal.lab, signal.model_name) == ("ghost-lab", "ghost-embed")
 
-    second = MmtebSyncService(session).sync(entries, lane_id="overall", fetched_at=now)
-    assert (second.created, second.updated, second.deleted) == (0, 2, 0)
-    assert session.query(Evaluation).count() == 2
+    second = _sync(session, parsed)
+
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
+    assert session.query(Evaluation).count() == 12
     assert session.query(ModelReleaseSignal).one().sightings == 2
 
 
-def test_dry_run_rolls_back_all_evaluation_and_paper_changes():
+def test_dry_run_rolls_back_evaluation_and_paper_changes():
     session = _session()
-    entry = _entry(
-        "alpha",
-        ("2501.00001",),
-        model_url="https://huggingface.co/example/alpha",
-    )
+    parsed = [_entry("alpha", ("2501.00001",)), *_fillers()]
 
-    stats = MmtebSyncService(session).sync(
-        [entry],
-        lane_id="overall",
-        commit=False,
-    )
+    stats = _sync(session, parsed, commit=False)
 
-    assert stats.created == 1
+    assert stats.created == 11
     assert session.query(Evaluation).count() == 0
-    assert session.query(Paper).filter_by(id=1).one().hf_models in (None, [])
+    assert session.get(Paper, 1).hf_models in (None, [])
 
 
-def test_curated_override_resolves_a_cited_but_ambiguous_report(monkeypatch):
+def test_coverage_guard_refuses_too_few_resolved_rows():
     session = _session()
-    monkeypatch.setattr(
-        mmteb_sync_service,
-        "MODEL_ARXIV_OVERRIDES",
-        {"gamma": "2501.00003", "delta": "2501.00001"},
+    parsed = [*_fillers()[:9], *(_entry(f"no-paper-{i}") for i in range(90))]
+
+    with pytest.raises(RuntimeError, match="would publish 9 rows"):
+        _sync(session, parsed)
+
+    assert session.query(Evaluation).count() == 0
+    assert session.get(Paper, 100).hf_models in (None, [])
+
+
+def test_coverage_guard_refuses_losing_half_the_managed_rows():
+    session = _session()
+    session.add_all(
+        legacy_row(
+            BOARD,
+            1,
+            f"old-{index}",
+            methodology=LEGACY_HEAD,
+            metrics={METRIC: 70.0},
+        )
+        for index in range(30)
     )
-    entries = [
-        _entry(
-            "gamma",
-            ("2501.00002", "2501.00003"),
-            model_url="https://huggingface.co/example/gamma",
-        ),
-        _entry(
-            "delta",
-            ("2501.00002", "2501.00003"),
-            model_url="https://huggingface.co/example/delta",
-        ),
-    ]
-    stats = MmtebSyncStats()
+    session.commit()
+    parsed = [*_fillers(), _entry("alpha", ("2501.00001",))]
 
-    resolved = MmtebSyncService(session)._resolve_papers(entries, stats)
+    with pytest.raises(RuntimeError, match="would publish 11 rows against 30"):
+        _sync(session, parsed)
 
-    assert {name: paper.id for name, paper in resolved.items()} == {"gamma": 3}
-    assert stats.ambiguous_papers == ["delta:2501.00002,2501.00003"]
+    assert session.query(Evaluation).count() == 30
+    assert all(
+        row.methodology == LEGACY_HEAD for row in session.query(Evaluation).all()
+    )
+
+
+def test_board_sync_is_registered_as_a_feed():
+    sync = BOARD_SYNCS["sync_mmteb_overall"]
+
+    assert sync.boards == (BOARD,)
+    assert sync.feeds == (fetch_mmteb,)
+    assert (BOARD.task_slug, BOARD.dataset_slug) == ("embedding-models", "mmteb-v2")
+
+
+def test_cron_lane_argument_names_the_job(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(".github/workflows").resolve()))
+    from scripts.utils import live_leaderboard_job as job
+
+    ran: list[tuple[str, bool]] = []
+
+    class StubJob:
+        def __init__(self, name: str, *, dry_run: bool = False):
+            self.name, self.dry_run = name, dry_run
+
+        def execute(self) -> bool:
+            ran.append((self.name, self.dry_run))
+            return True
+
+    monkeypatch.setattr("sys.argv", ["sync_mmteb.py", "overall", "--dry-run"])
+    assert job.main("sync_mmteb", "doc", StubJob, lanes=("overall",)) == 0
+    assert ran == [("sync_mmteb_overall", True)]
+    assert ran[0][0] in BOARD_SYNCS
+
+    monkeypatch.setattr("sys.argv", ["sync_mmteb.py", "v9"])
+    with pytest.raises(SystemExit):
+        job.main("sync_mmteb", "doc", StubJob, lanes=("overall",))
+
+
+def test_a_model_whose_cited_paper_changes_moves_its_row():
+    """The engine moves a managed row to the entry's new paper, keeping its id."""
+    session = board_session(
+        mmteb_sync_service.BOARD, {1: "2601.00001", 2: "2601.00002"}
+    )
+    papers = {"alpha": 1}
+
+    def resolve(_db, entries):
+        return {
+            entry.key: MatchedModel(papers[entry.key], entry.name, True)
+            for entry in entries
+        }
+
+    board = replace(mmteb_sync_service.BOARD, resolve=resolve, min_published=0)
+    entries = [LeaderboardEntry("alpha", 70.0, "rank 1")]
+    LiveLeaderboardSyncService(session, board).sync(entries)
+    row_id = session.query(Evaluation).one().id
+    papers["alpha"] = 2
+
+    stats = LiveLeaderboardSyncService(session, board).sync(entries)
+
+    row = session.query(Evaluation).one()
+    assert (row.id, row.paper_id, stats.moved) == (row_id, 2, ["alpha"])

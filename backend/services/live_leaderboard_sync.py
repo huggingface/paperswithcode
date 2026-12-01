@@ -70,6 +70,7 @@ class LeaderboardEntry:
     extra_metrics: dict[str, float | Decimal] = field(default_factory=dict)
     hf_model_url: str | None = None
     is_open: bool = False
+    num_parameters: int | None = None
 
     @property
     def label(self) -> str:
@@ -132,6 +133,14 @@ class LiveLeaderboard:
     older process wrote: one is adopted when the board scores at least as
     well and otherwise kept, suppressing the entry.
 
+    ``min_published`` and ``min_kept_fraction`` refuse a run that would
+    publish fewer rows than the floor, or fewer than that fraction of the
+    board's managed rows, for boards whose papers are resolved per entry
+    rather than from a reviewed map.
+
+    A managed row whose entry now resolves to another paper moves with it,
+    keeping its id, rather than leaving a stale copy on the old paper.
+
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
     """
@@ -162,6 +171,8 @@ class LiveLeaderboard:
     row_per_paper: bool = False
     yield_to_unmanaged: bool = False
     legacy_prefixes: tuple[str, ...] = ()
+    min_published: int = 0
+    min_kept_fraction: float = 0.0
 
     @property
     def metrics(self) -> tuple[str, ...]:
@@ -206,6 +217,7 @@ class LiveSyncStats:
     missing_papers: list[str] = field(default_factory=list)
     not_paper_backed: list[str] = field(default_factory=list)
     suppressed: list[str] = field(default_factory=list)
+    moved: list[str] = field(default_factory=list)
     kept_paper: list[str] = field(default_factory=list)
     missing_upstream: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
@@ -541,6 +553,14 @@ class LiveLeaderboardSyncService:
                 .filter(PaperTask.task_id == task.id)
                 .all()
             }
+            managed_count = len({id(row) for row in managed_by_label.values()})
+            if len(best) < board.min_published or (
+                len(best) < board.min_kept_fraction * managed_count
+            ):
+                raise RuntimeError(
+                    f"{board.source} would publish {len(best)} rows against "
+                    f"{managed_count} managed rows; refusing to update the board"
+                )
             managed_by_paper: dict[int, Evaluation] = {}
             for (paper_id, _), row in managed_by_label.items():
                 managed_by_paper.setdefault(paper_id, row)
@@ -604,6 +624,14 @@ class LiveLeaderboardSyncService:
                         row.model_name = model_name
                         rows_by_identity[key] = row
                         stats.renamed += 1
+                if row is None and not board.row_per_paper:
+                    moved = managed_rows_by_label.get(entry.label)
+                    if moved is not None and id(moved) not in published:
+                        row = moved
+                        row.paper_id = paper_id
+                        row.model_name = model_name
+                        rows_by_identity[key] = row
+                        stats.moved.append(entry.label)
                 if row is None and board.adopt_unmanaged and not board.row_per_paper:
                     fallback = unmanaged_by_model.get((paper_id, model_name))
                     if fallback is not None and id(fallback) not in published:
@@ -668,6 +696,8 @@ class LiveLeaderboardSyncService:
                 }
                 row.methodology = methodology
                 row.best_metric = board.metric
+                if entry.num_parameters is not None:
+                    row.num_parameters = entry.num_parameters
                 if entry.evaluated_on is not None:
                     row.evaluated_on = entry.evaluated_on
                 row.updated_at = now

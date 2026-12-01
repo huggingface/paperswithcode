@@ -342,6 +342,14 @@ LlamaParse has no standalone paper; the ParseBench and ParseBench-2 reports are 
 
 Code: `backend/services/parsebench_sync_service.py::_LLAMAPARSE`, `backend/services/parsebench_sync_service.py::PARSEBENCH_2_MODELS`
 
+## MMTEB and MMEB resolve papers from each model's own links
+
+The MTEB and MMEB leaderboards list hundreds of embedding models with no reviewed map. Each board's resolver binds a model to a paper only through its own links: MMTEB through the arXiv ids in the model's citation (several ids are told apart by MODEL_ARXIV_OVERRIDES, then by the paper that links the model's Hub repository), MMEB through the one local paper its model link points to (an arXiv abstract, or the paper linking its Hub repository, GitHub repository, project page or source URL). Ambiguous models stay unpublished and are not matched by name; models with no linked paper go to the catalog matcher, whose misses become release-radar signals. A resolved model's Hub URL is added to its paper's Hub models. The boards refuse a run that would publish fewer than their floor or under half of their managed rows (`min_published`, `min_kept_fraction`), and record each model's parameter count (`LeaderboardEntry.num_parameters`).
+
+When a model's resolved paper changes, the engine moves its managed row to the new paper, keeping the row's id, rather than leaving a stale copy on the old one. A hand-imported row with exactly the same paper, model name and harness is adopted as the board's row (its methodology kept as notes), as on every engine board, so the MMEB-v3 "Sentio" row now carries the official score.
+
+Code: `backend/services/mmteb_sync_service.py::resolver`, `backend/services/mmeb_sync_service.py::resolver`, `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
+
 ## MMEB-v3 syncs the Overall column, not Overall-V3
 
 The MMEB Space ranks its v3 board by the "Overall" column, which averages all V3 datasets. The similarly named "Overall-V3" column averages only datasets new in V3, a subset, so it is not the board score. The v3 sync lane reads "Overall"; v2 reads "Overall-V2".
