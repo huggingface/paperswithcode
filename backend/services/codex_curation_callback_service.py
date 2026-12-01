@@ -80,7 +80,7 @@ from backend.services.curation_thumbnail_queue_service import (
     serialize_thumbnail,
 )
 from backend.services.curation_autonomy import curation_primary_authorization
-from backend.services.evaluation_service import EvaluationService
+from backend.services.evaluation_service import EvaluationService, RankScopes
 from backend.services.external_page_markdown_service import web_markdown_pending
 from backend.services.leaderboard_ranking_service import parse_metric_value
 from backend.services.leaderboard_sync_ownership import is_sync_managed
@@ -879,14 +879,21 @@ class CodexCurationCallbackService:
             skipped_removed: list[dict[str, Any]] = []
             if row.kind == "add-evals":
                 removed_leaderboards = self._removed_leaderboards(row.paper_id)
+                rank_scopes: RankScopes = set()
                 created, updated, skipped_duplicates, skipped_removed = (
                     self._apply_evaluations(
-                        body, removed_leaderboards=removed_leaderboards
+                        body,
+                        removed_leaderboards=removed_leaderboards,
+                        rank_scopes=rank_scopes,
                     )
                 )
                 removed = self._apply_evaluation_removals(
-                    row, body, removed_leaderboards=removed_leaderboards
+                    row,
+                    body,
+                    removed_leaderboards=removed_leaderboards,
+                    rank_scopes=rank_scopes,
                 )
+                self.evaluation_service.refresh_rank_scopes(rank_scopes)
             else:
                 organization_links = self._apply_enrichment(row, body)
 
@@ -2275,6 +2282,7 @@ class CodexCurationCallbackService:
         body: ApplyMutationRequest,
         *,
         removed_leaderboards: dict[tuple[int, int], int] | None = None,
+        rank_scopes: RankScopes,
     ) -> tuple[int, int, list[dict[str, Any]], list[dict[str, Any]]]:
         created = 0
         updated = 0
@@ -2325,7 +2333,9 @@ class CodexCurationCallbackService:
                         }
                     )
                     continue
-                self.evaluation_service.create_evaluation(**values, commit=False)
+                self.evaluation_service.create_evaluation(
+                    **values, commit=False, rank_scopes=rank_scopes
+                )
                 created += 1
             else:
                 changes = self._evaluation_changes(existing, item)
@@ -2342,11 +2352,14 @@ class CodexCurationCallbackService:
                     num_parameters_set=True,
                     hf_model_url_set=True,
                     commit=False,
+                    rank_scopes=rank_scopes,
                 )
                 updated += 1
                 for duplicate in matches:
                     if duplicate.id != existing.id:
-                        self.db.delete(duplicate)
+                        self.evaluation_service.delete_evaluation(
+                            duplicate.id, commit=False, rank_scopes=rank_scopes
+                        )
         return created, updated, skipped_duplicates, skipped_removed
 
     def _apply_evaluation_removals(
@@ -2355,6 +2368,7 @@ class CodexCurationCallbackService:
         body: ApplyMutationRequest,
         *,
         removed_leaderboards: dict[tuple[int, int], int] | None = None,
+        rank_scopes: RankScopes,
     ) -> int:
         removed = 0
         removed_leaderboards = removed_leaderboards or {}
@@ -2379,7 +2393,9 @@ class CodexCurationCallbackService:
                     "report it as not_applicable with detail 'removed by a "
                     "curator'."
                 )
-            self.db.delete(existing)
+            self.evaluation_service.delete_evaluation(
+                existing.id, commit=False, rank_scopes=rank_scopes
+            )
             removed += 1
         return removed
 
