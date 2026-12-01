@@ -14,15 +14,13 @@ from fastapi.testclient import TestClient
 from backend.config import get_settings
 from backend.main import create_app
 from backend.routers import chat as chat_router
-from backend.services import chat_application_service as chat_application
-from backend.services import chat_admission_service as chat_admission
-from backend.services import chat_admission_billing as chat_billing
 from backend.services import chat_stream_service
 from backend.services.chat_session_service import (
     ChatOwner,
     TurnAdmission,
 )
 from backend.services.chat_stream_service import (
+    ChatStreamFrame,
     ChatStreamOrchestrator,
 )
 
@@ -48,138 +46,28 @@ def test_chat_endpoint_requires_authentication(monkeypatch):
 
 
 def test_chat_endpoint_stream_contract(monkeypatch):
-    from backend.routers import chat as chat_router
-    from backend.services import chat_stream_service
+    received = {}
 
-    async def fake_stream(_prompt, _settings, **_kwargs):
-        yield {"type": "answer_delta", "text": "hello"}
-        yield {"type": "done", "followups": [], "finish_reason": "success"}
+    async def frames():
+        yield ChatStreamFrame("stream_start", {"session_id": "s", "turn_id": "t"})
+        yield ChatStreamFrame.heartbeat()
+        yield ChatStreamFrame("answer_delta", {"text": "hello"})
+        yield ChatStreamFrame("done", {"followups": [], "finish_reason": "success"})
 
-    async def fake_title(_prompt, _settings, **_kwargs):
-        assert _kwargs["provider_token"] == "title-test-token"
-        assert "bill_to" not in _kwargs
-        await asyncio.sleep(0.01)
-        yield "Research chat"
-
-    admission = SimpleNamespace(
-        session_id="00000000-0000-0000-0000-000000000001",
-        turn_id="00000000-0000-0000-0000-000000000002",
-        user_message_id="00000000-0000-0000-0000-000000000003",
-        selected_model="zai-org/GLM-5.2",
-        model_route="zai-org/GLM-5.2:together",
-        sdk_session_id=None,
-        sdk_project_key=None,
-        is_first_turn=False,
-        replay_assistant=None,
-        is_replacement=False,
-        prompt_revision=1,
-        title_should_generate=True,
-        execution_backend="local_mcp",
-        agent_harness="pi",
-    )
-
-    commits = []
-
-    class FakeDB:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return None
-
-        def commit(self):
-            commits.append(True)
-
-    class FakeService:
-        def __init__(self, *_args):
+    class FakeApplication:
+        def __init__(self, _settings):
             pass
 
-        def begin_turn(self, *_args, **_kwargs):
-            return admission
-
-        def begin_title(self, *_args, **_kwargs):
-            return uuid.UUID("00000000-0000-0000-0000-000000000004")
-
-        def complete_title(self, *_args, **_kwargs):
-            return "Research chat"
-
-        def complete_turn(self, *_args, **_kwargs):
-            pass
-
-        def citation_history(self, *_args, **_kwargs):
-            return []
-
-        def turn_is_active(self, *_args, **_kwargs):
-            return True
+        async def start_turn(self, **kwargs):
+            received.update(kwargs)
+            return SimpleNamespace(frames=frames())
 
     settings = get_settings()
     monkeypatch.setattr(settings, "chat_enabled", True)
-    monkeypatch.setattr(settings, "hf_token", "test-token")
-    monkeypatch.setattr(settings, "chat_title_generation_enabled", True)
-    monkeypatch.setattr(settings, "chat_openrouter_api_key", "title-test-token")
-    monkeypatch.setattr(settings, "chat_openrouter_server_funded_enabled", True)
-    monkeypatch.setattr(settings, "chat_title_hf_token", "title-test-token")
-    monkeypatch.setattr(settings, "chat_title_bill_to", "huggingface")
+    monkeypatch.setattr(chat_router, "ChatApplicationService", FakeApplication)
     monkeypatch.setattr(
-        chat_router,
-        "inference_credential_for_request",
-        lambda *_args: SimpleNamespace(token="user-inference-token", bill_to=None),
+        chat_router, "inference_credential_for_request", lambda *_args: None
     )
-
-    async def authorize_openrouter(*_args, **_kwargs):
-        assert commits, "durable admission must release its locks before provider I/O"
-        return chat_billing.OpenRouterAdmission(
-            "openrouter_funded", "title-test-token", None
-        )
-
-    monkeypatch.setattr(chat_application, "authorize_openrouter", authorize_openrouter)
-
-    class FakeLatencyService:
-        def __init__(self, *_args):
-            pass
-
-        def admit(self, **_kwargs):
-            return None
-
-    monkeypatch.setattr(chat_admission, "ChatLatencyService", FakeLatencyService)
-
-    class FakeRunner:
-        sdk_directory = settings.chat_agent_cwd
-
-        def events(self):
-            return fake_stream("", settings)
-
-        async def cancel(self):
-            return None
-
-        async def close(self):
-            return None
-
-    monkeypatch.setattr(
-        chat_stream_service,
-        "create_chat_turn_runner",
-        lambda **_kwargs: FakeRunner(),
-    )
-    monkeypatch.setattr(chat_stream_service, "stream_title", fake_title)
-
-    class FakeTitleBudget:
-        def __init__(self, *_args):
-            pass
-
-        def reserve_call(self, *_args):
-            return None
-
-        def mark_dispatched(self, *_args):
-            return None
-
-        def settle_call(self, *_args, **_kwargs):
-            return 1
-
-    monkeypatch.setattr(chat_stream_service, "ChatTitleBudgetService", FakeTitleBudget)
-    monkeypatch.setattr(chat_admission, "ChatSessionService", FakeService)
-    monkeypatch.setattr(chat_application, "ChatSessionService", FakeService)
-    monkeypatch.setattr(chat_stream_service, "ChatSessionService", FakeService)
-    monkeypatch.setattr(chat_router.db_manager, "_session_local", FakeDB)
     app = create_app()
     app.dependency_overrides[require_user] = lambda: {
         "source": "cookie",
@@ -189,27 +77,32 @@ def test_chat_endpoint_stream_contract(monkeypatch):
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/chat/stream",
-            headers={"Last-Event-ID": "not-a-cursor"},
+            headers={"Last-Event-ID": "3"},
             json={"message": "hello", "client_message_id": "id"},
         )
     assert response.status_code == 200
+    assert received["after_sequence"] == 3
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["cache-control"] == "no-cache, no-store, no-transform"
     assert response.content.startswith(
         b": " + (b" " * chat_router.SSE_PROXY_FLUSH_PADDING_BYTES) + b"\n\n"
     )
+    assert b": ping\n\n" in response.content
+    ids = [
+        int(line.removeprefix("id: "))
+        for line in response.text.splitlines()
+        if line.startswith("id: ")
+    ]
     events = [
         json.loads(line.removeprefix("data: "))
         for line in response.text.splitlines()
         if line.startswith("data: ")
     ]
+    assert ids == [1, 2, 3]
     assert [event["type"] for event in events] == [
         "stream_start",
         "answer_delta",
         "done",
-        "session_title_start",
-        "session_title_delta",
-        "session_title_done",
     ]
 
 

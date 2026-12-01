@@ -21,7 +21,6 @@ from backend.tests.external_pi.turn_runner.harness import (
 def test_durable_worker_ack_requires_persistence_receipt(monkeypatch, persist):
     async def scenario():
         runner = _tool_runner(FakeExecutor(), FakeWorkspaceManager(FakeProvider()))
-        runner.settings.chat_durable_turn_dispatch_enabled = True
         socket = FakeSocket(
             [
                 '{"type":"worker_ready","durable_event_ack":true,"worker_sequence":1}',
@@ -70,7 +69,6 @@ def test_late_terminal_receipt_releases_worker_during_socket_cleanup(
 ):
     async def scenario():
         runner = _tool_runner(FakeExecutor(), FakeWorkspaceManager(FakeProvider()))
-        runner.settings.chat_durable_turn_dispatch_enabled = True
         socket = FakeSocket(
             [
                 '{"type":"worker_ready","durable_event_ack":true,"worker_sequence":1}',
@@ -116,7 +114,6 @@ def test_late_terminal_receipt_releases_worker_during_socket_cleanup(
 def test_lost_receipt_reconnects_without_duplicate_public_events(monkeypatch):
     async def scenario():
         runner = _tool_runner(FakeExecutor(), FakeWorkspaceManager(FakeProvider()))
-        runner.settings.chat_durable_turn_dispatch_enabled = True
 
         class LostReceiptSocket(FakeSocket):
             async def send(self, value):
@@ -172,10 +169,10 @@ def test_terminal_ack_handles_trailing_tool_without_journal_receipt(
 ):
     async def scenario():
         runner = _tool_runner(FakeExecutor(), FakeWorkspaceManager(FakeProvider()))
-        runner.settings.chat_durable_turn_dispatch_enabled = durable
+        ack = "true" if durable else "false"
         socket = FakeSocket(
             [
-                '{"type":"worker_ready","durable_event_ack":true,"worker_sequence":1}',
+                f'{{"type":"worker_ready","durable_event_ack":{ack},"worker_sequence":1}}',
                 '{"type":"answer_delta","text":"working","worker_sequence":2}',
                 '{"type":"tool_request","operation_id":"op","worker_sequence":3}',
                 '{"type":"worker_done","status":"cancelled","worker_sequence":4}',

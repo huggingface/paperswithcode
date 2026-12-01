@@ -34,9 +34,7 @@ from backend.services.chat_turn_job_repository import (
 
 
 def _enabled_settings():
-    return get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    return get_settings().model_copy()
 
 
 def test_session_service_has_no_immediate_terminal_journal_cleanup_bypass():
@@ -617,46 +615,6 @@ def test_expired_claim_projection_mismatch_fails_before_mutation():
     assert session.active_turn_id != turn_id
 
 
-def test_false_mode_cancel_uses_legacy_fence_without_durable_method(monkeypatch):
-    session_id = uuid.uuid4()
-    turn_id = uuid.uuid4()
-
-    class Service:
-        def __init__(self, *_args):
-            pass
-
-        def request_legacy_cancel(self, *_args):
-            return turn_id
-
-        def request_cancel(self, *_args):
-            pytest.fail("durable Stop queried while switch is false")
-
-    class Manager:
-        async def cancel(self, *_args):
-            return True
-
-    monkeypatch.setattr(chat_router, "ChatSessionService", Service)
-    monkeypatch.setattr(chat_router, "shared_sandbox_manager", lambda _: Manager())
-
-    class DB:
-        def commit(self):
-            return None
-
-        def rollback(self):
-            return None
-
-    asyncio.run(
-        chat_router.cancel_active_turn(
-            session_id,
-            user={"hf_user_id": "owner-1", "username": "owner"},
-            db=DB(),
-            settings=get_settings().model_copy(
-                update={"chat_durable_turn_dispatch_enabled": False}
-            ),
-        )
-    )
-
-
 def test_request_cancel_uses_exact_persisted_claim(monkeypatch):
     settings = _enabled_settings()
     session_id = uuid.uuid4()
@@ -815,28 +773,6 @@ def test_replay_expiry_reconciles_exact_durable_job(monkeypatch):
     service._apply_expired_replay(session, message)
 
     assert calls == [turn_id]
-    assert session.active_turn_id is None
-    assert message.status == "interrupted"
-
-
-def test_false_mode_expiry_never_constructs_durable_repository(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": False}
-    )
-    turn_id = uuid.uuid4()
-    session = SimpleNamespace(
-        active_turn_id=turn_id,
-        active_turn_expires_at=object(),
-    )
-    message = SimpleNamespace(status="generating", error_code=None)
-    service = ChatSessionService(SimpleNamespace(), settings)
-    monkeypatch.setattr(
-        service,
-        "_turn_job_repository",
-        lambda: pytest.fail("durable expiry queried while switch is false"),
-    )
-
-    assert service._apply_expired_active_turn(session, message) is True
     assert session.active_turn_id is None
     assert message.status == "interrupted"
 

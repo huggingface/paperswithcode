@@ -12,7 +12,6 @@ from backend.config import get_settings
 from backend.models.chat import (
     DISPLAY_BLOCKS_ADAPTER,
 )
-from backend.services import chat_stream_service
 from backend.services.chat_session_service import (
     ChatOwner,
     TurnAdmission,
@@ -150,7 +149,7 @@ def test_pi_recovery_telemetry_is_logged_without_becoming_a_public_frame(
         is_disconnected=lambda: asyncio.sleep(0, result=False),
         release_admission=lambda: asyncio.sleep(0),
     )
-    monkeypatch.setattr(chat_stream_service, "_legacy_turn_is_active", lambda *_: True)
+    monkeypatch.setattr(orchestrator, "_assert_durable_lease", lambda: None)
 
     async def consume():
         queue: asyncio.Queue = asyncio.Queue()

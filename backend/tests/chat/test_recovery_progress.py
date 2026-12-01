@@ -19,6 +19,8 @@ from backend.services.chat_session_service import (
 )
 from backend.services.chat_turn_job_repository import StaleTurnClaim
 
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
+
 
 def orchestrator():
     admission = TurnAdmission(
@@ -33,9 +35,7 @@ def orchestrator():
         agent_harness="pi",
     )
     return streams.ChatStreamOrchestrator(
-        settings=get_settings().model_copy(
-            update={"chat_durable_turn_dispatch_enabled": True}
-        ),
+        settings=get_settings().model_copy(),
         owner=ChatOwner("owner", "owner"),
         admission=admission,
         prompt="Research",
@@ -161,7 +161,6 @@ def test_poster_retry_preserves_mode_lease_and_persisted_request(monkeypatch, ex
 
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": False,
             "chat_artifacts_enabled": True,
             "chat_posterly_enabled": True,
             "chat_executor_remote_transport_enabled": True,

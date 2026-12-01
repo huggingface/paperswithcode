@@ -115,9 +115,7 @@ def test_bound_external_reservation_carries_the_admitted_turn():
 
 
 def test_enabled_completed_replay_validates_durable_revision_before_return(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
     turn_id = uuid.uuid4()
     durable_job = SimpleNamespace(
@@ -186,9 +184,7 @@ def test_enabled_completed_replay_validates_durable_revision_before_return(monke
 def test_enabled_capacity_rejection_precedes_session_and_message_writes(
     monkeypatch, repository_error, expected_code
 ):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     db = _ScriptedDB()
 
     class _Coordinator:
@@ -227,7 +223,6 @@ def test_external_worker_capacity_refusal_precedes_all_chat_projection_writes(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": True,
             "chat_default_agent_harness": "pi",
         }
@@ -285,7 +280,6 @@ def test_qualified_new_turn_forces_pi_and_external_reservation_when_global_off(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": False,
             "chat_default_agent_harness": "claude",
         }
@@ -337,7 +331,6 @@ def test_ordinary_new_turn_does_not_reserve_external_capacity_when_global_off(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": False,
             "chat_default_agent_harness": "claude",
         }
@@ -385,7 +378,6 @@ def test_external_authoring_is_rejected_before_reservation_or_session_creation(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": True,
             "chat_default_agent_harness": "pi",
             "chat_artifacts_enabled": True,
@@ -426,9 +418,7 @@ def test_external_authoring_is_rejected_before_reservation_or_session_creation(
 
 
 def test_qualified_existing_non_pi_session_is_rejected_before_replay(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
     session.agent_harness = "claude"
 
@@ -461,9 +451,7 @@ def test_qualified_existing_non_pi_session_is_rejected_before_replay(monkeypatch
 
 
 def test_enabled_request_without_session_recovers_exact_completed_replay(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
     turn_id = uuid.uuid4()
     job = SimpleNamespace(chat_session_id=session.id, event_sequence=12)
@@ -538,9 +526,7 @@ def test_enabled_request_without_session_recovers_exact_completed_replay(monkeyp
 
 
 def test_enabled_in_progress_replay_attaches_without_readmission(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
 
     class _Coordinator:
@@ -600,7 +586,6 @@ def test_qualified_pi_replay_preserves_identity_without_duplicate_reservation(
 ):
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_admission_enabled": False,
         }
     )
@@ -662,9 +647,7 @@ def test_qualified_pi_replay_preserves_identity_without_duplicate_reservation(
 
 
 def test_enabled_different_active_message_remains_rejected(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
     session.active_turn_id = uuid.uuid4()
     session.active_turn_expires_at = datetime.now(UTC) + timedelta(minutes=1)
@@ -700,9 +683,7 @@ def test_enabled_different_active_message_remains_rejected(monkeypatch):
 
 
 def test_enabled_integrity_failure_rolls_back_session_and_message(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     session = _session(settings)
 
     class _Coordinator:
@@ -744,47 +725,3 @@ def test_enabled_integrity_failure_rolls_back_session_and_message(monkeypatch):
     assert any(isinstance(row, ChatMessageRecord) for row in db.rows_at_rollback)
     assert vars(session) == before
     assert db.rows == []
-
-
-def test_disabled_mode_never_constructs_durable_coordinator(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": False}
-    )
-    session = _session(settings)
-
-    class _ForbiddenCoordinator:
-        def __init__(self, *_args, **_kwargs):
-            pytest.fail("disabled durable coordinator was constructed")
-
-    monkeypatch.setattr(
-        chat_session_module, "ChatTurnAdmissionCoordinator", _ForbiddenCoordinator
-    )
-    existing = SimpleNamespace(
-        id=uuid.uuid4(),
-        turn_id=uuid.uuid4(),
-        status="complete",
-        model=session.selected_model,
-        model_route=settings.chat_model_routes[session.selected_model],
-        sequence=1,
-        revision=1,
-        web_search_enabled=False,
-    )
-    db = _ScriptedDB(
-        execute_results=(
-            _Result(one=existing),
-            _Result(one=SimpleNamespace(content="persisted", followups=[])),
-        )
-    )
-    service = ChatSessionService(db, settings)
-    service._owned = lambda *_args, **_kwargs: session
-
-    admission = service.begin_turn(
-        ChatOwner("owner-1", "owner"),
-        session_id=session.id,
-        client_message_id="legacy-replay",
-        text="retry",
-    )
-
-    assert admission.turn_id == existing.turn_id
-    assert db.added == []
-    assert db.flush_calls == 0

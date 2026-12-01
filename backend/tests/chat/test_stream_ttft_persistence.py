@@ -178,9 +178,7 @@ def test_terminal_persistence_waits_for_sdk_session_binding(monkeypatch) -> None
 
 def test_sdk_session_bind_failure_prevents_durable_terminal_frame() -> None:
     orchestrator = _orchestrator()
-    orchestrator.settings = orchestrator.settings.model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    orchestrator.settings = orchestrator.settings.model_copy()
     completion = from_legacy_event(
         {"type": "done", "followups": [], "finish_reason": "success"}
     )

@@ -257,8 +257,7 @@ async def lifespan(app: FastAPI):
                     operations.append(reconcile_expired_detached_turns)
                 if settings.chat_openai_direct_enabled:
                     operations.append(reconcile_openai_accounting)
-                if settings.chat_durable_turn_dispatch_enabled:
-                    operations.append(cleanup_terminal_turn_journals)
+                operations.append(cleanup_terminal_turn_journals)
                 today = datetime.now(UTC).date()
                 if latency_cleanup_date != today:
 

@@ -663,7 +663,6 @@ def test_chat_schema_accepts_writable_staging_connection():
 def test_chat_schema_requires_real_durable_tables_when_dispatch_is_armed():
     settings = Settings(
         environment="staging",
-        chat_durable_turn_dispatch_enabled=True,
     )
     with pytest.raises(RuntimeError, match="required chat sandbox schema is missing"):
         validate_chat_schema(

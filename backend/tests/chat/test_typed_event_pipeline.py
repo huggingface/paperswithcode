@@ -33,9 +33,7 @@ from backend.services.chat_turn_job_repository import TurnLeaseClaim
 def orchestrator():
     claim = TurnLeaseClaim(uuid.uuid4(), "worker", 1, 1)
     return streams.ChatStreamOrchestrator(
-        settings=get_settings().model_copy(
-            update={"chat_durable_turn_dispatch_enabled": True}
-        ),
+        settings=get_settings().model_copy(),
         owner=ChatOwner("owner", "owner"),
         admission=TurnAdmission(
             session_id=uuid.uuid4(),

@@ -44,50 +44,6 @@ def test_browser_latency_request_is_strict_bounded_and_nonempty():
     assert payload.submission_to_stream_start_ms == 12.5
 
 
-def test_cancel_endpoint_uses_owner_checked_active_turn(monkeypatch):
-    session_id = uuid.uuid4()
-    turn_id = uuid.uuid4()
-    calls = []
-
-    class DB:
-        def commit(self):
-            calls.append("commit")
-
-        def rollback(self):
-            calls.append("rollback")
-
-    class Service:
-        def __init__(self, _db, _settings):
-            pass
-
-        def request_legacy_cancel(self, owner, requested_session_id):
-            assert owner.hf_user_id == "owner-1"
-            assert requested_session_id == session_id
-            calls.append("fence")
-            return turn_id
-
-    class Manager:
-        async def cancel(self, requested_session_id, requested_turn_id):
-            calls.append((requested_session_id, requested_turn_id))
-            return True
-
-    monkeypatch.setattr(chat_router, "ChatSessionService", Service)
-    monkeypatch.setattr(
-        chat_router, "shared_sandbox_manager", lambda _settings: Manager()
-    )
-    response = asyncio.run(
-        chat_router.cancel_active_turn(
-            session_id,
-            user={"hf_user_id": "owner-1", "username": "owner"},
-            db=DB(),
-            settings=object(),
-        )
-    )
-
-    assert response.status_code == 204
-    assert calls == ["fence", "commit", (session_id, turn_id)]
-
-
 def test_session_detail_never_caches_private_paper_metadata(monkeypatch):
     session_id = uuid.uuid4()
 

@@ -30,11 +30,23 @@ from backend.services.chat_agent_service import (
     build_agent_options,
     stream_agent_events,
 )
+from backend.services import chat_session_service
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatSessionService,
     TurnAdmission,
 )
+from backend.services.chat_turn_job_repository import TurnLeaseClaim
+
+
+class _RecordingLease:
+    terminals: list[tuple[TurnLeaseClaim, str, str | None]] = []
+
+    def __init__(self, *_args, **_kwargs):
+        pass
+
+    def write_terminal(self, claim, *, state, now, failure_code=None):
+        self.terminals.append((claim, state, failure_code))
 
 
 def test_search_limiter_denies_third_call():
@@ -639,7 +651,11 @@ def test_agent_options_expose_only_search(tmp_path):
     assert "search_web" in web.system_prompt
 
 
-def test_failed_turn_keeps_partial_tool_projection():
+def test_failed_turn_keeps_partial_tool_projection(monkeypatch):
+    monkeypatch.setattr(
+        chat_session_service, "ChatLocalTurnLeaseService", _RecordingLease
+    )
+    monkeypatch.setattr(_RecordingLease, "terminals", [])
     session_id = uuid.uuid4()
     turn_id = uuid.uuid4()
     message_id = uuid.uuid4()
@@ -664,10 +680,12 @@ def test_failed_turn_keeps_partial_tool_projection():
         def get(self, _model, key):
             return message if key == message_id else None
 
+    claim = TurnLeaseClaim(turn_id, "local-runner:abc", 7, 1)
     admission = SimpleNamespace(
         session_id=session_id,
         turn_id=turn_id,
         user_message_id=message_id,
+        durable_claim=claim,
     )
     blocks = [
         {
@@ -689,6 +707,7 @@ def test_failed_turn_keeps_partial_tool_projection():
         display_blocks=blocks,
     )
 
+    assert _RecordingLease.terminals == [(claim, "failed", "provider_error")]
     assert message.status == "error"
     assert message.error_code == "provider_error"
     assert message.display_blocks == blocks
@@ -696,9 +715,13 @@ def test_failed_turn_keeps_partial_tool_projection():
     assert session.projection_bytes > 0
 
 
-def test_completed_turn_persists_finish_reason_in_authenticated_history():
+def test_completed_turn_persists_finish_reason_in_authenticated_history(monkeypatch):
     from backend.routers.chat import _message
 
+    monkeypatch.setattr(
+        chat_session_service, "ChatLocalTurnLeaseService", _RecordingLease
+    )
+    monkeypatch.setattr(_RecordingLease, "terminals", [])
     session_id = uuid.uuid4()
     turn_id = uuid.uuid4()
     user_message_id = uuid.uuid4()
@@ -745,6 +768,7 @@ def test_completed_turn_persists_finish_reason_in_authenticated_history():
         sdk_session_id=None,
         sdk_project_key=None,
         is_first_turn=False,
+        durable_claim=TurnLeaseClaim(turn_id, "local-runner:abc", 7, 1),
     )
 
     assistant = ChatSessionService(db, get_settings()).complete_turn(

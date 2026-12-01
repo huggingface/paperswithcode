@@ -429,12 +429,10 @@ def validate_external_pi_migration_policy(settings: Settings) -> ChatRuntimeProf
         (
             settings.chat_remote_workspace_tools_enabled,
             settings.chat_lazy_workspace_enabled,
-            settings.chat_durable_turn_dispatch_enabled,
         )
     ):
         raise RuntimeError(
-            "external Pi admission requires remote workspace tools, lazy workspaces, "
-            "and durable turn dispatch"
+            "external Pi admission requires remote workspace tools and lazy workspaces"
         )
     if settings.chat_external_pi_admission_enabled and not all(
         (

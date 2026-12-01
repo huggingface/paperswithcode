@@ -38,7 +38,6 @@ def test_environment_examples_keep_durable_dispatch_disabled_and_current_safe(
         for key, value in [line.split("=", 1)]
     }
 
-    assert values["PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED"] == "false"
     assert values["PWC_CHAT_MAX_CONCURRENCY"] == active_turn_limit
     assert values["PWC_CHAT_EXTERNAL_PI_WORKER_MAX_SESSIONS"] == external_worker_limit
     assert values["PWC_CHAT_EXTERNAL_PI_HEARTBEAT_SECONDS"] == "10"
@@ -72,13 +71,6 @@ def test_staging_chat_pool_toggle_is_narrow_and_bounded():
     }
     assert configure_host_env.staging_chat_pool_values(enabled=False) == {
         "PWC_CHAT_BLANK_POOL_ENABLED": "false"
-    }
-
-
-@pytest.mark.parametrize("enabled", [True, False])
-def test_staging_chat_durable_dispatch_toggle_is_single_key(enabled: bool):
-    assert configure_host_env.staging_chat_durable_dispatch_values(enabled=enabled) == {
-        "PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED": "true" if enabled else "false"
     }
 
 

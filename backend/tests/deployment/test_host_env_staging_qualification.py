@@ -23,9 +23,6 @@ def _staging_durable_external_qualification_baseline() -> dict[str, str]:
         "PWC_CHAT_EXTERNAL_PI_SUPERVISOR_ENABLED": (
             "PWC_CHAT_EXTERNAL_PI_SUPERVISOR_ENABLED=true"
         ),
-        "PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED": (
-            "PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED=true"
-        ),
         "PWC_CHAT_MAX_CONCURRENCY": "PWC_CHAT_MAX_CONCURRENCY=2",
         "PWC_CHAT_OPENAI_GLOBAL_MAX_CONCURRENCY": (
             "PWC_CHAT_OPENAI_GLOBAL_MAX_CONCURRENCY=4"
@@ -119,7 +116,6 @@ def test_staging_durable_external_qualification_installs_scoped_admin_token(
         ("PWC_CHAT_OPENAI_GLOBAL_MAX_CONCURRENCY", "8"),
         ("PWC_CHAT_SANDBOX_TOTAL_LIVE_CAP", "16"),
         ("PWC_CHAT_EXTERNAL_PI_SUPERVISOR_ENABLED", "false"),
-        ("PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED", "false"),
         ("PWC_CHAT_REMOTE_BASH_ENABLED", "true"),
     ),
 )

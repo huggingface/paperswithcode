@@ -46,9 +46,7 @@ def db():
 
 
 def _settings():
-    return get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    return get_settings().model_copy()
 
 
 def _install_sqlite_coordinator(monkeypatch):

@@ -80,3 +80,29 @@ def _owned_service(db, settings, session):
     service = ChatSessionService(db, settings)
     service._owned = lambda *_args, **_kwargs: session
     return service
+
+
+class _AdmittingCoordinator:
+    def __init__(self, *_args, **_kwargs):
+        self.admitted: list[dict] = []
+
+    def preflight(self, **kwargs):
+        return SimpleNamespace(
+            request_id=kwargs["request_id"],
+            requested_session_id=kwargs["requested_session_id"],
+            reconciled_expired_count=0,
+            existing_job=None,
+            external_reservation=None,
+        )
+
+    def authorize_global_capacity(self, preflight, **_kwargs):
+        return preflight
+
+    def reserve_external_capacity(self, preflight, **_kwargs):
+        return preflight
+
+    def admit(self, _preflight, **identity):
+        self.admitted.append(identity)
+
+    def validate_replay(self, _preflight, **_identity):
+        return None

@@ -43,7 +43,6 @@ def _settings() -> Settings:
     return Settings(
         environment="staging",
         release_id="0123456789ab-staging",
-        chat_durable_turn_dispatch_enabled=True,
     )
 
 
@@ -133,7 +132,6 @@ def test_active_functional_scope_derives_server_trusted_capacity_context(engine)
         ({"expires_at": START + timedelta(seconds=1)}, {}, END, "no_tool"),
         ({"app_release_id": "wrong-release"}, {}, START, "no_tool"),
         ({}, {"environment": "production"}, START, "no_tool"),
-        ({}, {"chat_durable_turn_dispatch_enabled": False}, START, "no_tool"),
         ({}, {}, START, "unsupported"),
     ],
 )

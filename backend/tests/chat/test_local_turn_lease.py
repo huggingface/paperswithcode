@@ -80,7 +80,6 @@ def test_claim_uses_exact_process_boot_fence_and_protected_lease():
     repository.claim.return_value = claim
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_lease_seconds": 30,
         }
     )
@@ -104,21 +103,12 @@ def test_claim_uses_exact_process_boot_fence_and_protected_lease():
     )
 
 
-def test_local_lease_service_cannot_be_used_when_bridge_is_disabled():
-    service = ChatLocalTurnLeaseService(Mock(), get_settings(), repository=Mock())
-
-    with pytest.raises(RuntimeError, match="disabled"):
-        service.claim(uuid.uuid4(), now=NOW)
-
-
 def test_orchestrator_claims_and_starts_before_runner_dispatch(monkeypatch):
     order: list[str] = []
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
     admission = _admission()
     claim = TurnLeaseClaim(admission.turn_id, claim.worker_id, 7, 1)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
 
     def claim_turn(_settings, current):
         order.append("claim")
@@ -173,9 +163,7 @@ def test_orchestrator_claims_and_starts_before_runner_dispatch(monkeypatch):
 def test_durable_done_waits_for_detached_terminal_callback(monkeypatch):
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
     admission = _admission(claim=claim)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     orchestrator = _orchestrator(settings, admission)
     persisted = []
     monkeypatch.setattr(
@@ -209,9 +197,7 @@ def test_durable_consumer_accepts_typed_events_without_changing_stream_contract(
     monkeypatch,
 ):
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     orchestrator = _orchestrator(settings, _admission(claim=claim))
     persisted = []
     monkeypatch.setattr(
@@ -252,9 +238,7 @@ def test_detached_terminal_callback_transitions_lifecycle_without_source_termina
     monkeypatch,
 ):
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     orchestrator = _orchestrator(settings, _admission(claim=claim))
     persisted = []
     monkeypatch.setattr(
@@ -277,10 +261,8 @@ def test_detached_terminal_callback_transitions_lifecycle_without_source_termina
 
 
 def test_execution_lost_event_persists_canonical_terminal_code(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": False}
-    )
-    orchestrator = _orchestrator(settings, _admission())
+    claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
+    orchestrator = _orchestrator(get_settings(), _admission(claim=claim))
     persisted = []
     monkeypatch.setattr(
         chat_stream_service.ChatCapabilityService,
@@ -292,7 +274,6 @@ def test_execution_lost_event_persists_canonical_terminal_code(monkeypatch):
         "_persist_failure",
         lambda _owner, _settings, _admission, code, *_args: persisted.append(code),
     )
-    monkeypatch.setattr(chat_stream_service, "_legacy_turn_is_active", lambda *_: True)
 
     async def consume():
         queue = asyncio.Queue()
@@ -304,7 +285,9 @@ def test_execution_lost_event_persists_canonical_terminal_code(monkeypatch):
             }
         )
         await queue.put({"type": "_research_finished"})
-        return [frame async for frame in orchestrator._consume(queue)]
+        frames = [frame async for frame in orchestrator._consume(queue)]
+        await orchestrator.persist_detached_terminal(claim, "failed", "execution_lost")
+        return frames
 
     frames = asyncio.run(consume())
 
@@ -315,17 +298,14 @@ def test_execution_lost_event_persists_canonical_terminal_code(monkeypatch):
 
 
 def test_openai_budget_failure_has_actionable_stream_message(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": False}
-    )
-    orchestrator = _orchestrator(settings, _admission())
+    claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
+    orchestrator = _orchestrator(get_settings(), _admission(claim=claim))
     monkeypatch.setattr(
         chat_stream_service.ChatCapabilityService,
         "provider_error_for_turn",
         lambda *_args, **_kwargs: "openai_budget_exhausted",
     )
     monkeypatch.setattr(chat_stream_service, "_persist_failure", lambda *_args: None)
-    monkeypatch.setattr(chat_stream_service, "_legacy_turn_is_active", lambda *_: True)
 
     async def consume():
         queue = asyncio.Queue()
@@ -351,9 +331,7 @@ def test_openai_budget_failure_has_actionable_stream_message(monkeypatch):
 
 
 def test_durable_stream_start_payload_is_journal_serializable():
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     orchestrator = _orchestrator(settings, _admission())
 
     async def exercise():
@@ -378,7 +356,6 @@ def test_periodic_heartbeat_runs_during_continuous_work(monkeypatch):
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -415,9 +392,7 @@ def test_periodic_heartbeat_runs_during_continuous_work(monkeypatch):
 def test_failed_detached_start_stops_claim_heartbeat():
     admission = _admission()
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     orchestrator = _orchestrator(settings, _admission(claim=claim))
 
     async def exercise():
@@ -436,7 +411,6 @@ def test_blocked_replacement_is_cancelled_and_awaited_when_heartbeat_fails(
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -492,7 +466,6 @@ def test_slow_terminal_keeps_heartbeat_live_until_transaction_returns(
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -538,7 +511,6 @@ def test_failed_terminal_keeps_heartbeat_live_for_durable_retry(monkeypatch):
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -587,7 +559,6 @@ def test_durable_close_keeps_heartbeat_when_terminal_is_unpersisted(monkeypatch)
     claim = TurnLeaseClaim(uuid.uuid4(), "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -643,7 +614,6 @@ def test_cancelled_terminal_waits_for_transaction_without_orphan_or_duplicate(
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -706,7 +676,6 @@ def test_orchestrator_cancellation_during_terminal_cleanup_is_exactly_once(
     claim = TurnLeaseClaim(admission.turn_id, "local-runner:abc", 7, 1)
     settings = get_settings().model_copy(
         update={
-            "chat_durable_turn_dispatch_enabled": True,
             "chat_external_pi_heartbeat_seconds": 0.01,
         }
     )
@@ -841,9 +810,7 @@ async def _collect_stream_events(orchestrator):
 
 
 def test_stale_claim_never_prepares_or_dispatches(monkeypatch):
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     admission = _admission()
     monkeypatch.setattr(
         chat_stream_service,
@@ -895,9 +862,7 @@ def test_terminal_fence_failure_leaves_legacy_projection_unchanged(monkeypatch):
             raise RuntimeError("stale fence")
 
     monkeypatch.setattr(chat_session_module, "ChatLocalTurnLeaseService", FailingLease)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     service = ChatSessionService(DB(), settings)
     service._owned = lambda *_args, **_kwargs: session
 
@@ -907,103 +872,6 @@ def test_terminal_fence_failure_leaves_legacy_projection_unchanged(monkeypatch):
     assert session.active_turn_id == admission.turn_id
     assert message.status == "generating"
     assert message.error_code is None
-
-
-def test_disabled_terminal_projection_never_constructs_lease_service(monkeypatch):
-    admission = _admission()
-    session = SimpleNamespace(
-        active_turn_id=admission.turn_id,
-        active_turn_expires_at=NOW,
-        updated_at=NOW,
-        projection_bytes=0,
-    )
-    message = SimpleNamespace(status="generating", error_code=None)
-
-    class DB:
-        def get(self, _model, key):
-            return message if key == admission.user_message_id else None
-
-    monkeypatch.setattr(
-        chat_session_module,
-        "ChatLocalTurnLeaseService",
-        lambda *_args, **_kwargs: pytest.fail("durable table queried"),
-    )
-    service = ChatSessionService(DB(), get_settings())
-    service._owned = lambda *_args, **_kwargs: session
-
-    service.fail_turn(ChatOwner("owner-1", "owner"), admission, "provider_error")
-
-    assert session.active_turn_id is None
-    assert message.status == "error"
-
-
-def test_legacy_cancel_fences_projection_before_cross_process_control():
-    turn_id = uuid.uuid4()
-    session = SimpleNamespace(
-        id=uuid.uuid4(),
-        active_turn_id=turn_id,
-        active_turn_expires_at=NOW,
-        updated_at=NOW,
-    )
-    message = SimpleNamespace(status="generating", error_code=None)
-
-    class DB:
-        def scalar(self, _query):
-            return message
-
-    service = ChatSessionService(DB(), get_settings())
-    service._owned = lambda *_args, **_kwargs: session
-
-    assert (
-        service.request_legacy_cancel(ChatOwner("owner-1", "owner"), session.id)
-        == turn_id
-    )
-    assert message.status == "interrupted"
-    assert message.error_code == "cancelled"
-    assert session.active_turn_id == turn_id
-    assert session.active_turn_expires_at == NOW
-
-
-def test_legacy_stream_observes_cross_process_cancel_fence(monkeypatch):
-    admission = _admission()
-    orchestrator = _orchestrator(get_settings(), admission)
-    cancel_calls = []
-
-    class Runner:
-        async def cancel(self):
-            cancel_calls.append("cancel")
-
-    orchestrator.runner = Runner()
-    monkeypatch.setattr(chat_stream_service, "_legacy_turn_is_active", lambda *_: False)
-    monkeypatch.setattr(chat_stream_service, "_persist_failure", lambda *_: None)
-
-    async def exercise():
-        orchestrator.research_task = asyncio.create_task(asyncio.sleep(60))
-        queue = asyncio.Queue()
-        frames = [frame async for frame in orchestrator._consume(queue)]
-        orchestrator.research_task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await orchestrator.research_task
-        return frames
-
-    frames = asyncio.run(exercise())
-
-    assert [frame.event for frame in frames] == ["done"]
-    assert frames[0].payload["finish_reason"] == "stopped"
-    assert cancel_calls == ["cancel"]
-    assert orchestrator.terminal_label == "stopped"
-
-
-def test_legacy_cancel_poll_outage_does_not_fail_an_active_turn(monkeypatch):
-    orchestrator = _orchestrator(get_settings(), _admission())
-
-    def unavailable(*_args):
-        raise OSError("database unavailable")
-
-    monkeypatch.setattr(chat_stream_service, "_legacy_turn_is_active", unavailable)
-
-    assert asyncio.run(orchestrator._legacy_cancel_requested(force=True)) is False
-    assert orchestrator.legacy_cancel_seen is False
 
 
 def test_completion_writes_durable_terminal_before_legacy_projection(monkeypatch):
@@ -1045,9 +913,7 @@ def test_completion_writes_durable_terminal_before_legacy_projection(monkeypatch
             terminal_calls.append((exact_claim, terminal))
 
     monkeypatch.setattr(chat_session_module, "ChatLocalTurnLeaseService", Lease)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     service = ChatSessionService(database, settings)
     service._owned = lambda *_args, **_kwargs: session
 
@@ -1083,9 +949,7 @@ def test_preparation_failure_pairs_sanitized_terminal_on_same_database(monkeypat
             terminal_calls.append((exact_claim, terminal))
 
     monkeypatch.setattr(chat_session_module, "ChatLocalTurnLeaseService", Lease)
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     service = ChatSessionService(database, settings)
     service._owned = lambda *_args, **_kwargs: session
     service.edits = Mock()
