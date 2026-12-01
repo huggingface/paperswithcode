@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from backend.services.cron_registry import (
+    CronJobDefinition,
     SchedulePolicy,
     get_cron_job,
     list_cron_jobs,
@@ -75,3 +76,46 @@ def test_manual_schedule_with_generic_evaluator_is_valid():
         validate_cron_jobs((replace(manual, scheduler="github_actions"),))
     with pytest.raises(ValueError, match="cannot own systemd units"):
         validate_cron_jobs((replace(manual, systemd_timer="unexpected.timer"),))
+
+
+EXAMPLE_JOB = {
+    "id": "sync_example_board",
+    "display_name": "Sync Example",
+    "category": "hourly",
+    "schedule": "5 * * * *",
+    "script_path": "hourly/sync_example_board.py",
+    "process_patterns": ("sync_example_board",),
+    "expected_runtime_minutes": 5,
+    "stale_after_minutes": 150,
+    "critical": False,
+    "healthy_no_work_allowed": False,
+    "output_evaluator": "generic",
+}
+
+
+def test_unset_fields_follow_job_id_conventions():
+    job = CronJobDefinition(
+        **EXAMPLE_JOB,
+        schedule_policies=(SchedulePolicy.fixed(60, offset_minutes=5),),
+    )
+    assert job.log_name == "sync_example_board"
+    assert job.lock_file == (
+        "/var/lib/paperswithcode/production/cron-locks/sync_example_board.lock"
+    )
+    assert job.systemd_unit_pairs == (
+        ("pwc-cron-sync-example-board.timer", "pwc-cron-sync-example-board.service"),
+    )
+    assert replace(job, lock_file=None).lock_file is None
+    with pytest.raises(ValueError, match="require a timer/service pair"):
+        validate_cron_jobs((replace(job, systemd_timer=None),))
+
+    manual = CronJobDefinition(**EXAMPLE_JOB, scheduler="manual")
+    assert manual.systemd_unit_pairs == ()
+    validate_cron_jobs((manual,))
+
+
+def test_freshness_queries_attach_by_job_id():
+    assert (
+        "research_digests" in get_cron_job("send_research_digests").db_freshness_query
+    )
+    assert get_cron_job("paper_markdown_backfill").db_freshness_query is None
