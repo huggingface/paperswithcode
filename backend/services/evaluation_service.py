@@ -28,6 +28,7 @@ from backend.models.database import (
     Metric as DBMetric,
 )
 from backend.models.evaluations import (
+    EvaluationUpdateRequest,
     Evaluation,
     Evaluations,
 )
@@ -1108,52 +1109,20 @@ class EvaluationService:
     def update_evaluation(
         self,
         evaluation_id: int,
-        task_id: Optional[int] = None,
-        dataset_id: Optional[int] = None,
-        model_name: Optional[str] = None,
-        harness: Optional[str] = None,
-        methodology: Optional[str] = None,
-        metrics: Optional[dict] = None,
-        uses_additional_data: Optional[bool] = None,
-        is_open: Optional[bool] = None,
-        best_rank: Optional[int] = None,
-        best_metric: Optional[str] = None,
-        evaluated_on: Optional[str] = None,
-        external_source_url: Optional[str] = None,
-        source_url: Optional[str] = None,
-        num_parameters: Optional[int] = None,
-        hf_model_url: Optional[str] = None,
-        harness_set: bool = False,
-        source_url_set: bool = False,
-        num_parameters_set: bool = False,
-        hf_model_url_set: bool = False,
+        changes: EvaluationUpdateRequest,
+        *,
         commit: bool = True,
         rank_scopes: RankScopes | None = None,
     ) -> Evaluation:
+        """Apply an evaluation patch.
+
+        Clearable fields (harness, source_url, num_parameters, hf_model_url)
+        apply whenever present in ``changes.model_fields_set``, including an
+        explicit null. Every other field applies only when it is not None.
         """
-        Update an existing evaluation.
-
-        Args:
-            evaluation_id: Evaluation ID to update
-            task_id: Task ID (changing this moves evaluation to different leaderboard)
-            dataset_id: Dataset ID (changing this moves evaluation to different leaderboard)
-            model_name: Model name
-            methodology: Methodology description
-            metrics: Dictionary of metric names and values
-            uses_additional_data: Whether additional data was used
-            best_rank: Best rank achieved
-            best_metric: Name of best metric
-            evaluated_on: Evaluation date
-            external_source_url: External source URL
-
-        Returns:
-            Updated Evaluation object
-
-        Raises:
-            ValueError: If metrics are not valid for this dataset
-            CatalogNotFoundError: If the evaluation does not exist
-            DatabaseError: If database operation fails
-        """
+        present = changes.model_fields_set
+        harness_set = "harness" in present
+        source_url_set = "source_url" in present
         try:
             db_evaluation = (
                 self.db.query(DBEvaluation)
@@ -1168,18 +1137,28 @@ class EvaluationService:
             old_dataset_id = db_evaluation.dataset_id
             affected_scopes = self._rank_scopes(db_evaluation)
 
-            target_dataset_id = dataset_id if dataset_id is not None else old_dataset_id
-
-            target_metrics = metrics if metrics is not None else db_evaluation.metrics
-            target_best_metric = (
-                best_metric if best_metric is not None else db_evaluation.best_metric
+            target_dataset_id = (
+                changes.dataset_id if changes.dataset_id is not None else old_dataset_id
             )
 
-            target_task_id = task_id if task_id is not None else old_task_id
+            target_metrics = (
+                changes.metrics
+                if changes.metrics is not None
+                else db_evaluation.metrics
+            )
+            target_best_metric = (
+                changes.best_metric
+                if changes.best_metric is not None
+                else db_evaluation.best_metric
+            )
 
-            target_harness = harness if harness_set else db_evaluation.harness
+            target_task_id = (
+                changes.task_id if changes.task_id is not None else old_task_id
+            )
 
-            if task_id is not None or dataset_id is not None:
+            target_harness = changes.harness if harness_set else db_evaluation.harness
+
+            if changes.task_id is not None or changes.dataset_id is not None:
                 is_valid, error_message = self._validate_dataset_task_consistency(
                     target_task_id, target_dataset_id
                 )
@@ -1193,7 +1172,9 @@ class EvaluationService:
                 raise CatalogValidationError(error_message)
 
             target_model_name = (
-                model_name if model_name is not None else db_evaluation.model_name
+                changes.model_name
+                if changes.model_name is not None
+                else db_evaluation.model_name
             )
             if (
                 target_task_id,
@@ -1216,10 +1197,10 @@ class EvaluationService:
                 )
 
             if (
-                metrics is not None
-                or dataset_id is not None
-                or task_id is not None
-                or best_metric is not None
+                changes.metrics is not None
+                or changes.dataset_id is not None
+                or changes.task_id is not None
+                or changes.best_metric is not None
             ):
                 metric_service = LeaderboardMetricService(self.db)
                 metric_keys = list(target_metrics.keys())
@@ -1235,40 +1216,42 @@ class EvaluationService:
                 if not is_valid:
                     raise CatalogValidationError(error_message)
 
-            if task_id is not None:
-                db_evaluation.task_id = task_id
-            if dataset_id is not None:
-                db_evaluation.dataset_id = dataset_id
-            if model_name is not None:
-                db_evaluation.model_name = model_name
+            if changes.task_id is not None:
+                db_evaluation.task_id = changes.task_id
+            if changes.dataset_id is not None:
+                db_evaluation.dataset_id = changes.dataset_id
+            if changes.model_name is not None:
+                db_evaluation.model_name = changes.model_name
             if harness_set:
-                db_evaluation.harness = harness
-            if methodology is not None:
-                db_evaluation.methodology = methodology
-            if metrics is not None:
-                db_evaluation.metrics = metrics
-            if uses_additional_data is not None:
-                db_evaluation.uses_additional_data = uses_additional_data
-            if is_open is not None:
-                db_evaluation.is_open = is_open
-            if best_rank is not None:
-                db_evaluation.best_rank = best_rank
-            if best_metric is not None:
-                db_evaluation.best_metric = best_metric
-            if evaluated_on is not None:
-                db_evaluation.evaluated_on = evaluated_on
-            if source_url_set or external_source_url is not None:
+                db_evaluation.harness = changes.harness
+            if changes.methodology is not None:
+                db_evaluation.methodology = changes.methodology
+            if changes.metrics is not None:
+                db_evaluation.metrics = changes.metrics
+            if changes.uses_additional_data is not None:
+                db_evaluation.uses_additional_data = changes.uses_additional_data
+            if changes.is_open is not None:
+                db_evaluation.is_open = changes.is_open
+            if changes.best_rank is not None:
+                db_evaluation.best_rank = changes.best_rank
+            if changes.best_metric is not None:
+                db_evaluation.best_metric = changes.best_metric
+            if changes.evaluated_on is not None:
+                db_evaluation.evaluated_on = changes.evaluated_on
+            if source_url_set or changes.external_source_url is not None:
                 canonical_source_url = (
-                    source_url if source_url_set else external_source_url
+                    changes.source_url
+                    if source_url_set
+                    else changes.external_source_url
                 )
                 db_evaluation.source_url = canonical_source_url
                 db_evaluation.external = self._derive_external(
                     db_evaluation.paper_id, canonical_source_url
                 )
-            if num_parameters_set:
-                db_evaluation.num_parameters = num_parameters
-            if hf_model_url_set:
-                db_evaluation.hf_model_url = hf_model_url
+            if "num_parameters" in present:
+                db_evaluation.num_parameters = changes.num_parameters
+            if "hf_model_url" in present:
+                db_evaluation.hf_model_url = changes.hf_model_url
 
             self.db.flush()
             self.db.refresh(db_evaluation)

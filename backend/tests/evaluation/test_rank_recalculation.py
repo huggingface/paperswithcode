@@ -10,6 +10,7 @@ Usage:
     uv run --env-file backend/keys.env python -m pytest backend/tests/test_rank_recalculation.py -v
 """
 
+from backend.models.evaluations import EvaluationUpdateRequest
 import uuid
 
 import pytest
@@ -189,7 +190,10 @@ def test_rank_recalculation_on_update(db_session, rank_target):
     assert eval1_v1.best_rank == 2
     assert eval2_v1.best_rank == 1
 
-    service.update_evaluation(int(eval1.id), metrics={"mAP": "65.0"}, best_metric="mAP")
+    service.update_evaluation(
+        int(eval1.id),
+        EvaluationUpdateRequest(metrics={"mAP": "65.0"}, best_metric="mAP"),
+    )
 
     eval1_v2 = service.get_evaluation(int(eval1.id))
     eval2_v2 = service.get_evaluation(int(eval2.id))

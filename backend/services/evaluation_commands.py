@@ -1,7 +1,7 @@
 """Validated evaluation commands and application without transaction ownership.
 
-Request models carry patch presence. The legacy service's ``*_set`` arguments
-for direct and paper edits are produced here; presence is never inferred from truthiness.
+Request models carry patch presence through ``model_fields_set``. Audit payloads
+keep explicit ``*_set`` flags; presence is never inferred from truthiness.
 """
 
 from dataclasses import dataclass
@@ -100,8 +100,8 @@ def apply_evaluation_command(
         )
     if isinstance(command, UpdateEvaluation):
         return service.update_evaluation(
-            evaluation_id=command.evaluation_id,
-            **update_payload(command.payload),
+            command.evaluation_id,
+            command.payload,
             commit=False,
             rank_scopes=rank_scopes,
         )

@@ -402,9 +402,9 @@ def test_mixed_evaluation_apply_uses_one_final_transaction():
             values["rank_scopes"].add((19, 340, "GenEval Score"))
             calls.append(("create", values))
 
-        def update_evaluation(self, evaluation_id, **values):
+        def update_evaluation(self, evaluation_id, changes, **values):
             values["rank_scopes"].add((19, 340, "GenEval Score"))
-            calls.append(("update", evaluation_id, values))
+            calls.append(("update", evaluation_id, values, changes))
 
         def refresh_rank_scopes(self, scopes):
             calls.append(("refresh", set(scopes)))
@@ -439,10 +439,9 @@ def test_mixed_evaluation_apply_uses_one_final_transaction():
     assert calls[0][1]["commit"] is False
     assert calls[1][0:2] == ("update", 77)
     assert calls[1][2]["commit"] is False
-    assert calls[1][2]["harness_set"] is True
-    assert calls[1][2]["source_url_set"] is True
-    assert calls[1][2]["num_parameters_set"] is True
-    assert calls[1][2]["hf_model_url_set"] is True
+    assert {"harness", "source_url", "num_parameters", "hf_model_url"} <= (
+        calls[1][3].model_fields_set
+    )
     assert calls[2:] == [("refresh", {(19, 340, "GenEval Score")})]
     assert row.submitted_at == row.applied_at
 

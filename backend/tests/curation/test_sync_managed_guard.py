@@ -67,8 +67,8 @@ class _EvaluationService:
     def delete_evaluation(self, evaluation_id, **options):
         self.deletes.append((evaluation_id, options))
 
-    def update_evaluation(self, evaluation_id, **values):
-        self.updates.append((evaluation_id, values))
+    def update_evaluation(self, evaluation_id, changes, **options):
+        self.updates.append((evaluation_id, {"changes": changes, **options}))
 
     def create_evaluation(self, **values):
         self.creates.append(values)
@@ -218,6 +218,9 @@ def test_consolidated_duplicate_is_deleted_inside_the_rank_refresh_batch():
     ((deleted_id, delete),) = service.evaluation_service.deletes
     assert {kept_id, deleted_id} == {40025, 40026}
     assert update["rank_scopes"] is rank_scopes
+    assert {"harness", "source_url", "num_parameters", "hf_model_url"} <= (
+        update["changes"].model_fields_set
+    )
     assert delete == {"commit": False, "rank_scopes": rank_scopes}
     assert service.db.deleted == []
 
