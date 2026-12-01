@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from types import SimpleNamespace
 
@@ -164,7 +165,8 @@ def test_gateway_paper_list_forwards_every_advertised_catalog_filter(monkeypatch
         def __init__(self, db):
             assert db == "db"
 
-        def get_papers(self, **options):
+        def get_papers(self, query):
+            options = dataclasses.asdict(query)
             calls.append(options)
             return {"count": 0, "results": [], "applied_filters": options}
 
@@ -543,3 +545,34 @@ def test_gateway_meters_every_semantic_scholar_search_as_a_search(
     )
 
     assert metered == [metered_as]
+
+
+def test_gateway_paper_trending_builds_the_trending_list_query(monkeypatch):
+    from backend.services.paper_list_query import PaperListQuery
+
+    calls = []
+
+    class Service:
+        def __init__(self, db):
+            assert db == "db"
+
+        def get_papers(self, query):
+            calls.append(query)
+            return {"count": 0, "results": []}
+
+    monkeypatch.setattr("backend.services.chat_gateway_service.PaperService", Service)
+
+    ChatGatewayService("db", SimpleNamespace()).catalog(
+        "paper_trending", {"limit": 500}
+    )
+
+    assert calls == [
+        PaperListQuery(
+            page=1,
+            page_size=100,
+            latest_only=True,
+            order_by="trending",
+            order_dir="desc",
+            time_window="all_time",
+        )
+    ]
