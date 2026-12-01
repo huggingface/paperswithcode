@@ -1,9 +1,7 @@
 """Contract and idempotency tests for the living Open TTS sync."""
 
-import asyncio
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from pathlib import Path
+from dataclasses import replace
 from types import SimpleNamespace
 
 from sqlalchemy import BigInteger, create_engine
@@ -30,23 +28,25 @@ from backend.models.database import (
     TaskDatasetMetric,
 )
 from backend.services import open_tts_sync_service as tts
-from backend.services.artificial_analysis_sync_service import (
-    ArtificialAnalysisDiscovery,
-    PaperIdentity,
-)
+from backend.services.carbon_board_syncs import BOARD_SYNCS
+from backend.services.leaderboard_sync_catalog import ModelIdentity, is_paper_backed
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
 from backend.services.open_tts_sync_service import (
     DEFAULT_DATASETS,
     DEFAULT_LANGUAGE,
-    MANAGED_METHODOLOGY_PREFIX,
     SPACE_APP_URL,
     SPACE_SOURCE_URL,
     OpenTtsEntry,
-    OpenTtsSyncService,
     fetch_open_tts_leaderboard,
     parse_open_tts_leaderboard,
 )
+from backend.tests.evaluation.live_board_db import (
+    DATASET_ID,
+    board_session,
+    legacy_row,
+    rows_by_name,
+)
 from backend.tests.evaluation.model_evidence import add_release_evidence
-from backend.services.leaderboard_model_matching_service import MatchedModel
 
 
 @compiles(BigInteger, "sqlite")
@@ -359,209 +359,19 @@ def _session() -> Session:
     return session
 
 
-def test_sync_is_idempotent_and_only_replaces_managed_rows(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_400,
-                model_name="org/stale",
-                metrics={"WER": 9.0, "RTFx": 1.0},
-                best_metric="WER",
-                source_url=SPACE_SOURCE_URL,
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-            ),
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_400,
-                model_name="Unreviewed release",
-                hf_model_url="https://huggingface.co/org/unreviewed",
-                metrics={"WER": 4.0, "RTFx": 4.0},
-                best_metric="WER",
-                source_url=SPACE_SOURCE_URL,
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-            ),
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_400,
-                model_name="Manual result",
-                metrics={"WER": 0.5},
-                best_metric="WER",
-                methodology="Human curated",
-            ),
-        ]
-    )
-    session.commit()
-    entries = [
-        OpenTtsEntry("org/model-a", "Model A (RL)", 1, 1.25, 12.5, True),
-        OpenTtsEntry("org/unreviewed", "Unreviewed release", 2, 2.0, 5.0, True),
-    ]
-    discovery = ArtificialAnalysisDiscovery(papers={"org/model-a": 9})
-    now = datetime(2026, 9, 11, 12, 0, tzinfo=UTC)
-
-    first = OpenTtsSyncService(session).sync(
-        entries, discovery=discovery, fetched_at=now
-    )
-    second = OpenTtsSyncService(session).sync(
-        entries, discovery=discovery, fetched_at=now
-    )
-
-    assert first.to_dict() == {
-        "fetched": 2,
-        "matched": 1,
-        "created": 1,
-        "updated": 0,
-        "deleted": 2,
-        "auto_matched": [],
-        "excluded_models": ["org/unreviewed"],
-        "no_paper_models": [],
-        "missing_papers": [],
-    }
-    assert (second.created, second.updated, second.deleted) == (0, 1, 0)
-    assert second.excluded_models == ["org/unreviewed"]
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert set(rows) == {"Model A (RL)", "Manual result"}
-    managed = rows["Model A (RL)"]
-    assert managed.metrics == {"WER": 1.25, "RTFx": 12.5}
-    assert managed.paper_id == 9
-    assert managed.hf_model_url == "https://huggingface.co/org/model-a"
-    assert managed.external_source_url == SPACE_SOURCE_URL
-    assert managed.is_open is True
-    assert managed.evaluated_on.isoformat() == "2026-09-11"
-    assert rows["Manual result"].best_rank == 1
-    assert session.query(PaperTask).one().source == "auto"
-
-
-def test_unknown_models_match_announcements_or_become_radar_signals(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(tts, "MODEL_PAPER_IDENTITIES", {})
-    session.add(
-        Paper(
-            id=10,
-            title="Introducing Echo TTS 2",
-            source="external",
-            source_url="https://example.com/echo-tts-2.pdf",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    add_release_evidence(session, 10)
-    session.commit()
-    english = [
-        OpenTtsEntry("echo-lab/echo-tts-2", "Echo TTS 2", 1, 1.5, 20.0, True),
-        OpenTtsEntry("voice-lab/Voice-9", "Voice 9", 2, 2.5, 8.0, False),
-    ]
-    leaderboards = {
-        tts.DATASET_SLUG: english,
-        tts.ALL_LANGUAGE_DATASET_SLUG: english[:1],
-    }
-    discovery = ArtificialAnalysisDiscovery(papers={})
-    now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
-
-    first = OpenTtsSyncService(session).sync_benchmarks(
-        leaderboards, discovery=discovery, fetched_at=now
-    )
-    second = OpenTtsSyncService(session).sync_benchmarks(
-        leaderboards, discovery=discovery, fetched_at=now
-    )
-
-    for stats in (*first.values(), *second.values()):
-        assert stats.auto_matched == ["echo-lab/echo-tts-2"]
-    assert first[tts.DATASET_SLUG].excluded_models == ["voice-lab/Voice-9"]
-    assert first[tts.DATASET_SLUG].created == second[tts.DATASET_SLUG].updated == 1
-    rows = session.query(Evaluation).filter(Evaluation.paper_id == 10).all()
-    assert sorted(row.dataset_id for row in rows) == [2_400, 2_401]
-    assert {row.model_name for row in rows} == {"Echo TTS 2"}
-    assert {row.hf_model_url for row in rows} == {
-        "https://huggingface.co/echo-lab/echo-tts-2"
-    }
-    assert session.query(PaperTask).filter(PaperTask.paper_id == 10).count() == 1
-    signal = session.query(ModelReleaseSignal).one()
-    assert (signal.lab, signal.model_name) == ("voice-lab", "Voice 9")
-    assert signal.sightings == 2
-
-
-def test_models_without_a_paper_stay_off_the_board(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(tts, "MODEL_PAPER_IDENTITIES", {})
-    papers = {
-        10: ("Ming-3.0-tts", "https://github.com/inclusionAI/Ming-3.0-tts"),
-        11: ("Introducing Echo TTS 2", "https://example.com/blog/echo-tts-2"),
-        12: ("Wave 3 Technical Report", "https://example.com/wave-3"),
-    }
-    for paper_id, (title, source_url) in papers.items():
-        session.add(
-            Paper(
-                id=paper_id,
-                title=title,
-                source="external",
-                source_url=source_url,
-                version="v1",
-                is_latest_version=True,
-            )
-        )
-        add_release_evidence(session, paper_id)
-    session.commit()
-    english = [
-        OpenTtsEntry(
-            "inclusionAI/Ming-3.0-tts-0.5B",
-            "inclusionAI/Ming-3.0-tts-0.5B",
-            1,
-            1.0,
-            20.0,
-            True,
-        ),
-        OpenTtsEntry("echo-lab/echo-tts-2", "Echo TTS 2", 2, 1.5, 20.0, True),
-        OpenTtsEntry("wave-lab/Wave-3", "wave-lab/Wave-3", 3, 2.0, 20.0, True),
-    ]
-    matched = {
-        "inclusionAI/Ming-3.0-tts-0.5B": MatchedModel(
-            10, "inclusionAI/Ming-3.0-tts-0.5B", True
-        ),
-        "Echo TTS 2": MatchedModel(11, "Echo TTS 2", True),
-        "wave-lab/Wave-3": MatchedModel(12, "wave-lab/Wave-3", True),
-    }
-    monkeypatch.setattr(
-        tts.LeaderboardModelMatcher, "match", lambda _self, _models: matched
-    )
-
-    stats = OpenTtsSyncService(session).sync(
-        english,
-        discovery=ArtificialAnalysisDiscovery(papers={}),
-        fetched_at=datetime(2026, 11, 12, tzinfo=UTC),
-    )
-
-    assert stats.no_paper_models == [
-        "inclusionAI/Ming-3.0-tts-0.5B",
-        "echo-lab/echo-tts-2",
-    ]
-    row = session.query(Evaluation).one()
-    assert (row.paper_id, row.model_name) == (12, "Wave-3")
-    assert session.query(PaperTask).one().paper_id == 12
-
-
-def test_has_paper_and_display_model_name():
-    assert tts.has_paper(Paper(source="arxiv", arxiv_id="2601.00001"))
-    assert tts.has_paper(
+def test_paper_backed_check_and_display_model_name():
+    assert is_paper_backed(Paper(source="arxiv", arxiv_id="2601.00001"))
+    assert is_paper_backed(
         Paper(source="external", source_url="https://x.org/report.pdf?dl=1")
     )
-    assert tts.has_paper(
+    assert is_paper_backed(
         Paper(
             source="external",
             title="Inflect v2",
             source_url="https://github.com/o/i/blob/main/docs/TECHNICAL_REPORT.md",
         )
     )
-    assert not tts.has_paper(
+    assert not is_paper_backed(
         Paper(
             source="external",
             title="Kokoro-82M",
@@ -573,167 +383,6 @@ def test_has_paper_and_display_model_name():
     )
     assert tts.display_model_name("org/model-3 (variant)") == "model-3 (variant)"
     assert tts.display_model_name("Echo TTS 2") == "Echo TTS 2"
-
-
-def test_sync_rolls_back_dry_run(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-    stats = OpenTtsSyncService(session).sync(
-        [OpenTtsEntry("org/model-a", "Model A", 1, 2.0, 3.0, True)],
-        discovery=ArtificialAnalysisDiscovery(papers={"org/model-a": 9}),
-        commit=False,
-    )
-
-    assert stats.created == 1
-    assert session.query(Evaluation).count() == 0
-    assert session.query(PaperTask).count() == 0
-
-
-def test_syncs_english_and_all_language_benchmarks(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-    leaderboards = {
-        tts.DATASET_SLUG: [OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True)],
-        tts.ALL_LANGUAGE_DATASET_SLUG: [
-            OpenTtsEntry("org/model-a", "Model A", 1, 3.5, 10.0, True)
-        ],
-    }
-
-    stats = OpenTtsSyncService(session).sync_benchmarks(
-        leaderboards,
-        discovery=ArtificialAnalysisDiscovery(papers={"org/model-a": 9}),
-        fetched_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
-    )
-
-    assert {slug: value.created for slug, value in stats.items()} == {
-        tts.DATASET_SLUG: 1,
-        tts.ALL_LANGUAGE_DATASET_SLUG: 1,
-    }
-    rows = {
-        session.get(Dataset, row.dataset_id).slug: row
-        for row in session.query(Evaluation).all()
-    }
-    assert rows[tts.DATASET_SLUG].metrics == {"WER": 1.25, "RTFx": 12.5}
-    multilingual = rows[tts.ALL_LANGUAGE_DATASET_SLUG]
-    assert multilingual.metrics == {"WER": 3.5, "RTFx": 10.0}
-    assert "9 Seed-TTS and CV3-Eval languages" in multilingual.methodology
-    assert multilingual.best_rank == 1
-
-
-def test_sync_uses_curated_model_name_in_both_benchmarks(monkeypatch):
-    session = _session()
-    model_id = "k2-fsa/OmniVoice"
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {model_id: PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-    entry = OpenTtsEntry(model_id, model_id, 1, 3.25, 37.52, True)
-
-    OpenTtsSyncService(session).sync_benchmarks(
-        {
-            tts.DATASET_SLUG: [entry],
-            tts.ALL_LANGUAGE_DATASET_SLUG: [entry],
-        },
-        discovery=ArtificialAnalysisDiscovery(papers={model_id: 9}),
-    )
-
-    rows = session.query(Evaluation).order_by(Evaluation.dataset_id).all()
-    assert [row.model_name for row in rows] == ["OmniVoice", "OmniVoice"]
-    assert {row.hf_model_url for row in rows} == {
-        "https://huggingface.co/k2-fsa/OmniVoice"
-    }
-
-
-def test_sync_uses_curated_names_for_every_reviewed_model(monkeypatch):
-    expected_names = {
-        "microsoft/VibeVoice-Realtime-0.5B": "VibeVoice Realtime 0.5B",
-        "fishaudio/s2-pro": "Fish Audio S2 Pro",
-        "k2-fsa/OmniVoice": "OmniVoice",
-        "kyutai/pocket-tts": "Pocket TTS",
-        "FunAudioLLM/Fun-CosyVoice3-0.5B-2512": "CosyVoice 3 0.5B (RL)",
-        "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice": "Qwen3-TTS 1.7B (CustomVoice)",
-        "facebook/seamless-m4t-v2-large": "SeamlessM4T v2 Large",
-        "microsoft/speecht5_tts": "SpeechT5",
-        "OpenMOSS-Team/MOSS-TTS": "MOSS-TTS",
-        "Qwen/Qwen3-Omni-30B-A3B-Instruct": "Qwen3-Omni 30B-A3B",
-        "mistralai/Voxtral-4B-TTS-2603": "Voxtral 4B TTS",
-    }
-
-    for model_id, expected_name in expected_names.items():
-        session = _session()
-        monkeypatch.setattr(
-            tts,
-            "MODEL_PAPER_IDENTITIES",
-            {model_id: PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-        )
-        OpenTtsSyncService(session).sync(
-            [OpenTtsEntry(model_id, model_id, 1, 1.0, 1.0, True)],
-            discovery=ArtificialAnalysisDiscovery(papers={model_id: 9}),
-        )
-
-        row = session.query(Evaluation).one()
-        assert row.model_name == expected_name
-        assert row.hf_model_url == f"https://huggingface.co/{model_id}"
-
-
-def test_two_benchmark_sync_rolls_back_if_either_benchmark_is_unconfigured(
-    monkeypatch,
-):
-    session = _session()
-    all_language_dataset = (
-        session.query(Dataset)
-        .filter(Dataset.slug == tts.ALL_LANGUAGE_DATASET_SLUG)
-        .one()
-    )
-    session.query(TaskDatasetMetric).filter(
-        TaskDatasetMetric.dataset_id == all_language_dataset.id
-    ).delete()
-    session.commit()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-    entry = OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True)
-
-    try:
-        OpenTtsSyncService(session).sync_benchmarks(
-            {
-                tts.DATASET_SLUG: [entry],
-                tts.ALL_LANGUAGE_DATASET_SLUG: [entry],
-            },
-            discovery=ArtificialAnalysisDiscovery(papers={"org/model-a": 9}),
-        )
-    except RuntimeError as exc:
-        assert "metrics are not linked" in str(exc)
-    else:
-        raise AssertionError("sync accepted a missing multilingual benchmark")
-
-    assert session.query(Evaluation).count() == 0
-    assert session.query(PaperTask).count() == 0
-
-
-def test_discovery_resolves_reviewed_model_to_existing_paper(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-
-    discovery = asyncio.run(tts.discover_open_tts_papers(session))
-
-    assert discovery.papers == {"org/model-a": 9}
-    assert discovery.indexed_papers == []
 
 
 def test_reviewed_model_manifest_contains_only_arxiv_papers():
@@ -789,47 +438,6 @@ def test_setup_creates_english_and_all_language_benchmarks(monkeypatch):
     assert session.query(TaskDatasetMetric).count() == 46
 
 
-def test_cron_syncs_both_open_tts_views(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(".github/workflows").resolve()))
-    from scripts.hourly import sync_open_tts as job
-
-    session = _session()
-    english = [OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True)]
-    leaderboards = {
-        tts.DATASET_SLUG: english,
-        tts.ALL_LANGUAGE_DATASET_SLUG: [
-            OpenTtsEntry("org/model-a", "Model A", 1, 3.5, 10.0, True)
-        ],
-    }
-    monkeypatch.setattr(job, "fetch_open_tts_leaderboards", lambda: leaderboards)
-    monkeypatch.setattr(
-        job,
-        "run_open_tts_discovery",
-        lambda _session, *, persist: ArtificialAnalysisDiscovery(
-            papers={"org/model-a": 9}
-        ),
-    )
-    monkeypatch.setattr(
-        job, "db_manager", SimpleNamespace(session_local=lambda: session)
-    )
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"org/model-a": PaperIdentity(arxiv_id="2601.00001", is_open=True)},
-    )
-
-    job.SyncOpenTtsJob().run()
-
-    dataset_slugs = {
-        session.get(Dataset, row.dataset_id).slug
-        for row in session.query(Evaluation).all()
-    }
-    assert dataset_slugs == {
-        tts.DATASET_SLUG,
-        tts.ALL_LANGUAGE_DATASET_SLUG,
-    }
-
-
 def test_parser_keeps_the_best_rank_of_a_model_listed_twice():
     payload = _payload()
     payload["data"][9][1] = payload["data"][4][1].replace("model-5 (variant)", "Mira")
@@ -846,3 +454,177 @@ def test_parser_keeps_the_best_rank_of_a_model_listed_twice():
         assert "duplicate ranks" in str(exc)
     else:
         raise AssertionError("duplicate rank was accepted")
+
+
+ENGLISH, ALL_LANGUAGES = tts.BOARDS[0], tts.BOARDS[1]
+REVIEWED = {
+    model_id: ModelIdentity(model_id, arxiv_id="2601.00001", is_open=True)
+    for model_id in ("org/model-a", "org/model-a-v2")
+}
+
+
+def _lanes_session():
+    session = board_session(
+        (replace(ENGLISH, identities=REVIEWED), ALL_LANGUAGES), {9: "2601.00001"}
+    )
+    session.add(
+        Paper(
+            id=10,
+            title="Model B",
+            source="external",
+            source_url="https://huggingface.co/org/model-b",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    session.add(
+        Paper(
+            id=11,
+            title="Model C: Technical Report",
+            source="arxiv",
+            arxiv_id="2601.00011",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 10, 11)
+    session.commit()
+    return session
+
+
+def _sync(session, entries, *, board=ENGLISH, commit=True):
+    return LiveLeaderboardSyncService(
+        session, replace(board, identities=REVIEWED, min_selected=1)
+    ).sync(tts.leaderboard_entries(entries), commit=commit)
+
+
+def test_lanes_cover_every_published_view():
+    sync = BOARD_SYNCS["sync_open_tts"]
+    assert [board.dataset_slug for board in sync.boards] == list(
+        tts.METHODOLOGY_BY_DATASET
+    )
+    assert all(board.lower_is_better for board in sync.boards)
+    assert ENGLISH.min_selected == 5 and ALL_LANGUAGES.min_selected == 1
+
+
+def test_entries_keep_curated_names_hub_links_and_both_metrics():
+    (reviewed, auto) = tts.leaderboard_entries(
+        [
+            OpenTtsEntry(
+                "Qwen/Qwen3-Omni-30B-A3B-Instruct", "Qwen3 Omni", 1, 1.2, 5, True
+            ),
+            OpenTtsEntry("org/model-3", "org/model-3 (variant)", 2, 2.5, 7.5, True),
+        ]
+    )
+    assert (reviewed.name, reviewed.key, reviewed.value) == (
+        "Qwen3-Omni 30B-A3B",
+        "Qwen/Qwen3-Omni-30B-A3B-Instruct",
+        1.2,
+    )
+    assert (auto.name, auto.model.name, auto.lab) == (
+        "model-3 (variant)",
+        "org/model-3 (variant)",
+        "org",
+    )
+    assert auto.extra_metrics == {tts.RTFX_METRIC: 7.5}
+    assert auto.hf_model_url == "https://huggingface.co/org/model-3"
+
+
+def test_engine_revises_legacy_rows_by_hub_id_and_keeps_hand_rows():
+    session = _lanes_session()
+    legacy = legacy_row(
+        ENGLISH,
+        9,
+        "Model A",
+        hf_model_url="https://huggingface.co/org/model-a",
+        methodology=(
+            "Managed by the Papers with Code Open TTS live sync. Upstream rank 1; "
+            "English macro-average; fetched 2026-11-30T00:00:00+00:00."
+        ),
+        metrics={tts.WER_METRIC: 2.0, tts.RTFX_METRIC: 10.0},
+    )
+    gone = legacy_row(
+        ENGLISH,
+        9,
+        "Gone",
+        hf_model_url="https://huggingface.co/org/gone",
+        methodology="Managed by the Papers with Code Open TTS live sync. Upstream rank 2.",
+        metrics={tts.WER_METRIC: 3.0, tts.RTFX_METRIC: 10.0},
+    )
+    hand = legacy_row(
+        ENGLISH,
+        9,
+        "Model A hand",
+        methodology="Official snapshot.",
+        metrics={tts.WER_METRIC: 0.5},
+    )
+    session.add_all([legacy, gone, hand])
+    session.commit()
+    legacy_id = legacy.id
+
+    stats = _sync(
+        session, [OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True)]
+    )
+
+    assert (stats.matched, stats.created, stats.deleted) == (1, 0, ["Gone"])
+    rows = rows_by_name(session)
+    assert rows["Model A"].id == legacy_id
+    assert rows["Model A"].metrics == {
+        tts.WER_METRIC: 1.25,
+        tts.RTFX_METRIC: 12.5,
+    }
+    assert rows["Model A hand"].methodology == "Official snapshot."
+
+
+def test_auto_matches_publish_only_paper_backed_models():
+    session = _lanes_session()
+
+    stats = _sync(
+        session,
+        [
+            OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True),
+            OpenTtsEntry("org/model-b", "Model B", 2, 1.5, 9.0, True),
+            OpenTtsEntry("org/model-c", "Model C", 3, 1.75, 8.0, True),
+            OpenTtsEntry("org/unknown", "Unknown TTS", 4, 2.0, 7.0, True),
+        ],
+    )
+
+    assert stats.auto_matched == ["Model C"]
+    assert stats.not_paper_backed == ["Model B"]
+    assert stats.unreviewed == ["Unknown TTS"]
+    rows = rows_by_name(session)
+    assert set(rows) == {"Model A", "Model C"}
+    assert rows["Model C"].hf_model_url == "https://huggingface.co/org/model-c"
+    assert session.query(ModelReleaseSignal).one().model_name == "Unknown TTS"
+
+
+def test_lower_error_rate_wins_when_two_entries_share_a_row():
+    session = _lanes_session()
+
+    _sync(
+        session,
+        [
+            OpenTtsEntry("org/model-a", "Model A", 2, 2.5, 12.5, True),
+            OpenTtsEntry("org/model-a-v2", "Model A", 1, 1.5, 9.0, True),
+        ],
+    )
+
+    (row,) = session.query(Evaluation).all()
+    assert (row.model_name, row.metrics[tts.WER_METRIC]) == ("Model A", 1.5)
+    assert row.hf_model_url == "https://huggingface.co/org/model-a-v2"
+
+
+def test_each_lane_is_its_own_board_and_dry_runs_roll_back():
+    session = _lanes_session()
+    entry = OpenTtsEntry("org/model-a", "Model A", 1, 1.25, 12.5, True)
+
+    _sync(session, [entry])
+    _sync(session, [replace(entry, wer=3.5)], board=ALL_LANGUAGES)
+    stats = _sync(session, [replace(entry, wer=0.5)], commit=False)
+
+    assert stats.changed == 1
+    rows = session.query(Evaluation).order_by(Evaluation.dataset_id).all()
+    assert [(row.dataset_id, row.metrics[tts.WER_METRIC]) for row in rows] == [
+        (DATASET_ID, 1.25),
+        (DATASET_ID + 1, 3.5),
+    ]

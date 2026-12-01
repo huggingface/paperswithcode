@@ -26,6 +26,7 @@ from backend.services import frontier_rsi_sync_service as frontier_rsi
 from backend.services import frontiercs_2_sync_service as frontiercs_2
 from backend.services import hfe_sync_service as hfe
 from backend.services import jevbench_sync_service as jevbench
+from backend.services import open_tts_sync_service as open_tts
 from backend.services import programbench_sync_service as programbench
 from backend.services import rsi_exam_sync_service as rsi_exam
 from backend.services import rsi_infra_sync_service as rsi_infra
@@ -595,6 +596,36 @@ class BoardSync:
     fetch: Callable[[httpx.Client | None], list[LeaderboardEntry]]
     skip_statuses: frozenset[int] = frozenset()
 
+    @property
+    def boards(self) -> tuple[LiveLeaderboard, ...]:
+        return (self.board,)
+
+    def published(
+        self, client: httpx.Client | None = None
+    ) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
+        return [(self.board, self.fetch(client))]
+
+
+@dataclass(frozen=True)
+class LaneSync:
+    """One upstream feed that publishes several boards (subsets, languages or
+    versions); ``fetch`` returns each board's entries keyed by dataset slug."""
+
+    boards: tuple[LiveLeaderboard, ...]
+    fetch: Callable[[httpx.Client | None], dict[str, list[LeaderboardEntry]]]
+    skip_statuses: frozenset[int] = frozenset()
+
+    def published(
+        self, client: httpx.Client | None = None
+    ) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
+        lanes = self.fetch(client)
+        expected = {board.dataset_slug for board in self.boards}
+        if set(lanes) != expected:
+            raise ValueError(
+                f"Feed returned lanes {sorted(lanes)!r}; expected {sorted(expected)!r}"
+            )
+        return [(board, lanes[board.dataset_slug]) for board in self.boards]
+
 
 def _fetching(
     url: str,
@@ -604,7 +635,7 @@ def _fetching(
     return lambda client=None: parse(fetch_text(url, client, user_agent=user_agent))
 
 
-BOARD_SYNCS: dict[str, BoardSync] = {
+BOARD_SYNCS: dict[str, BoardSync | LaneSync] = {
     "sync_vals_index": BoardSync(
         LiveLeaderboard(
             source="Vals AI Vals Index",
@@ -814,6 +845,7 @@ BOARD_SYNCS: dict[str, BoardSync] = {
     "sync_deepswe": BoardSync(deepswe.BOARD, deepswe.fetch_deepswe),
     "sync_programbench": BoardSync(programbench.BOARD, programbench.fetch_programbench),
     "sync_frontiercs_2": BoardSync(frontiercs_2.BOARD, frontiercs_2.fetch_frontiercs_2),
+    "sync_open_tts": LaneSync(open_tts.BOARDS, open_tts.fetch_open_tts),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,

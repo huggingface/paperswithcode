@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import (
     Evaluation,
+    Paper,
     PaperTask,
 )
 from backend.services.evaluation_service import EvaluationService
@@ -43,6 +44,7 @@ from backend.services.leaderboard_model_matching_service import (
 )
 from backend.services.leaderboard_sync_catalog import (
     ModelIdentity,
+    is_paper_backed,
     resolve_identity_papers,
     resolve_leaderboard,
     score_matches,
@@ -64,6 +66,7 @@ class LeaderboardEntry:
     upstream_id: str | None = None
     match_name: str | None = None
     extra_metrics: dict[str, float | Decimal] = field(default_factory=dict)
+    hf_model_url: str | None = None
 
     @property
     def label(self) -> str:
@@ -96,7 +99,11 @@ class LiveLeaderboard:
     reviewed rows after the upstream entry too.
 
     ``extra_metrics`` names the secondary metrics an entry may carry; rows are
-    selected, deduplicated, and ranked by ``metric`` alone.
+    selected, deduplicated, and ranked by ``metric`` alone, which
+    ``lower_is_better`` marks as an error rate.
+
+    ``paper_backed_only`` publishes an auto-matched model only when its paper
+    is on arXiv or is a technical report; reviewed identities are trusted.
 
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
@@ -118,6 +125,8 @@ class LiveLeaderboard:
     retire_missing: bool = True
     legacy_key: Callable[[Evaluation], str | None] | None = None
     extra_metrics: tuple[str, ...] = ()
+    lower_is_better: bool = False
+    paper_backed_only: bool = False
 
     @property
     def metrics(self) -> tuple[str, ...]:
@@ -160,6 +169,7 @@ class LiveSyncStats:
     auto_matched: list[str] = field(default_factory=list)
     unreviewed: list[str] = field(default_factory=list)
     missing_papers: list[str] = field(default_factory=list)
+    not_paper_backed: list[str] = field(default_factory=list)
     missing_upstream: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
 
@@ -356,13 +366,27 @@ class LiveLeaderboardSyncService:
                         paper_ids.get(identity.paper_key),
                         model_name + board.model_name_suffix,
                         identity.is_open,
-                        identity.hf_model_url,
+                        entry.hf_model_url or identity.hf_model_url,
                         entry,
                     )
                 )
+            backed_papers = (
+                {
+                    paper.id
+                    for paper in self.db.query(Paper)
+                    .filter(Paper.id.in_({m.paper_id for m in matched.values()}))
+                    .all()
+                    if is_paper_backed(paper)
+                }
+                if board.paper_backed_only
+                else None
+            )
             for entry in new_entries:
                 if (match := matched.get(entry.model.name)) is None:
                     stats.unreviewed.append(entry.label)
+                    continue
+                if backed_papers is not None and match.paper_id not in backed_papers:
+                    stats.not_paper_backed.append(entry.label)
                     continue
                 model_name = (
                     entry.name if board.effort_in_model_name else match.model_name
@@ -372,7 +396,7 @@ class LiveLeaderboardSyncService:
                         match.paper_id,
                         model_name + board.model_name_suffix,
                         match.is_open,
-                        match.hf_model_url,
+                        entry.hf_model_url or match.hf_model_url,
                         entry,
                     )
                 )
@@ -387,7 +411,11 @@ class LiveLeaderboardSyncService:
                     stats.missing_papers.append(entry.label)
                     continue
                 key = (paper_id, model_name, entry.harness)
-                if key not in best or entry.value > best[key][4].value:
+                if key not in best:
+                    best[key] = item
+                elif board.lower_is_better and entry.value < best[key][4].value:
+                    best[key] = item
+                elif not board.lower_is_better and entry.value > best[key][4].value:
                     best[key] = item
 
             rows = [

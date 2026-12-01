@@ -40,12 +40,16 @@ def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
     return "JSON"
 
 
-def board_session(board: LiveLeaderboard, paper_keys: dict[int, str]) -> Session:
-    """Create the board's task, benchmark and metrics plus one paper per key.
+def board_session(
+    board: LiveLeaderboard | tuple[LiveLeaderboard, ...], paper_keys: dict[int, str]
+) -> Session:
+    """Create the boards' task, benchmarks and metrics plus one paper per key.
 
-    A key is an arXiv id or, when it starts with ``https://``, the source URL
-    of an external paper.
+    Lanes of one feed get consecutive dataset ids from ``DATASET_ID``. A key
+    is an arXiv id or, when it starts with ``https://``, the source URL of an
+    external paper.
     """
+    boards = board if isinstance(board, tuple) else (board,)
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(
         engine,
@@ -67,16 +71,25 @@ def board_session(board: LiveLeaderboard, paper_keys: dict[int, str]) -> Session
         ],
     )
     session = Session(engine)
-    session.add(Task(id=TASK_ID, name=board.task_slug, slug=board.task_slug))
-    session.add(Dataset(id=DATASET_ID, name=board.source, slug=board.dataset_slug))
-    session.add(TaskDataset(task_id=TASK_ID, dataset_id=DATASET_ID))
-    for metric_id, metric in enumerate(board.metrics, start=1):
-        session.add(Metric(id=metric_id, name=metric, direction="higher_is_better"))
-        session.add(
-            TaskDatasetMetric(
-                task_id=TASK_ID, dataset_id=DATASET_ID, metric_id=metric_id
+    session.add(Task(id=TASK_ID, name=boards[0].task_slug, slug=boards[0].task_slug))
+    metric_ids: dict[str, int] = {}
+    for offset, lane in enumerate(boards):
+        dataset_id = DATASET_ID + offset
+        session.add(Dataset(id=dataset_id, name=lane.source, slug=lane.dataset_slug))
+        session.add(TaskDataset(task_id=TASK_ID, dataset_id=dataset_id))
+        for metric in lane.metrics:
+            if metric not in metric_ids:
+                metric_ids[metric] = len(metric_ids) + 1
+                session.add(
+                    Metric(
+                        id=metric_ids[metric], name=metric, direction="higher_is_better"
+                    )
+                )
+            session.add(
+                TaskDatasetMetric(
+                    task_id=TASK_ID, dataset_id=dataset_id, metric_id=metric_ids[metric]
+                )
             )
-        )
     for paper_id, key in paper_keys.items():
         external = key.startswith("https://")
         session.add(
@@ -99,7 +112,7 @@ def legacy_row(board: LiveLeaderboard, paper_id: int, model_name: str, **fields)
     return Evaluation(
         paper_id=paper_id,
         task_id=TASK_ID,
-        dataset_id=DATASET_ID,
+        dataset_id=fields.pop("dataset_id", DATASET_ID),
         model_name=model_name,
         **{"best_metric": board.metric, "source_url": board.url, **fields},
         external=True,
