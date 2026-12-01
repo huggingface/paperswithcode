@@ -309,6 +309,25 @@ def test_ingestion_records_a_pdf_served_from_a_plain_address(db, monkeypatch):
     assert archive.call_args.kwargs["conference_url_pdf"] == url
 
 
+def test_ingestion_skips_the_probe_when_the_url_cannot_fit_the_pdf_column(
+    db, monkeypatch
+):
+    probe = Mock(side_effect=lambda url: url)
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.served_pdf_url", probe
+    )
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.archive_new_external_paper_pdf",
+        Mock(),
+    )
+    monkeypatch.setattr(Paper.conference_url_pdf.type, "length", 10)
+
+    _ingest(db, monkeypatch, Mock(return_value=True))
+
+    probe.assert_not_called()
+    assert db.query(Paper).one().conference_url_pdf is None
+
+
 def test_backfill_queues_recent_uncurated_papers_hf_models_first(db):
     from datetime import timedelta
 

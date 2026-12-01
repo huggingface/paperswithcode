@@ -241,7 +241,11 @@ class ExternalResourceService:
             )
 
         if existing is None and commit:
-            conference_url_pdf = served_pdf_url(source_url)
+            conference_url_pdf = (
+                served_pdf_url(source_url)
+                if len(source_url) <= DBPaper.conference_url_pdf.type.length
+                else None
+            )
             if conference_url_pdf is not None:
                 db_paper.conference_url_pdf = conference_url_pdf
                 self.db.commit()
