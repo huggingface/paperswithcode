@@ -152,6 +152,10 @@ def _payload(**changes) -> dict:
             first["taskResults"] = [tasks["(Overall)"]]
         elif key == "overall":
             tasks["(Overall)"]["result"]["numericResult"]["value"] = value
+        elif key == "extra_task":
+            first["taskResults"].append(
+                {**tasks["Family pass^4"], "benchmarkTaskName": value}
+            )
         else:
             first[key] = value
     return payload
@@ -219,6 +223,7 @@ def test_fetch_raises_on_an_http_error(monkeypatch):
         (_payload(value="n/a"), "malformed"),
         (_payload(value=1.5), "out of range"),
         (_payload(overall=0.5), "overall score differs"),
+        (_payload(extra_task="Family pass^8"), "reports tasks"),
         (_payload(modelVersionName=""), "no model or configuration name"),
         (
             _payload(candidateClass="BENCHMARK_CANDIDATE_CLASS_AGENT"),
@@ -230,6 +235,19 @@ def test_fetch_raises_on_an_http_error(monkeypatch):
 def test_parser_fails_loudly_on_shape_changes(payload, message):
     with pytest.raises(ValueError, match=message):
         parse_hfe(payload)
+
+
+def test_rows_without_the_overall_task_parse_alike():
+    """Kaggle stopped listing the duplicate (Overall) task on 2026-12-01."""
+    payload = copy.deepcopy(FIXTURE)
+    for row in payload["rows"]:
+        row["taskResults"] = [
+            task
+            for task in row["taskResults"]
+            if task["benchmarkTaskName"] == "Family pass^4"
+        ]
+
+    assert parse_hfe(payload) == parse_hfe(FIXTURE)
 
 
 def test_percentages_round_half_up():
