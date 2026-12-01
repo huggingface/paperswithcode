@@ -74,7 +74,7 @@ Only for papers with neither an arXiv ID nor a direct PDF, use this priority ord
 1. A clear hero, architecture diagram, logo, or overview image visibly used by the canonical source page.
 2. Artwork used in the official project page or official GitHub README.
 3. Artwork in an explicit Hugging Face model card for the release.
-4. A title card using the real title only when no meaningful artwork exists.
+4. Nothing. Never publish a generated title card (title text on a plain background). When no meaningful artwork exists, leave the thumbnail empty and report the paper as having no usable artwork.
 
 Prefer a recognizable overview over a dense benchmark chart. Skip artwork wider than about 2:1 (wide pipeline diagrams become unreadable on the portrait card). Ignore badges, CI shields, unrelated dependencies, citation images, and images from unofficial forks.
 

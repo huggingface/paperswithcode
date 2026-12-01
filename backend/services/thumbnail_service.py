@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 
 from huggingface_hub import batch_bucket_files, download_bucket_files
 from pdf2image import convert_from_bytes
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 from backend.config import get_settings
 from backend.services.arxiv_service import ArxivPdfUnavailableError, ArxivService
@@ -34,9 +34,7 @@ from backend.services.thumbnail_artwork import (
     load_artwork_image,
 )
 from backend.utils.biorxiv import (
-    BioRxivMetadata,
     download_biorxiv_pdf_bytes,
-    fetch_biorxiv_metadata,
     parse_biorxiv_doi,
 )
 from backend.utils.exceptions import ThumbnailGenerationError, ThumbnailUnavailableError
@@ -48,49 +46,6 @@ EXPECTED_THUMBNAIL_WIDTH = 400
 CACHE_STATS_TTL_SECONDS = 300.0
 _cache_stats_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 EXPECTED_THUMBNAIL_FORMAT = "JPEG"
-EXTERNAL_THUMBNAIL_DIRECT_HOSTS = frozenset(
-    {
-        "aclanthology.org",
-        "aixiv.science",
-        "arxiv.org",
-        "biorxiv.org",
-        "cvf-openaccess.thecvf.com",
-        "dl.acm.org",
-        "ecmlpkdd-storage.s3.eu-central-1.amazonaws.com",
-        "github.com",
-        "huggingface.co",
-        "cas-bridge.xethub.hf.co",
-        "cdn-lfs.hf.co",
-        "cdn-lfs-eu-1.hf.co",
-        "cdn-lfs-us-1.hf.co",
-        "us.aws.cdn.hf.co",
-        "ieeexplore.ieee.org",
-        "media.githubusercontent.com",
-        "media.eventhosts.cc",
-        "medrxiv.org",
-        "microsoft.ai",
-        "nature.com",
-        "neurips.cc",
-        "openai.com",
-        "openaccess.thecvf.com",
-        "openreview.net",
-        "papers.miccai.org",
-        "papers.nips.cc",
-        "proceedings.mlr.press",
-        "proceedings.neurips.cc",
-        "ras.papercept.net",
-        "raw.githubusercontent.com",
-        "www.biorxiv.org",
-        "www.cv-foundation.org",
-        "www.ecva.net",
-        "www.github.com",
-        "www.isca-archive.org",
-        "www.medrxiv.org",
-        "www.nature.com",
-        "www.openai.com",
-        "zenodo.org",
-    }
-)
 EXTERNAL_PDF_CONTENT_TYPES = frozenset(
     {"application/pdf", "application/octet-stream", "binary/octet-stream"}
 )
@@ -358,8 +313,7 @@ async def fetch_page_artwork(source_url: str) -> Image.Image | None:
     Return the source page's social preview image, if it has a usable one.
 
     Permanent failures (bot walls, 404s, non-HTML sources, unusable
-    images) return None so the caller can draw a title card; transient
-    ones raise so the paper is retried instead of caching a title card.
+    images) return None; transient ones raise so the paper is retried.
     """
     try:
         page = await fetch_public_resource(
@@ -573,115 +527,6 @@ class ThumbnailService:
         except Exception as e:
             raise ThumbnailGenerationError(f"Failed to convert PDF to image: {str(e)}")
 
-    def _render_biorxiv_metadata_thumbnail(
-        self, metadata: BioRxivMetadata, server: str
-    ) -> Image.Image:
-        """
-        Render a readable card thumbnail from bioRxiv API metadata when the PDF
-        is not available via Europe PMC or the requester-pays S3 mirror.
-        """
-        width = self.thumbnail_width
-        height = int(width * 1.35)
-        image = Image.new("RGB", (width, height), "white")
-        draw = ImageDraw.Draw(image)
-        font_title = ImageFont.load_default(size=18)
-        font_body = ImageFont.load_default(size=13)
-        font_label = ImageFont.load_default(size=12)
-
-        margin = 20
-        y = margin
-        label = "medRxiv" if server == "medrxiv" else "bioRxiv"
-        draw.text((margin, y), label, fill="#2563eb", font=font_label)
-        y += 22
-
-        title = (metadata.title or "Untitled preprint").strip()
-        for line in self._wrap_text(title, font_title, width - 2 * margin):
-            draw.text((margin, y), line, fill="#111827", font=font_title)
-            y += 22
-            if y > height - 120:
-                break
-
-        if metadata.authors:
-            author_line = ", ".join(metadata.authors[:3])
-            if len(metadata.authors) > 3:
-                author_line += ", et al."
-            for line in self._wrap_text(author_line, font_body, width - 2 * margin):
-                draw.text((margin, y), line, fill="#4b5563", font=font_body)
-                y += 18
-                if y > height - 80:
-                    break
-
-        if metadata.abstract and y < height - 70:
-            y += 8
-            snippet = metadata.abstract.strip()
-            if len(snippet) > 320:
-                snippet = snippet[:317].rstrip() + "..."
-            for line in self._wrap_text(snippet, font_body, width - 2 * margin):
-                draw.text((margin, y), line, fill="#374151", font=font_body)
-                y += 17
-                if y > height - margin:
-                    break
-
-        return image
-
-    def _render_external_metadata_thumbnail(
-        self, title: str | None, source_url: str
-    ) -> Image.Image:
-        """Render a card for an external resource that has no direct PDF."""
-        width = self.thumbnail_width
-        height = EXPECTED_THUMBNAIL_HEIGHT
-        image = Image.new("RGB", (width, height), "white")
-        draw = ImageDraw.Draw(image)
-        font_title = ImageFont.load_default(size=22)
-        font_body = ImageFont.load_default(size=14)
-        font_label = ImageFont.load_default(size=12)
-
-        margin = 24
-        y = margin
-        draw.text((margin, y), "External resource", fill="#2563eb", font=font_label)
-        y += 34
-
-        display_title = (title or "Untitled resource").strip()
-        for line in self._wrap_text(display_title, font_title, width - 2 * margin):
-            draw.text((margin, y), line, fill="#111827", font=font_title)
-            y += 28
-            if y > height - 120:
-                break
-
-        hostname = (urlparse(source_url).hostname or source_url).removeprefix("www.")
-        draw.line(
-            (margin, height - 68, width - margin, height - 68),
-            fill="#d1d5db",
-            width=1,
-        )
-        draw.text(
-            (margin, height - 48),
-            hostname,
-            fill="#4b5563",
-            font=font_body,
-        )
-        return image
-
-    def _wrap_text(
-        self, text: str, font: ImageFont.ImageFont, max_width: int
-    ) -> list[str]:
-        words = text.split()
-        if not words:
-            return []
-
-        lines: list[str] = []
-        current = words[0]
-        for word in words[1:]:
-            candidate = f"{current} {word}"
-            bbox = font.getbbox(candidate)
-            if bbox[2] - bbox[0] <= max_width:
-                current = candidate
-            else:
-                lines.append(current)
-                current = word
-        lines.append(current)
-        return lines
-
     def _normalize_external_pdf_url(self, source_url: str) -> str:
         """
         Convert common browser-facing PDF URLs to direct downloadable URLs.
@@ -705,24 +550,26 @@ class ThumbnailService:
         self, source_url: str, known_pdf: bool = False
     ) -> Optional[bytes]:
         """
-        Download an external PDF when the source URL is directly PDF-like.
+        Download an external PDF from any public host.
 
-        `known_pdf` skips the `.pdf` suffix check for URLs recorded as PDFs
-        (e.g. OpenReview `/pdf?id=` links); the content type and `%PDF`
-        checks still apply.
+        URLs recorded as PDFs (`known_pdf`, e.g. OpenReview `/pdf?id=` links)
+        or ending in `.pdf` are expected to serve one. Any other URL is
+        probed: it counts as a PDF only when it serves `%PDF` bytes, and a
+        permanent failure falls back to page artwork. Transient failures
+        raise in both cases so the paper is retried.
         """
         pdf_url = self._normalize_external_pdf_url(source_url)
-        if not known_pdf and not self._looks_like_pdf_url(pdf_url):
-            return None
+        expects_pdf = known_pdf or self._looks_like_pdf_url(pdf_url)
         try:
             result = await fetch_public_resource(
                 pdf_url,
                 allowed_content_types=EXTERNAL_PDF_CONTENT_TYPES,
                 max_bytes=self.max_pdf_size,
                 timeout_seconds=self.pdf_timeout,
-                allowed_hosts=EXTERNAL_THUMBNAIL_DIRECT_HOSTS,
             )
         except SafeOutboundHttpError as exc:
+            if not expects_pdf and not is_transient_fetch_error(exc):
+                return None
             if (
                 exc.status_code in PERMANENT_EXTERNAL_PDF_SAFE_STATUSES
                 or exc.origin_status_code in PERMANENT_EXTERNAL_PDF_ORIGIN_STATUSES
@@ -937,9 +784,9 @@ class ThumbnailService:
         Direct PDFs are rendered from their first page; `pdf_url` (e.g. the
         paper's conference PDF) is tried before `source_url`, which is often
         an HTML landing page, and the archived copy is used when neither
-        serves a PDF. bioRxiv and medRxiv records can fall back to a
-        metadata card when their PDF is unavailable. Other pages use their
-        social preview artwork, and a title card only when they have none.
+        serves a PDF. Without a PDF, the source page's social preview
+        artwork is used; with neither, no image is written and
+        `ThumbnailUnavailableError` is raised.
         """
         filename = self.get_external_filename(paper_id)
         if not force:
@@ -953,41 +800,36 @@ class ThumbnailService:
         biorxiv_paper = parse_biorxiv_doi(source_url)
         pdf_content = None
         if biorxiv_paper is not None:
-            server, _ = biorxiv_paper
             settings = get_settings()
             pdf_content = await download_biorxiv_pdf_bytes(
                 source_url,
                 aws_access_key_id=settings.biorxiv_aws_access_key_id,
                 aws_secret_access_key=settings.biorxiv_aws_secret_access_key,
             )
-        pdf_url_error = None
+        download_error = None
         if pdf_content is None and pdf_url:
             try:
                 pdf_content = await self._download_external_pdf(pdf_url, known_pdf=True)
             except ThumbnailGenerationError as exc:
-                pdf_url_error = exc
+                download_error = exc
         if pdf_content is None:
-            pdf_content = await self._download_external_pdf(source_url)
+            try:
+                pdf_content = await self._download_external_pdf(source_url)
+            except ThumbnailGenerationError as exc:
+                download_error = download_error or exc
         if pdf_content is None:
             pdf_content = self._read_archived_external_pdf(paper_id)
-        if pdf_content is None and pdf_url_error is not None:
-            raise pdf_url_error
+        if pdf_content is None and download_error is not None:
+            raise download_error
         if pdf_content is not None:
             thumbnail = self._convert_pdf_to_thumbnail(pdf_content)
-        elif biorxiv_paper is not None:
-            server, _ = biorxiv_paper
-            metadata = await fetch_biorxiv_metadata(source_url)
-            if metadata is None:
-                raise ThumbnailGenerationError(
-                    "Could not download bioRxiv/medRxiv PDF or metadata"
-                )
-            thumbnail = self._render_biorxiv_metadata_thumbnail(metadata, server)
         else:
             artwork = await fetch_page_artwork(source_url)
-            if artwork is not None:
-                thumbnail = compose_artwork_thumbnail(artwork)
-            else:
-                thumbnail = self._render_external_metadata_thumbnail(title, source_url)
+            if artwork is None:
+                raise ThumbnailUnavailableError(
+                    f"External paper {paper_id} has no PDF or page artwork"
+                )
+            thumbnail = compose_artwork_thumbnail(artwork)
 
         self._save_thumbnail(thumbnail, cache_path)
         self._upload_to_bucket(cache_path, filename)

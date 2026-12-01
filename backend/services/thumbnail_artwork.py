@@ -4,8 +4,7 @@ Source-page artwork for external paper thumbnails.
 Blog posts, model cards, and release pages rarely ship a PDF, but nearly all
 publish a social preview image (`og:image` / `twitter:image`). These helpers
 find that image in the page HTML and compose it onto a portrait paper card,
-so a page without a PDF still gets a recognizable thumbnail instead of a
-white title card.
+so a page without a PDF still gets a recognizable thumbnail.
 """
 
 import re
