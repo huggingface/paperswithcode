@@ -1,5 +1,6 @@
 """Characterization and invariant tests for evaluation cleanup."""
 
+from backend.models.evaluations import EvaluationUpdateRequest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -69,9 +70,7 @@ def test_update_evaluation_rolls_back_without_mutation_when_validation_error_pro
 
     with pytest.raises(DatabaseError, match="Failed to update evaluation"):
         service.update_evaluation(
-            evaluation_id=10,
-            dataset_id=4,
-            model_name="After",
+            10, EvaluationUpdateRequest(dataset_id=4, model_name="After")
         )
 
     assert evaluation.dataset_id == 3

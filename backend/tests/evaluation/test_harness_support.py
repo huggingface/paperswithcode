@@ -2,6 +2,7 @@
 Regression tests for task-dataset harness support validation.
 """
 
+from backend.models.evaluations import EvaluationUpdateRequest
 import pytest
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -172,9 +173,7 @@ def test_update_evaluation_to_add_harness_fails_when_not_supported(
 
     with pytest.raises(ValueError, match="does not support harness values"):
         service.update_evaluation(
-            int(evaluation.id),
-            harness="Claude Code",
-            harness_set=True,
+            int(evaluation.id), EvaluationUpdateRequest(harness="Claude Code")
         )
 
 
@@ -193,13 +192,12 @@ def test_moving_harness_evaluation_to_non_supporting_leaderboard_requires_cleari
     )
 
     with pytest.raises(ValueError, match="does not support harness values"):
-        service.update_evaluation(int(evaluation.id), dataset_id=3)
+        service.update_evaluation(
+            int(evaluation.id), EvaluationUpdateRequest(dataset_id=3)
+        )
 
     moved = service.update_evaluation(
-        int(evaluation.id),
-        dataset_id=3,
-        harness=None,
-        harness_set=True,
+        int(evaluation.id), EvaluationUpdateRequest(dataset_id=3, harness=None)
     )
 
     assert moved.dataset_id == "3"

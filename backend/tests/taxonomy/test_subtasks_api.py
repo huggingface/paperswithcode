@@ -10,6 +10,7 @@ benchmarks live under per-capability subtasks (World Knowledge, Math,
 Reasoning, Coding, ...).
 """
 
+from backend.models.evaluations import EvaluationUpdateRequest
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -469,8 +470,7 @@ def test_created_and_updated_evaluation_persist_their_recalculated_rank(db_sessi
     assert db_session.get(DBEvaluation, 12).best_rank == 2
 
     updated = service.update_evaluation(
-        int(created.id),
-        metrics={"Accuracy": "50,0"},
+        int(created.id), EvaluationUpdateRequest(metrics={"Accuracy": "50,0"})
     )
 
     assert updated.best_rank == 2

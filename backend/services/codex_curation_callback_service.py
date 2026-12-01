@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.models.curation import ApplyMutationRequest, CurationLink
+from backend.models.evaluations import EvaluationUpdateRequest
 from backend.models.database import (
     BenchmarkCurationCandidate,
     Dataset,
@@ -2346,11 +2347,7 @@ class CodexCurationCallbackService:
                 values.pop("paper_id")
                 self.evaluation_service.update_evaluation(
                     existing.id,
-                    **values,
-                    harness_set=True,
-                    source_url_set=True,
-                    num_parameters_set=True,
-                    hf_model_url_set=True,
+                    EvaluationUpdateRequest.model_validate(values),
                     commit=False,
                     rank_scopes=rank_scopes,
                 )
