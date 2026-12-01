@@ -6,15 +6,15 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 ## 3D Arena sync treats a validated upstream response as authoritative
 
-A successful, validated 3D Arena response is authoritative for which models exist: managed rows whose model disappeared are deleted, while rows for models still present but temporarily unresolved are protected. Duplicate leftovers for the same model with a stale source URL are deleted so the canonical Space URL row is the only managed copy.
+A successful, validated 3D Arena response is authoritative for which models exist: the shared engine retires managed rows whose model disappeared, while rows for models still present but temporarily unresolved are kept. A run on which the Space keeps answering 429 after its retries is skipped and leaves the rows as they are.
 
-Code: `backend/services/three_d_arena_sync_service.py::ThreeDArenaSyncService.sync`
+Code: `backend/services/three_d_arena_sync_service.py::BOARD`, `backend/services/carbon_board_syncs.py::BoardSync.skip_statuses`
 
 ## 3D Arena unknown models use the product name as their lab
 
 The 3D Arena Space publishes no organization for its models. Unknown models are passed to the shared matcher with the product name standing in for the lab, because using "3D Arena" would make the leaderboard Space itself look like a first-party source for the release radar.
 
-Code: `backend/services/three_d_arena_sync_service.py::ThreeDArenaSyncService.sync`
+Code: `backend/services/three_d_arena_sync_service.py::leaderboard_entries`
 
 ## A new Intelligence Index version retires unlisted older rows
 
@@ -84,9 +84,9 @@ Code: `backend/services/coarena_sync_service.py::MODEL_PAPER_IDENTITIES`
 
 ## CoArena rows are keyed by stable id after upstream dropped model
 
-On 2026-11-13 CoArena removed the provider model field from its leaderboard rows. The parser now treats the stable id as the paper-identity key and name only as the display label; both are required and must be unique.
+On 2026-11-13 CoArena removed the provider model field from its leaderboard rows. The parser treats the stable id as the paper-identity key (`LeaderboardEntry.upstream_id`) and the name as the display label the engine publishes; both are required and must be unique.
 
-Code: `backend/services/coarena_sync_service.py::parse_coarena_leaderboard`
+Code: `backend/services/coarena_sync_service.py::parse_coarena_leaderboard`, `backend/services/live_leaderboard_sync.py::LeaderboardEntry.key`
 
 ## Curated exact names are the trust boundary for synced model identities
 
@@ -668,21 +668,27 @@ Code: `backend/services/surge_chartography_sync_service.py::DATASET_SLUG`
 
 ## TabArena imputed scores do not set uses_additional_data
 
-TabArena imputes missing benchmark scores. That imputation is an estimation step, not evidence the model used extra training data, so synced rows always set uses_additional_data = False.
+TabArena imputes missing benchmark scores. That imputation is an estimation step, not evidence the model used extra training data, so synced rows always set uses_additional_data = False, as the shared engine does for every board.
 
-Code: `backend/services/tabarena_sync_service.py::TabArenaSyncService.sync`
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
-## TabArena links resolve to arXiv papers only through curated mappings
+## TabArena models resolve to papers through a reviewed manifest
 
-TabArena entry links that point at another canonical surface (Nature, GitHub, OpenReview) map to a local arXiv paper only through the exact-URL URL_ARXIV_OVERRIDES table. All other non-arXiv links resolve only through curated source, repository, project-page or Hugging Face artifact associations in the database, never by fuzzy matching.
+TabArena models map to their introducing papers through a reviewed manifest of bare model names, and every variant (default, tuned, tuned + ensembled) of a model shares its paper. The manifest was frozen on 2026-12-01 from the link resolution the bespoke sync performed (arXiv links, the curated Nature/GitHub/OpenReview overrides, and curated source, repository, project-page and Hugging Face associations), so the rows kept their papers when the board moved onto the shared engine.
 
-Code: `backend/services/tabarena_sync_service.py::URL_ARXIV_OVERRIDES`
+Code: `backend/services/tabarena_sync_service.py::MODEL_IDENTITIES`
 
-## TabArena separates unknown models from missing arXiv papers
+## TabArena matches unknown models by their bare name
 
-Entries whose link has no indexed paper go to the shared leaderboard model matcher, and unmatched ones become release-radar signals. An entry whose arXiv paper is simply not indexed is reported as a catalog gap rather than an unknown model.
+Models outside the manifest go to the shared leaderboard model matcher under their bare name, without the TabArena variant, so all variants of a released model match it and the release radar gets one signal per model. A reviewed model whose paper is not indexed is reported as a missing paper rather than an unknown model.
 
-Code: `backend/services/tabarena_sync_service.py::TabArenaSyncService.sync`
+Code: `backend/services/tabarena_sync_service.py::leaderboard_entries`, `backend/services/live_leaderboard_sync.py::LeaderboardEntry.match_name`
+
+## Boards moved onto the shared engine adopt their pre-engine rows
+
+CoArena, TabArena and 3D Arena ran bespoke syncs that wrote the same managed prefix but keyed rows differently (CoArena by the upstream id in the methodology, the other two by model name). Each board's `legacy_key` reads that key so the engine revises those rows in place, keeping their ids, papers and `evaluated_on`, and retires the ones whose key left the board, instead of deleting and recreating every row.
+
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService._row_label`
 
 ## Task tagging tracks papers in memory because the session does not autoflush
 

@@ -385,6 +385,9 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_frontier_rsi",
         "sync_rsi_infra",
         "sync_hfe",
+        "sync_coarena",
+        "sync_tabarena",
+        "sync_3d_arena",
     }
     for job, sync in boards.BOARD_SYNCS.items():
         assert len(sync.board.identities) >= sync.board.min_selected
@@ -397,6 +400,9 @@ def test_every_board_has_identities_and_a_configured_fetcher():
             "sync_frontier_rsi",
             "sync_rsi_infra",
             "sync_hfe",
+            "sync_coarena",
+            "sync_tabarena",
+            "sync_3d_arena",
         ):
             assert sync.board.identities is IDENTITIES[sync.board.dataset_slug]
 

@@ -1,44 +1,36 @@
-"""Validation and idempotency tests for the living 3D Arena sync."""
+"""Parser, fetch, CRON and engine tests for the living 3D Arena board."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Base,
-    Dataset,
-    Evaluation,
-    HfArtifact,
-    Metric,
-    ModelProviderAlias,
-    ModelRelease,
-    ModelReleaseArtifact,
-    ModelReleaseSignal,
-    Paper,
-    PaperHfArtifact,
-    Task,
-    TaskDataset,
-    TaskDatasetMetric,
-)
+from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
+from backend.services.carbon_board_syncs import BOARD_SYNCS
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
 from backend.services.three_d_arena_sync_service import (
     ARENA_ENDPOINT,
-    ARENA_SOURCE_URL,
-    MANAGED_METHODOLOGY_PREFIX,
+    BOARD,
     METRIC_NAME,
-    MODEL_PAPER_ARXIV_IDS,
+    MODEL_IDENTITIES,
     ArenaEntry,
-    ThreeDArenaSyncService,
+    fetch_3d_arena,
     fetch_arena_leaderboard,
+    leaderboard_entries,
     parse_arena_leaderboard,
 )
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
+)
 from backend.tests.evaluation.model_evidence import add_release_evidence
+
+LEGACY_PREFIX = "Managed by the Papers with Code 3D Arena live sync."
+TEST_BOARD = replace(BOARD, min_selected=1)
 
 
 def _public_payload() -> list[dict]:
@@ -52,82 +44,6 @@ def _public_payload() -> list[dict]:
         }
         for rank in range(1, 16)
     ]
-
-
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
-
-
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDataset.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            HfArtifact.__table__,
-            PaperHfArtifact.__table__,
-            ModelRelease.__table__,
-            ModelReleaseArtifact.__table__,
-            ModelProviderAlias.__table__,
-            ModelReleaseSignal.__table__,
-        ],
-    )
-    session = Session(engine)
-    task = Task(id=13, name="3D generation", slug="3d-generation")
-    dataset = Dataset(
-        id=1695,
-        name="3D Arena (iso3d, living)",
-        slug="3d-arena-iso3d-living",
-    )
-    metric = Metric(
-        id=745,
-        name=METRIC_NAME,
-        direction="higher_is_better",
-    )
-    session.add_all([task, dataset, metric])
-    session.add(TaskDataset(task_id=task.id, dataset_id=dataset.id))
-    session.add(
-        TaskDatasetMetric(
-            task_id=task.id,
-            dataset_id=dataset.id,
-            metric_id=metric.id,
-        )
-    )
-    papers = [
-        Paper(
-            id=1,
-            title="TRELLIS",
-            arxiv_id="2412.01506",
-            source="arxiv",
-            version="v2",
-            is_latest_version=True,
-        ),
-        Paper(
-            id=2,
-            title="InstantMesh",
-            arxiv_id="2404.07191",
-            source="arxiv",
-            version="v2",
-            is_latest_version=True,
-        ),
-    ]
-    session.add_all(papers)
-    session.commit()
-    return session
 
 
 def test_parse_and_fetch_public_leaderboard_contract():
@@ -192,20 +108,36 @@ def test_fetch_raises_after_retry_budget():
     assert delays == [2.0, 4.0, 8.0]
 
 
+def test_fetch_3d_arena_returns_engine_entries():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_public_payload())
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        entries = fetch_3d_arena(client)
+    assert (entries[0].name, entries[0].value, entries[0].lab) == (
+        "Model-1",
+        1499,
+        "Model-1",
+    )
+    assert entries[0].detail == "Elo 1499 from 10 votes"
+
+
 def _arena_job(monkeypatch, error: httpx.HTTPStatusError):
     monkeypatch.syspath_prepend(str(Path(".github/workflows").resolve()))
-    from scripts.hourly import sync_3d_arena as job
+    from scripts.utils import live_leaderboard_job as job
 
-    def fail():
+    def fail(_client):
         raise error
 
-    monkeypatch.setattr(job, "fetch_arena_leaderboard", fail)
+    monkeypatch.setitem(
+        BOARD_SYNCS, "sync_3d_arena", replace(BOARD_SYNCS["sync_3d_arena"], fetch=fail)
+    )
     monkeypatch.setattr(
         job,
         "db_manager",
         SimpleNamespace(session_local=lambda: pytest.fail("session opened")),
     )
-    return job.SyncThreeDArenaJob(dry_run=True)
+    return job.LiveLeaderboardJob("sync_3d_arena", dry_run=True)
 
 
 def _status_error(status: int) -> httpx.HTTPStatusError:
@@ -240,178 +172,101 @@ def test_parser_rejects_truncated_or_noncontiguous_data():
         parse_arena_leaderboard(payload)
 
 
-def test_sync_upserts_matched_rows_deletes_only_stale_managed_rows():
+def _session():
+    return board_session(BOARD, {1: "2412.01506", 2: "2404.07191"})
+
+
+def _legacy(paper_id: int, name: str, **fields) -> Evaluation:
+    return legacy_row(
+        BOARD,
+        paper_id,
+        name,
+        methodology=f"{LEGACY_PREFIX} Upstream rank 3; 40 votes; fetched x.",
+        metrics={METRIC_NAME: 1200},
+        is_open=True,
+        evaluated_on=date(2026, 8, 1),
+        **fields,
+    )
+
+
+def test_engine_adopts_legacy_rows_in_place_and_retires_dropped_models():
     session = _session()
-    session.add_all(
+    trellis = _legacy(1, "TRELLIS")
+    gone = _legacy(1, "GoneModel")
+    manual = legacy_row(
+        BOARD, 1, "Manual row", methodology="Human curated", metrics={METRIC_NAME: 2000}
+    )
+    session.add_all([trellis, gone, manual])
+    session.commit()
+    trellis_id = trellis.id
+    entries = leaderboard_entries(
         [
-            Evaluation(
-                paper_id=1,
-                task_id=13,
-                dataset_id=1695,
-                model_name="TRELLIS",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-                metrics={METRIC_NAME: 1200},
-                best_metric=METRIC_NAME,
-                source_url=ARENA_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=13,
-                dataset_id=1695,
-                model_name="GoneModel",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-                metrics={METRIC_NAME: 1000},
-                best_metric=METRIC_NAME,
-                source_url=ARENA_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=13,
-                dataset_id=1695,
-                model_name="Manual row",
-                methodology="Human curated",
-                metrics={METRIC_NAME: 2000},
-                best_metric=METRIC_NAME,
-                source_url=ARENA_SOURCE_URL,
-                external=True,
-            ),
+            ArenaEntry("TRELLIS", 1, 1400, 5000, True),
+            ArenaEntry("InstantMesh", 2, 1300, 9000, True),
+            ArenaEntry("Unmatched Product", 3, 1250, 100, False),
         ]
     )
-    session.commit()
 
-    entries = [
-        ArenaEntry("TRELLIS", 1, 1400, 5000, True),
-        ArenaEntry("InstantMesh", 2, 1300, 9000, True),
-        ArenaEntry("Unmatched Product", 3, 1250, 100, False),
-    ]
-    now = datetime(2026, 8, 4, 8, 0, tzinfo=UTC)
-    stats = ThreeDArenaSyncService(session).sync(entries, fetched_at=now)
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
 
-    assert stats.to_dict() == {
-        "fetched": 3,
-        "matched": 2,
-        "created": 1,
-        "updated": 1,
-        "deleted": 1,
-        "auto_matched": [],
-        "unmatched_models": ["Unmatched Product"],
-        "missing_papers": [],
-    }
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
+    assert (stats.matched, stats.created, stats.deleted) == (2, 1, ["GoneModel"])
+    assert stats.unreviewed == ["Unmatched Product"]
+    rows = rows_by_name(session)
     assert set(rows) == {"TRELLIS", "InstantMesh", "Manual row"}
+    assert rows["TRELLIS"].id == trellis_id
     assert rows["TRELLIS"].metrics == {METRIC_NAME: 1400}
-    assert rows["TRELLIS"].best_rank == 2
-    assert rows["InstantMesh"].best_rank == 3
-    assert rows["Manual row"].best_rank == 1
-    assert "5000 votes" in rows["TRELLIS"].methodology
-    assert rows["InstantMesh"].evaluated_on.isoformat() == "2026-08-04"
+    assert rows["TRELLIS"].evaluated_on == date(2026, 8, 1)
+    assert rows["TRELLIS"].methodology == (
+        f'{LEGACY_PREFIX} Official leaderboard entry "TRELLIS": Elo 1400 from '
+        f"5000 votes, listed at {BOARD.url}. {BOARD.protocol}"
+    )
+    assert rows["Manual row"].methodology == "Human curated"
+    assert [r.best_rank for r in (rows["Manual row"], rows["TRELLIS"])] == [1, 2]
+    assert {pt.paper_id for pt in session.query(PaperTask)} == {1, 2}
 
-    second = ThreeDArenaSyncService(session).sync(entries, fetched_at=now)
-    assert second.created == 0
-    assert second.updated == 2
+    second = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
     assert session.query(Evaluation).count() == 3
 
 
-def test_current_model_with_missing_paper_does_not_delete_previous_row():
+def test_reviewer_notes_survive_later_runs():
     session = _session()
-    row = Evaluation(
-        paper_id=1,
-        task_id=13,
-        dataset_id=1695,
-        model_name="Pixal3D",
-        methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-        metrics={METRIC_NAME: 1200},
-        best_metric=METRIC_NAME,
-        source_url=ARENA_SOURCE_URL,
-        external=True,
-    )
-    session.add(row)
+    entries = leaderboard_entries([ArenaEntry("TRELLIS", 1, 1400, 5000, True)])
+    LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+    row = session.query(Evaluation).one()
+    row.methodology += " Reviewer note."
     session.commit()
 
-    stats = ThreeDArenaSyncService(session).sync(
-        [ArenaEntry("Pixal3D", 1, 1300, 20, True)]
+    LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries([ArenaEntry("TRELLIS", 1, 1410, 5100, True)])
     )
-    assert stats.missing_papers == ["Pixal3D:2605.10922"]
+
+    assert row.methodology.endswith(f"{BOARD.protocol} Reviewer note.")
+    assert row.metrics == {METRIC_NAME: 1410}
+
+
+def test_current_model_with_missing_paper_keeps_its_legacy_row():
+    session = _session()
+    session.add(_legacy(1, "Pixal3D"))
+    session.commit()
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        leaderboard_entries(
+            [
+                ArenaEntry("TRELLIS", 1, 1400, 5000, True),
+                ArenaEntry("Pixal3D", 2, 1300, 20, True),
+            ]
+        )
+    )
+
+    assert stats.missing_papers == ["Pixal3D"]
+    assert stats.deleted == []
     assert session.query(Evaluation).filter_by(model_name="Pixal3D").count() == 1
 
 
-def test_sync_adopts_leftover_row_with_stale_source_url():
-    session = _session()
-    leftover = Evaluation(
-        paper_id=2,
-        task_id=13,
-        dataset_id=1695,
-        model_name="InstantMesh",
-        methodology=f"{MANAGED_METHODOLOGY_PREFIX} old",
-        metrics={METRIC_NAME: 1200},
-        best_metric=METRIC_NAME,
-        source_url="https://arxiv.org/abs/2404.07191",
-        external=True,
-    )
-    session.add(leftover)
-    session.commit()
-
-    stats = ThreeDArenaSyncService(session).sync(
-        [ArenaEntry("InstantMesh", 1, 1267, 20, True)]
-    )
-    rows = session.query(Evaluation).all()
-    assert stats.created == 0
-    assert stats.updated == 1
-    assert stats.deleted == 0
-    assert len(rows) == 1
-    assert rows[0].metrics == {METRIC_NAME: 1267}
-    assert rows[0].external_source_url == ARENA_SOURCE_URL
-    assert rows[0].source_url == ARENA_SOURCE_URL
-
-
-def test_sync_deletes_duplicate_leftover_when_canonical_row_exists():
-    session = _session()
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=2,
-                task_id=13,
-                dataset_id=1695,
-                model_name="InstantMesh",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} leftover",
-                metrics={METRIC_NAME: 1265},
-                best_metric=METRIC_NAME,
-                source_url="https://arxiv.org/abs/2404.07191",
-                external=True,
-            ),
-            Evaluation(
-                paper_id=2,
-                task_id=13,
-                dataset_id=1695,
-                model_name="InstantMesh",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} canonical",
-                metrics={METRIC_NAME: 1265},
-                best_metric=METRIC_NAME,
-                source_url=ARENA_SOURCE_URL,
-                external=True,
-            ),
-        ]
-    )
-    session.commit()
-
-    stats = ThreeDArenaSyncService(session).sync(
-        [ArenaEntry("InstantMesh", 1, 1267, 20, True)]
-    )
-    rows = session.query(Evaluation).all()
-    assert stats.updated == 1
-    assert stats.deleted == 1
-    assert stats.created == 0
-    assert len(rows) == 1
-    assert rows[0].metrics == {METRIC_NAME: 1267}
-    assert rows[0].external_source_url == ARENA_SOURCE_URL
-    assert rows[0].methodology.startswith(MANAGED_METHODOLOGY_PREFIX)
-
-
 def test_unilat3d_variants_resolve_to_the_unilat3d_paper():
-    assert MODEL_PAPER_ARXIV_IDS["UniLat3D-3DGS"] == "2509.25079"
-    assert MODEL_PAPER_ARXIV_IDS["UniLat3D-Mesh"] == "2509.25079"
+    assert MODEL_IDENTITIES["UniLat3D-3DGS"].arxiv_id == "2509.25079"
+    assert MODEL_IDENTITIES["UniLat3D-Mesh"].arxiv_id == "2509.25079"
 
 
 def test_unknown_models_match_announcements_or_become_radar_signals():
@@ -428,25 +283,19 @@ def test_unknown_models_match_announcements_or_become_radar_signals():
     )
     add_release_evidence(session, 3)
     session.commit()
-    entries = [
-        ArenaEntry("Meshy-7", 1, 1400, 500, False),
-        ArenaEntry("PicGen3D", 2, 1300, 400, False),
-    ]
-    now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
+    entries = leaderboard_entries(
+        [
+            ArenaEntry("TRELLIS", 1, 1450, 5000, True),
+            ArenaEntry("Meshy-7", 2, 1400, 500, False),
+            ArenaEntry("PicGen3D", 3, 1300, 400, False),
+        ]
+    )
 
-    stats = ThreeDArenaSyncService(session).sync(entries, fetched_at=now)
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
 
     assert stats.auto_matched == ["Meshy-7"]
-    assert stats.unmatched_models == ["PicGen3D"]
+    assert stats.unreviewed == ["PicGen3D"]
     row = session.query(Evaluation).filter(Evaluation.paper_id == 3).one()
-    assert (row.model_name, row.metrics, row.is_open) == (
-        "Meshy-7",
-        {METRIC_NAME: 1400},
-        False,
-    )
+    assert (row.model_name, row.metrics) == ("Meshy-7", {METRIC_NAME: 1400})
     signal = session.query(ModelReleaseSignal).one()
     assert (signal.lab, signal.model_name) == ("PicGen3D", "PicGen3D")
-
-    second = ThreeDArenaSyncService(session).sync(entries, fetched_at=now)
-    assert (second.created, second.updated, second.deleted) == (0, 1, 0)
-    assert session.query(Evaluation).filter(Evaluation.paper_id == 3).count() == 1
