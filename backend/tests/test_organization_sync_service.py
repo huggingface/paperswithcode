@@ -235,6 +235,7 @@ def _sync_with_logo_failure(error):
     [
         HFOrganizationError("Organization logo is empty"),
         httpx.ConnectError("down"),
+        ValueError("Unsupported organization logo image"),
     ],
 )
 def test_logo_fetch_failure_keeps_syncing_the_organization(error):

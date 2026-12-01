@@ -237,7 +237,7 @@ class OrganizationSyncService:
                     if organization.logo_data != logo_data:
                         organization.logo_data = logo_data
                         organization.logo_mime_type = logo_mime_type
-                except (HFOrganizationError, httpx.HTTPError) as exc:
+                except (HFOrganizationError, httpx.HTTPError, ValueError) as exc:
                     logger.warning(
                         "organization_logo_refresh_failed slug=%s error=%s",
                         manifest.slug,
