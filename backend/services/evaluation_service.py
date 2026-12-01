@@ -1101,7 +1101,7 @@ class EvaluationService:
             if commit:
                 self.db.rollback()
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             if commit:
                 self.db.rollback()
             raise DatabaseError(f"Failed to create evaluation: {str(e)}")
@@ -1275,7 +1275,7 @@ class EvaluationService:
             if commit:
                 self.db.rollback()
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             if commit:
                 self.db.rollback()
             raise DatabaseError(f"Failed to update evaluation: {str(e)}")
@@ -1323,7 +1323,7 @@ class EvaluationService:
             if commit:
                 self.db.rollback()
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             if commit:
                 self.db.rollback()
             raise DatabaseError(f"Failed to delete evaluation: {str(e)}")
@@ -1593,7 +1593,7 @@ class EvaluationService:
 
             return total_updated
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             if commit:
                 self.db.rollback()
             raise DatabaseError(f"Failed to recalculate ranks: {str(e)}")

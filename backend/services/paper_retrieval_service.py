@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from typing import List, Optional
 
 from sqlalchemy import case, func, or_, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
@@ -167,7 +168,7 @@ class PaperRetrievalService:
                 ]
             return results[:limit]
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise DatabaseError(f"Error searching papers: {str(e)}")
 
     def search_papers(

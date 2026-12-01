@@ -25,17 +25,14 @@ class PaperCitationRefreshService:
 
     async def update_citation_counts(self, limit: int = 100) -> dict[str, Any]:
         """Refresh a bounded batch and return the public endpoint result."""
-        try:
-            updated_count = await SemanticScholarService(
-                self.db
-            ).batch_update_citation_counts(limit)
-            return {
-                "updated_count": updated_count,
-                "limit": limit,
-                "status": "completed",
-            }
-        except Exception as error:  # noqa: BLE001 - preserve HTTP error translation
-            raise DatabaseError(f"Error updating citation counts: {error}")
+        updated_count = await SemanticScholarService(
+            self.db
+        ).batch_update_citation_counts(limit)
+        return {
+            "updated_count": updated_count,
+            "limit": limit,
+            "status": "completed",
+        }
 
     def count_pending(self, threshold_days: int = 7) -> int:
         """Return the number of ArXiv papers whose citations need refreshing."""
@@ -153,33 +150,24 @@ class PaperCitationRefreshService:
         try:
             stats = {"updated": 0, "failed": 0}
             for update in citation_updates:
-                try:
-                    paper = (
-                        self.db.query(DBPaper)
-                        .filter(DBPaper.id == update["paper_id"])
-                        .first()
-                    )
-                    if paper is None:
-                        stats["failed"] += 1
-                        continue
-
-                    if update.get("success", True) and update.get(
-                        "semantic_scholar_id"
-                    ):
-                        paper.citation_count = update["citation_count"]
-                        paper.semantic_scholar_id = update["semantic_scholar_id"]
-                        stats["updated"] += 1
-                    else:
-                        stats["failed"] += 1
-
-                    paper.citation_updated_at = func.now()
-                    paper.updated_at = func.now()
-                except Exception as error:  # noqa: BLE001 - preserve per-row progress
-                    print(
-                        f"Error updating paper {update.get('paper_id', 'unknown')}: "
-                        f"{error}"
-                    )
+                paper = (
+                    self.db.query(DBPaper)
+                    .filter(DBPaper.id == update["paper_id"])
+                    .first()
+                )
+                if paper is None:
                     stats["failed"] += 1
+                    continue
+
+                if update.get("success", True) and update.get("semantic_scholar_id"):
+                    paper.citation_count = update["citation_count"]
+                    paper.semantic_scholar_id = update["semantic_scholar_id"]
+                    stats["updated"] += 1
+                else:
+                    stats["failed"] += 1
+
+                paper.citation_updated_at = func.now()
+                paper.updated_at = func.now()
 
             self.db.commit()
             return stats

@@ -1238,6 +1238,6 @@ class TaskService:
         except ValueError as e:
             self.db.rollback()
             raise e
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(f"Failed to create task: {str(e)}") from e
