@@ -593,3 +593,26 @@ def test_boards_are_registered_for_all_three_versions():
     assert all(
         board.row_per_paper and board.yield_to_unmanaged for board in BOARDS.values()
     )
+
+
+def test_the_review_floor_counts_releases_not_configurations():
+    session = _session()
+    snapshot = _snapshot(
+        "v3",
+        [
+            _entry(
+                "v3",
+                f"fable-{effort}",
+                "anthropic-claude-fable-5",
+                f"Fable {effort}",
+                10,
+            )
+            for effort in ("low", "medium", "high")
+        ],
+    )
+    board, entries = leaderboard_board(snapshot)
+
+    with pytest.raises(RuntimeError, match="only 1 reviewed models"):
+        LiveLeaderboardSyncService(session, replace(board, min_selected=3)).sync(
+            entries
+        )

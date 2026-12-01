@@ -125,7 +125,8 @@ class LiveLeaderboard:
     ``row_per_paper`` keeps one row per paper: the best entry among all that
     resolve to the paper publishes it, under that entry's name, and a managed
     row retires once its paper is no longer published (unless its paper is
-    only missing from the catalog). ``yield_to_unmanaged`` skips a paper when
+    only missing from the catalog). Such a board's ``min_selected`` counts
+    reviewed papers rather than configurations. ``yield_to_unmanaged`` skips a paper when
     a hand-imported row on it scores at least as well, deleting the managed
     row. On such boards ``legacy_prefixes`` name the methodology of rows an
     older process wrote: one is adopted when the board scores at least as
@@ -392,7 +393,7 @@ class LiveLeaderboardSyncService:
         reviewed_models = {
             (
                 board.identities[e.key].paper_key,
-                board.identities[e.key].model_name,
+                None if board.row_per_paper else board.identities[e.key].model_name,
                 e.harness,
             )
             for e in reviewed
