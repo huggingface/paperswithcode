@@ -10,12 +10,14 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from backend.config import get_settings
-from backend.services.cron.evidence import WORKFLOWS_DIR, fetch_persistent_execution
+from backend.services.cron.evidence import fetch_persistent_execution
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601
 from backend.services.cron_registry import CronJobDefinition
 
 
 MAX_SCHEDULE_STATE_BYTES = 4096
+
+WORKFLOWS_DIR = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 
 
 def _systemd_show(unit: str, requested: str) -> Optional[Dict[str, str]]:

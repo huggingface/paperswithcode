@@ -15,11 +15,11 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from backend.config import get_settings
+from backend.services.cron.log_parser import get_cron_job_status
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601, utcnow
 from backend.services.cron_artifact_health import enrichment_snapshot_metrics
 from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
 
-WORKFLOWS_DIR = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 MAX_LAUNCHER_EVIDENCE_BYTES = 1024 * 1024
 
 
@@ -639,12 +639,6 @@ WORK_METRICS_PROVIDERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = 
 
 
 def recent_log_status(job: CronJobDefinition, now: datetime) -> Dict[str, Any]:
-    import sys
-
-    if str(WORKFLOWS_DIR) not in sys.path:
-        sys.path.insert(0, str(WORKFLOWS_DIR))
-    from scripts.utils.cron_helpers import get_cron_job_status
-
     today = now.strftime("%Y%m%d")
     max_days = max(0, min(14, job.stale_after_minutes // (24 * 60) + 1))
     log_directory = Path(job.log_directory) if job.log_directory else None

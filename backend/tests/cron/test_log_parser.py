@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from backend.services.cron import log_parser
 from backend.services.cron_health import evaluate_job_health
 from backend.services.cron_registry import get_cron_job
 
@@ -18,6 +19,10 @@ WORKFLOW_SCRIPTS = REPO_ROOT / ".github" / "workflows"
 
 
 def _load_cron_helpers():
+    return log_parser
+
+
+def test_workflow_cron_helpers_reexport_the_backend_parser():
     if str(WORKFLOW_SCRIPTS) not in sys.path:
         sys.path.append(str(WORKFLOW_SCRIPTS))
     module_path = WORKFLOW_SCRIPTS / "scripts" / "utils" / "cron_helpers.py"
@@ -25,7 +30,8 @@ def _load_cron_helpers():
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
-    return module
+    assert module.get_cron_job_status is log_parser.get_cron_job_status
+    assert log_parser.DEFAULT_LOGS_DIR == WORKFLOW_SCRIPTS / "scripts" / "logs"
 
 
 def test_get_cron_job_status_uses_current_run_start_not_earlier_completion(

@@ -776,9 +776,15 @@ Python jobs. It does not schedule jobs itself.
 4. Add a `TimerSpec` to `deploy/cron_schedules.py`, run
    `python deploy/generate_cron_units.py`, and commit the generated units.
    Add a row to the timer table above.
-5. Optionally add a `workflow_dispatch` `.github/workflows/cron-*.yml` recovery
+5. Register it for the admin dashboard in `backend/services/cron/jobs.py`, or
+   with `_sync(...)` in `backend/services/cron/leaderboard_jobs.py` for a
+   leaderboard sync. Unset fields follow the id: log `<id>`, lock
+   `cron-locks/<id>.lock`, units `pwc-cron-<id-dashed>.{timer,service}`. Put
+   its durable-data SQL in `backend/services/cron/freshness_queries.py` (or
+   `leaderboard_freshness_queries.py`) under the job id.
+6. Optionally add a `workflow_dispatch` `.github/workflows/cron-*.yml` recovery
    workflow.
-6. After the merged commit is deployed, install the deploy tooling from that
+7. After the merged commit is deployed, install the deploy tooling from that
    commit and run `sudo systemctl enable --now pwc-cron-<job>.timer` once;
    installing units does not enable a new timer
    ([host timer scheduling](../../../docs/operations.md#host-timer-scheduling)).

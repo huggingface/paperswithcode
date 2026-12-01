@@ -114,10 +114,7 @@ def test_log_lookback_follows_the_evaluation_clock(monkeypatch):
         dates.append(date)
         return {"exists": False, "status": "unknown"}
 
-    monkeypatch.syspath_prepend(str(evidence.WORKFLOWS_DIR))
-    from scripts.utils import cron_helpers
-
-    monkeypatch.setattr(cron_helpers, "get_cron_job_status", fake_status)
+    monkeypatch.setattr(evidence, "get_cron_job_status", fake_status)
     monkeypatch.setattr(evidence, "utcnow", lambda: datetime(2030, 1, 1, tzinfo=UTC))
     job = get_cron_job("enqueue_benchmark_gap_review")
     evidence.recent_log_status(job, datetime(2026, 12, 1, 0, 5, tzinfo=UTC))
