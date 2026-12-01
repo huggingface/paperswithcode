@@ -47,8 +47,8 @@ wrong — You weren't able to give access to the App". Ask the user to close
 overwritten the saved tokens before.
 
 X API reads are prepaid. HTTP 402 `credits-depleted` on any endpoint means the
-account is out of credits (shared with the `discover_x_threads` CRON); the user
-must top up in the X developer console. Stop and tell them.
+account is out of credits (shared with the @paperswithcodee growth agent); the
+user must top up in the X developer console. Stop and tell them.
 
 ## 2. Triage the bookmarks
 

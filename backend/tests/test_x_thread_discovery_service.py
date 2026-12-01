@@ -311,7 +311,7 @@ def _scan_papers(monkeypatch, count):
         for index in range(1, count + 1)
     ]
     monkeypatch.setattr(service, "candidate_papers", lambda db, **_: papers)
-    monkeypatch.setattr(service, "_paper_links", lambda db, paper_id: ([], []))
+    monkeypatch.setattr(service, "paper_links", lambda db, paper_id: ([], []))
     monkeypatch.setattr(service, "PaperCurationService", lambda db: None)
     return SimpleNamespace(get=lambda model, key: None)
 

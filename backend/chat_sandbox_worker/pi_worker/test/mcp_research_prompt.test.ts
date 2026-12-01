@@ -54,7 +54,7 @@ test("MCP research turns are sandbox-free and mention every registered tool", ()
   assert.match(rendered, /is or how it works, look it up before answering/u);
   assert.match(rendered, /When the method index lists it, call pwc_get_method with the index slug/u);
   assert.match(rendered, /or a broad concept \(for example weight decay[^)]*\), call pwc_search_papers/u);
-  assert.match(rendered, /After a pwc_get_method miss, use pwc_search_papers rather than retrying/u);
+  assert.match(rendered, /After a pwc_get_method miss, open a fitting paper the miss lists with pwc_get_paper_info, or use pwc_search_papers when none fits, rather than retrying the lookup\./u);
   assert.match(rendered, /inference engines, serving systems[^:]*are frameworks, not methods: never call pwc_get_method for them/u);
   assert.match(rendered, /Call pwc_get_framework with the slug from the framework lookup index, or pwc_list_frameworks/u);
   assert.match(rendered, /When a paper is in view[^.]*do not call pwc_get_method with the paper's title, model name, or acronym/u);

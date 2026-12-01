@@ -1,0 +1,14 @@
+[Unit]
+Description=Preload missing thumbnails for the top trending papers hourly
+After=network-online.target postgresql@16-main.service
+After=pwc-cron-calculate-paper-trending-scores.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pwc-cron-throttled preload_thumbnails --priority trending --limit 50 --missing-only --trust-local-cache --max-runtime-seconds 1800
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/paperswithcode/cron-slots

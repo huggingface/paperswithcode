@@ -312,6 +312,12 @@ RESOLVE_MODEL_PAPER is scoped to trending-model candidates and release-radar sig
 
 Code: `backend/services/autonomous_capabilities.py::CAPABILITY_RESOURCE_KINDS`
 
+## Release-radar external papers need evaluations or a technical report
+
+An external paper for a release that only announces weights (a model card plus a repository README, such as Ming-Image-0.2-Design, paper 134052) has nothing a reader can compare and adds noise to trending and search. A radar resolution that creates an external paper must therefore name `external_paper_substance`: a first-party page that prints the publisher's own benchmark scores (`evaluations`) or a dedicated report document (`technical_report`). The backend checks only that the page is first-party, cited as evidence, and, for a report, not a model card or repository landing page; whether the page really carries scores or a report is the curator's judgement under the resolve-model-paper skill. The rule applies to new resolutions only; existing radar papers are not retroactively removed.
+
+Code: `backend/services/model_release_signal_service.py::ReleaseSignalResolutionService._check_substance`
+
 ## New-benchmark re-checks are capped per benchmark
 
 Benchmark-promotion re-checks enqueue add-evals jobs in the admin lane, which dispatches ahead of daily curation. MAX_PER_BENCHMARK (5) caps jobs per new benchmark across runs, and MAX_PER_RUN caps each run, so one popular benchmark cannot starve daily curation; the dispatcher separately caps this lane's active jobs.
@@ -395,6 +401,12 @@ Code: `backend/config.py::Settings.curation_pi_shadow_sample_rate`
 The curation scheduler trips a breaker on consecutive Codex trace failures. Pi runs are shadow traffic, so their trace successes and failures neither reset nor increment consecutive_trace_failures; only rows with runner 'codex' do. Otherwise shadow runs could mask or cause Codex breaker pauses.
 
 Code: `backend/services/curation_trace_service.py::CurationTraceService.preapply`, `backend/services/curation_trace_service.py::CurationTraceService.finalize`
+
+## Admin model shadows reuse the pi-shadow trigger
+
+An admin add-evals job may name a `shadow_model` to compare another OpenAI model before `PWC_CODEX_JOBS_MODEL` is switched. The comparison job is a Codex-runner row on the pi-shadow trigger, paired with the admin job. Reusing that trigger keeps it read-only, out of every scheduled lane and breaker, and inside the existing trigger check and one-active-stage index, so no migration is needed. The shadow is queued with the admin job and launched only once that job is running, from the same frozen starting context; if the admin job never runs, the shadow is canceled. Pi-only counts (the Pi slot pool, the runner summary and the gate report) filter on runner 'pi', so model shadows neither fill the Pi pool nor enter the Pi cutover gates, while `pwc curation judge-pairs` grades both kinds of pair.
+
+Code: `backend/services/codex_add_evals_service.py::CodexPaperJobService._release_model_shadows`
 
 ## Promoted-benchmark re-checks may write only that benchmark
 

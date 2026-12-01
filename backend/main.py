@@ -529,6 +529,7 @@ def create_app() -> FastAPI:
         tasks,
         thumbnails,
         x_post_requests,
+        x_thread_worklist,
     )
 
     app.include_router(agent_discovery.router, tags=["agent_discovery"])
@@ -576,6 +577,7 @@ def create_app() -> FastAPI:
     app.include_router(codex_add_evals.router, prefix="/api/v1", tags=["admin"])
     app.include_router(codex_enrich_paper.router, prefix="/api/v1", tags=["admin"])
     app.include_router(x_post_requests.router, prefix="/api/v1", tags=["admin"])
+    app.include_router(x_thread_worklist.router, prefix="/api/v1")
     app.include_router(
         codex_curation_callbacks.router, prefix="/api/v1", tags=["admin"]
     )

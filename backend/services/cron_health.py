@@ -765,7 +765,7 @@ def fetch_systemd_status(
 ) -> Dict[str, Any]:
     """Read bounded timer/service properties for the registry-owned units.
 
-    Duties driven by several timer/service pairs (for example the five
+    Duties driven by several timer/service pairs (for example the six
     preload_thumbnails lanes) are merged: the pair with the most recent
     completion provides the latest exit evidence, mirroring the previous
     latest-scheduled-workflow semantics.

@@ -773,6 +773,20 @@ def test_coverage_only_query_without_write_timestamp_trusts_the_run_log():
     assert "no database writes recorded" not in evaluated["output_health"]["reason"]
 
 
+def test_merge_duplicate_authors_alias_count_trusts_the_run_log():
+    job = _job("merge_duplicate_authors")
+    recent = datetime.now(timezone.utc) - timedelta(minutes=5)
+    with patch("backend.services.cron_health.is_process_running", return_value=False):
+        evaluated = evaluate_job_health(
+            job,
+            {"status": "success", "last_run": recent, "is_running": False},
+            db_metrics={"merged_author_aliases": 5706},
+            lock_state={"exists": False, "stale": False},
+        )
+    assert evaluated["output_health"]["status"] == "healthy"
+    assert "no database writes recorded" not in evaluated["output_health"]["reason"]
+
+
 def _digest_health(db_metrics: dict) -> dict:
     job = _job("send_research_digests")
     recent = datetime.now(timezone.utc) - timedelta(minutes=5)

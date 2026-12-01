@@ -157,6 +157,11 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Research AI conference deadlines off-box weekly",
     ),
     TimerSpec(
+        job="merge_duplicate_authors",
+        on_calendar=("*-*-* 06:05:00",),
+        description="Merge duplicate author rows that provably name one person daily",
+    ),
+    TimerSpec(
         job="link_google_scholar_profiles",
         on_calendar=("Wed *-*-* 05:20:00",),
         description="Link authors to Scholar profiles confirmed by their papers weekly",
@@ -165,11 +170,6 @@ TIMERS: tuple[TimerSpec, ...] = (
         job="refresh_conference_deadlines",
         on_calendar=("*-*-* 07:40:00", "*-*-* 19:40:00"),
         description="Collect deadline research and check imminent deadlines daily",
-    ),
-    TimerSpec(
-        job="discover_x_threads",
-        on_calendar=("*-*-* 08,20:22:00",),
-        description="Discover author X threads for trending papers twice daily",
     ),
     TimerSpec(
         job="refresh_x_post_likes",
@@ -479,7 +479,7 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Link papers by task keywords weekly",
         after=("pwc-cron-link-methods-by-references",),
     ),
-    # Thumbnail preload lanes (five schedules with distinct arguments).  Each
+    # Thumbnail preload lanes (six schedules with distinct arguments).  Each
     # --priority lane has its own launcher lock, so a long lane no longer
     # silently skips the others.  --max-runtime-seconds keeps every lane well
     # inside the 2h launcher timeout; missing-only lanes resume a backlog on
@@ -509,6 +509,25 @@ TIMERS: tuple[TimerSpec, ...] = (
             "--max-runtime-seconds",
             "6000",
         ),
+    ),
+    # Papers lifted onto the homepage between visible sweeps, such as the
+    # daily X-trending import, get a thumbnail right after the hourly rescore.
+    TimerSpec(
+        job="preload_thumbnails",
+        unit_name="pwc-cron-preload-thumbnails-trending",
+        on_calendar=("*-*-* *:50:00",),
+        description="Preload missing thumbnails for the top trending papers hourly",
+        args=(
+            "--priority",
+            "trending",
+            "--limit",
+            "50",
+            "--missing-only",
+            "--trust-local-cache",
+            "--max-runtime-seconds",
+            "1800",
+        ),
+        after=("pwc-cron-calculate-paper-trending-scores",),
     ),
     TimerSpec(
         job="preload_thumbnails",

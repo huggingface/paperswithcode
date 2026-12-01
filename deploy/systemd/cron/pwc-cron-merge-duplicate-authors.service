@@ -1,11 +1,11 @@
 [Unit]
-Description=Discover author X threads for trending papers twice daily
+Description=Merge duplicate author rows that provably name one person daily
 After=network-online.target postgresql@16-main.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/pwc-cron-throttled discover_x_threads
+ExecStart=/usr/local/sbin/pwc-cron-throttled merge_duplicate_authors
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

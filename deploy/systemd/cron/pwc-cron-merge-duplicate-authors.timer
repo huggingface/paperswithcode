@@ -1,0 +1,12 @@
+[Unit]
+Description=Timer: Merge duplicate author rows that provably name one person daily
+
+[Timer]
+OnCalendar=*-*-* 06:05:00
+RandomizedDelaySec=90
+AccuracySec=1m
+Persistent=true
+Unit=pwc-cron-merge-duplicate-authors.service
+
+[Install]
+WantedBy=timers.target

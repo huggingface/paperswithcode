@@ -2378,6 +2378,33 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         db_freshness_query=FRESHNESS_SQL,
     ),
     CronJobDefinition(
+        id="merge_duplicate_authors",
+        scheduler="systemd",
+        schedule_policies=(SchedulePolicy.daily(6, 5),),
+        schedule_grace_minutes=60,
+        systemd_timer="pwc-cron-merge-duplicate-authors.timer",
+        systemd_service="pwc-cron-merge-duplicate-authors.service",
+        systemd_extra_units=(),
+        output_evaluator="generic",
+        display_name="Merge Duplicate Authors",
+        category="daily",
+        schedule="5 6 * * * (daily)",
+        script_path="backend/scripts/merge_duplicate_authors.py",
+        log_name="merge_duplicate_authors",
+        process_patterns=("backend.scripts.merge_duplicate_authors",),
+        lock_file=(
+            "/var/lib/paperswithcode/production/cron-locks/merge_duplicate_authors.lock"
+        ),
+        expected_runtime_minutes=15,
+        stale_after_minutes=1800,
+        critical=False,
+        healthy_no_work_allowed=True,
+        db_freshness_query="""
+            SELECT count(*) AS merged_author_aliases FROM author_aliases
+        """,
+        db_freshness_reports_writes=False,
+    ),
+    CronJobDefinition(
         id="link_google_scholar_profiles",
         scheduler="systemd",
         schedule_policies=(SchedulePolicy.weekly(2, 5, 20),),
@@ -2438,34 +2465,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=FRESHNESS_SQL,
-    ),
-    CronJobDefinition(
-        id="discover_x_threads",
-        scheduler="systemd",
-        schedule_policies=(SchedulePolicy.fixed(720, offset_minutes=502),),
-        schedule_grace_minutes=30,
-        systemd_timer="pwc-cron-discover-x-threads.timer",
-        systemd_service="pwc-cron-discover-x-threads.service",
-        systemd_extra_units=(),
-        output_evaluator="generic",
-        display_name="X Thread Discovery",
-        category="daily",
-        schedule="22 8,20 * * * (twice daily)",
-        script_path="backend/scripts/discover_x_threads.py",
-        log_name="discover_x_threads",
-        process_patterns=("backend.scripts.discover_x_threads",),
-        lock_file=(
-            "/var/lib/paperswithcode/production/cron-locks/discover_x_threads.lock"
-        ),
-        expected_runtime_minutes=5,
-        stale_after_minutes=1500,
-        critical=False,
-        healthy_no_work_allowed=True,
-        db_freshness_query="""
-            SELECT max(last_scanned_at) AS last_write,
-                   count(*) FILTER (WHERE linked_at IS NOT NULL) AS linked_papers
-            FROM paper_x_thread_scans
-        """,
     ),
     CronJobDefinition(
         id="refresh_x_post_likes",
@@ -2936,6 +2935,10 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         systemd_service="pwc-cron-preload-thumbnails-visible.service",
         systemd_extra_units=(
             (
+                "pwc-cron-preload-thumbnails-trending.timer",
+                "pwc-cron-preload-thumbnails-trending.service",
+            ),
+            (
                 "pwc-cron-preload-thumbnails-task-top.timer",
                 "pwc-cron-preload-thumbnails-task-top.service",
             ),
@@ -2956,7 +2959,7 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         lock_skip_misses_work=True,
         display_name="Preload Thumbnails",
         category="daily",
-        schedule="0 */3 * * *; daily 04:00–04:45 UTC",
+        schedule="0 */3 * * *; 50 * * * * (trending top 50); daily 04:00–04:45 UTC",
         script_path="daily/preload_thumbnails.py",
         log_name="preload_thumbnails",
         process_patterns=("preload_thumbnails",),
