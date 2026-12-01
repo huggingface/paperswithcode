@@ -2,8 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from backend.models.papers import ProjectPageCreateRequest, ProjectPageUpdateRequest
-from backend.services.pending_edit_errors import PendingEditError
-from backend.services.pending_edit_payloads import validate_payload
+from backend.services.pending_edits.errors import PendingEditError
+from backend.services.pending_edits.payloads import validate_payload
 from backend.utils.public_urls import PublicUrlValidationError, normalize_public_url
 
 

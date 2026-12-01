@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from backend.config import get_settings
-from backend.services import github_issue_body_service as body_service
+from backend.services.github_issues import issue_body_service as body_service
 from backend.services.contributor_evaluations import (
     contributor_evaluation_ids,
     snapshot_evaluation_ids,

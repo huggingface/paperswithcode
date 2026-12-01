@@ -20,8 +20,8 @@ from backend.services.autonomous_operations_repository import (
 )
 from backend.services.autonomous_submission_service import AutonomousSubmissionService
 from backend.services.catalog_mutation_service import json_safe
-from backend.services.pending_edit_service import PendingEditService
-from backend.services.pending_edit_snapshots import PendingEditSnapshotService
+from backend.services.pending_edits.service import PendingEditService
+from backend.services.pending_edits.snapshots import PendingEditSnapshotService
 
 TERMINAL_DECISIONS = frozenset({"approve", "reject"})
 MIN_TERMINAL_CONFIDENCE = 0.9

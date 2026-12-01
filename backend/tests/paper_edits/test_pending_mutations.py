@@ -13,7 +13,7 @@ from backend.services.codex_curation_callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.curation_autonomy import curation_run_context
-from backend.services.pending_edit_mutations import PendingEditMutationService
+from backend.services.pending_edits.mutations import PendingEditMutationService
 
 
 class FakeDB:

@@ -16,8 +16,8 @@ from backend.models.database import (
     Repository,
 )
 from backend.services.contributor_evaluations import contributor_evaluation_ids
-from backend.services.github_issue_body_service import normalize_repository_url
-from backend.services.github_issue_publish_service import _is_excluded_repository
+from backend.services.github_issues.issue_body_service import normalize_repository_url
+from backend.services.github_issues.issue_publish_service import _is_excluded_repository
 
 
 @dataclass(frozen=True)

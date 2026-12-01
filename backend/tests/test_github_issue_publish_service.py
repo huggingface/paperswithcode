@@ -1,8 +1,8 @@
 import pytest
 
 from backend.config import get_settings
-from backend.services.github_issue_body_service import GithubIssueDraft
-from backend.services.github_issue_publish_service import (
+from backend.services.github_issues.issue_body_service import GithubIssueDraft
+from backend.services.github_issues.issue_publish_service import (
     publish_github_issue,
     select_official_repository,
 )

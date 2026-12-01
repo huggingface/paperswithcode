@@ -5,14 +5,14 @@ from datetime import datetime, timezone
 import re
 import time
 
-from backend.services.github_eval_outreach_body import (
+from backend.services.github_issues.eval_outreach_body import (
     RELEASE_ISSUE_TITLE,
     render_release_comment,
     render_repository_body,
 )
-from backend.services.github_eval_outreach_state import OutreachState
-from backend.services.github_issue_body_service import ISSUE_TITLE
-from backend.services.github_issue_publish_service import (
+from backend.services.github_issues.eval_outreach_state import OutreachState
+from backend.services.github_issues.issue_body_service import ISSUE_TITLE
+from backend.services.github_issues.issue_publish_service import (
     GithubApiError,
     SITE_ISSUE_QUERY,
     _is_excluded_repository,
