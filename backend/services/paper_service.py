@@ -71,8 +71,8 @@ from backend.utils.exceptions import (
 )
 from backend.config import get_settings
 from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.paper_list_query import PaperListQuery
 from backend.services.paper_feed_executor import PaperFeedExecutor, GENERAL_ORDERING
-from backend.services.paper_cursor import PaperCursor
 from backend.services.paper_citation_refresh_service import PaperCitationRefreshService
 from backend.services.paper_seo_service import build_paper_seo_document
 from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
@@ -549,105 +549,69 @@ class PaperService:
                 raise
             raise DatabaseError(f"Error fetching paper {arxiv_id}: {str(e)}")
 
-    def get_papers(
-        self,
-        page: int = 1,
-        page_size: int = None,
-        search: Optional[str] = None,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
-        published_after: Optional[str] = None,
-        published_before: Optional[str] = None,
-        conference: Optional[str] = None,
-        task: Optional[str] = None,
-        method: Optional[str] = None,
-        organization: Optional[str] = None,
-        authors: Optional[Sequence[str]] = None,
-        latest_only: bool = True,
-        order_by: str = "trending",
-        order_dir: str = "desc",
-        time_window: str = "all_time",
-        include_resources: bool = False,
-        has_code: bool = False,
-        has_official_implementation: bool = False,
-        has_hf_artifacts: bool = False,
-        framework: Optional[str] = None,
-        repository: Optional[str] = None,
-        source: Optional[str] = None,
-        cursor: Optional[PaperCursor] = None,
-        issue_cursors: bool = False,
-    ) -> Papers:
-        """
-        Get paginated list of papers with optional filtering.
+    def get_papers(self, query: PaperListQuery) -> Papers:
+        """Return one page of papers matching ``query``.
 
-        Args:
-            page: Page number (1-based)
-            page_size: Number of papers per page
-            search: Search term for title/abstract
-            start_date: Inclusive earliest publication date
-            end_date: Inclusive latest publication date
-            conference: Filter by conference
-            task: Filter by an exact task name, slug, or ID
-            method: Filter by an exact method name, full name, slug, or ID
-            organization: Filter by an exact organization name, slug, or ID
-            authors: Filter by exact names, numeric IDs, or @HF usernames
-            latest_only: Whether to only include latest versions of papers
-            order_by: Field to order by (date_published, citation_count, trending)
-            order_dir: Order direction (asc, desc)
-
-        Returns:
-            Paginated Papers response
+        Raises:
+            ValueError: for an unsupported ``order_by`` or both ``framework``
+                and ``repository``.
         """
         try:
-            if start_date is None and published_after:
-                start_date = date.fromisoformat(published_after)
-            if end_date is None and published_before:
-                end_date = date.fromisoformat(published_before)
-            if start_date is None and time_window != "all_time":
-                start_date = self._get_published_after_for_time_window(time_window)
+            start_date = query.start_date
+            end_date = query.end_date
+            if start_date is None and query.published_after:
+                start_date = date.fromisoformat(query.published_after)
+            if end_date is None and query.published_before:
+                end_date = date.fromisoformat(query.published_before)
+            if start_date is None and query.time_window != "all_time":
+                start_date = self._get_published_after_for_time_window(
+                    query.time_window
+                )
 
+            page_size = query.page_size
             if page_size is None:
                 page_size = self.settings.default_page_size
-
             page_size = min(page_size, self.settings.max_page_size)
 
-            if order_by not in {"date_published", "citation_count", "trending"}:
-                raise ValueError(f"Unsupported order_by: {order_by}")
+            if query.order_by not in {"date_published", "citation_count", "trending"}:
+                raise ValueError(f"Unsupported order_by: {query.order_by}")
 
             applied_filters = {
                 name: value
                 for name, value in {
-                    "task": task,
-                    "method": method,
-                    "conference": conference,
-                    "framework": framework,
-                    "organization": organization,
-                    "source": source,
+                    "task": query.task,
+                    "method": query.method,
+                    "conference": query.conference,
+                    "framework": query.framework,
+                    "organization": query.organization,
+                    "source": query.source,
                     "start_date": start_date.isoformat()
                     if start_date is not None
                     else None,
                     "end_date": end_date.isoformat() if end_date is not None else None,
                     "has_official_implementation": (
-                        "true" if has_official_implementation else None
+                        "true" if query.has_official_implementation else None
                     ),
                 }.items()
                 if value is not None
             }
 
-            if framework is not None and repository is not None:
+            if query.framework is not None and query.repository is not None:
                 raise ValueError("framework and repository are mutually exclusive")
 
             repository_id, scope = self._resolve_paper_feed_scope(
-                framework=framework,
-                repository=repository,
+                framework=query.framework,
+                repository=query.repository,
             )
-            is_repository_feed = framework is not None or repository is not None
+            is_repository_feed = (
+                query.framework is not None or query.repository is not None
+            )
             task_id = self._resolve_paper_filter_entity(
-                DBTask, task, "Task", DBTask.slug, DBTask.name
+                DBTask, query.task, "Task", DBTask.slug, DBTask.name
             )
             method_id = self._resolve_paper_filter_entity(
                 DBMethod,
-                method,
+                query.method,
                 "Method",
                 DBMethod.slug,
                 DBMethod.name,
@@ -655,21 +619,21 @@ class PaperService:
             )
             organization_id = self._resolve_paper_filter_entity(
                 DBOrganization,
-                organization,
+                query.organization,
                 "Organization",
                 DBOrganization.slug,
                 DBOrganization.name,
             )
             conference_id = self._resolve_paper_filter_entity(
                 DBConference,
-                conference,
+                query.conference,
                 "Conference",
                 DBConference.slug,
                 DBConference.name,
                 DBConference.short_name,
                 required=False,
             )
-            resolved_authors = self._resolve_author_filters(authors or ())
+            resolved_authors = self._resolve_author_filters(query.authors or ())
             if resolved_authors:
                 applied_filters["authors"] = [
                     {
@@ -683,36 +647,35 @@ class PaperService:
                 value is not None
                 for value in (task_id, method_id, organization_id, conference_id)
             ) or bool(resolved_authors)
-            if is_repository_feed:
-                latest_only = True
+            filters = PaperFilters(
+                latest_only=query.latest_only or is_repository_feed,
+                start_date=start_date,
+                end_date=end_date,
+                has_code=query.has_code,
+                has_official_implementation=query.has_official_implementation,
+                has_hf_artifacts=query.has_hf_artifacts,
+            )
 
             if (
-                order_by == "trending"
+                query.order_by == "trending"
                 and not is_repository_feed
                 and not has_catalog_filter
-                and not search
-                and not conference
-                and source is None
+                and not query.search
+                and not query.conference
+                and query.source is None
                 and start_date is None
                 and end_date is None
             ):
                 response = self._get_trending_papers(
-                    page=page,
+                    page=query.page,
                     page_size=page_size,
-                    search=search,
-                    start_date=start_date,
-                    end_date=end_date,
-                    conference=conference,
-                    latest_only=latest_only,
-                    include_resources=include_resources,
-                    has_code=has_code,
-                    has_official_implementation=has_official_implementation,
-                    has_hf_artifacts=has_hf_artifacts,
+                    filters=filters,
+                    include_resources=query.include_resources,
                 )
                 response.applied_filters = applied_filters
                 return response
 
-            query = self.db.query(DBPaper)
+            papers = self.db.query(DBPaper)
 
             if is_repository_feed:
                 if repository_id is None:
@@ -724,60 +687,53 @@ class PaperService:
                         scope=scope,
                         applied_filters=applied_filters,
                     )
-                query = query.join(
+                papers = papers.join(
                     DBPaperRepository,
                     DBPaperRepository.paper_id == DBPaper.id,
                 ).filter(DBPaperRepository.repository_id == repository_id)
 
-            if source is not None:
-                query = query.filter(DBPaper.source == source)
+            if query.source is not None:
+                papers = papers.filter(DBPaper.source == query.source)
 
             if task_id is not None:
-                query = query.filter(DBPaper.tasks.any(DBTask.id == task_id))
+                papers = papers.filter(DBPaper.tasks.any(DBTask.id == task_id))
 
             if method_id is not None:
-                query = query.filter(DBPaper.methods.any(DBMethod.id == method_id))
+                papers = papers.filter(DBPaper.methods.any(DBMethod.id == method_id))
 
             if organization_id is not None:
-                query = query.filter(
+                papers = papers.filter(
                     DBPaper.organizations.any(DBOrganization.id == organization_id)
                 )
 
             for author in resolved_authors:
-                query = query.filter(
+                papers = papers.filter(
                     exists().where(
                         DBPaperAuthor.paper_id == DBPaper.id,
                         DBPaperAuthor.author_id == author.id,
                     )
                 )
 
-            if conference:
-                conference_filters = [DBPaper.conference.ilike(f"%{conference}%")]
+            if query.conference:
+                conference_filters = [DBPaper.conference.ilike(f"%{query.conference}%")]
                 if conference_id is not None:
                     conference_filters.append(
                         DBPaper.conferences.any(DBConference.id == conference_id)
                     )
-                query = query.filter(or_(*conference_filters))
+                papers = papers.filter(or_(*conference_filters))
 
             response = PaperFeedExecutor(self).execute(
-                query,
-                page=page,
+                papers,
+                page=query.page,
                 page_size=page_size,
-                filters=PaperFilters(
-                    latest_only=latest_only,
-                    has_code=has_code,
-                    has_official_implementation=has_official_implementation,
-                    has_hf_artifacts=has_hf_artifacts,
-                    start_date=start_date,
-                    end_date=end_date,
-                ),
-                search=search,
-                order_by=order_by,
-                order_dir=order_dir,
+                filters=filters,
+                search=query.search,
+                order_by=query.order_by,
+                order_dir=query.order_dir,
                 ordering=GENERAL_ORDERING,
-                include_resources=include_resources,
-                cursor=cursor,
-                issue_cursors=issue_cursors,
+                include_resources=query.include_resources,
+                cursor=query.cursor,
+                issue_cursors=query.issue_cursors,
             )
             response.scope = scope
             response.applied_filters = applied_filters
@@ -1325,15 +1281,8 @@ class PaperService:
         self,
         page: int = 1,
         page_size: int = 20,
-        search: Optional[str] = None,
-        start_date: Optional[date] = None,
-        end_date: Optional[date] = None,
-        conference: Optional[str] = None,
-        latest_only: bool = True,
+        filters: PaperFilters = PaperFilters(),
         include_resources: bool = False,
-        has_code: bool = False,
-        has_official_implementation: bool = False,
-        has_hf_artifacts: bool = False,
     ) -> Papers:
         """
         Get papers sorted by trending score.
@@ -1344,26 +1293,13 @@ class PaperService:
         - ``composite``: the paper-level composite score (GitHub velocity +
           Hugging Face artifact trending) computed by the
           ``calculate_paper_trending_scores`` cron (``papers.trending_score``).
-
-        Args:
-            Same as get_papers()
-
-        Returns:
-            Paginated Papers response sorted by the active trending score
         """
         try:
             sql_query, query_params = self._build_trending_query(
                 mode=self.settings.trending_ranking_mode,
-                search=search,
-                conference=conference,
-                filters=PaperFilters(
-                    latest_only=latest_only,
-                    start_date=start_date,
-                    end_date=end_date,
-                    has_code=has_code,
-                    has_official_implementation=has_official_implementation,
-                    has_hf_artifacts=has_hf_artifacts,
-                ),
+                search=None,
+                conference=None,
+                filters=filters,
                 page=page,
                 page_size=page_size,
             )

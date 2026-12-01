@@ -15,6 +15,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.services.paper_list_query import PaperListQuery
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperMethod, PaperSuggestedQuestions, PaperTask
 from backend.services.method_service import MethodService
@@ -39,11 +40,13 @@ def visible_paper_ids(db: Session, today: date) -> list[int]:
     papers = PaperService(db)
     for page in range(1, HOME_PAGES + 1):
         feed = papers.get_papers(
-            page=page,
-            page_size=HOME_PAGE_SIZE,
-            order_by="trending",
-            start_date=today - timedelta(days=HOME_WINDOW_DAYS),
-            end_date=today,
+            PaperListQuery(
+                page=page,
+                page_size=HOME_PAGE_SIZE,
+                order_by="trending",
+                start_date=today - timedelta(days=HOME_WINDOW_DAYS),
+                end_date=today,
+            )
         )
         ordered.update((int(paper.id), None) for paper in feed.results)
 

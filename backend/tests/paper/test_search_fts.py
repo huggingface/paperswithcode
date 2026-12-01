@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
+from backend.services.paper_list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.database.migrations.backfill_paper_search_vector import (
@@ -1246,7 +1247,7 @@ def test_search_and_list_filter_by_source(session_factory):
             )
             assert [paper.id for paper in page.results] == [str(expected.id)]
             assert page.applied_filters == {"source": source}
-            listing = service.get_papers(source=source)
+            listing = service.get_papers(PaperListQuery(source=source))
             assert [paper.id for paper in listing.results] == [str(expected.id)]
             assert listing.applied_filters["source"] == source
         both = service.search_papers_page("sparse attention", mode="keyword")

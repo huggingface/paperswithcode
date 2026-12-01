@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -265,7 +266,8 @@ def test_gateway_paper_list_forwards_every_advertised_catalog_filter(monkeypatch
         def __init__(self, db):
             assert db == "db"
 
-        def get_papers(self, **options):
+        def get_papers(self, query):
+            options = dataclasses.asdict(query)
             calls.append(options)
             return {"count": 0, "results": [], "applied_filters": options}
 
