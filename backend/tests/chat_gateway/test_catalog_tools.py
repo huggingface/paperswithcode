@@ -314,7 +314,9 @@ def test_gateway_search_forwards_the_publication_date_range(monkeypatch):
             calls.append((args, options))
             return {"results": []}
 
-    monkeypatch.setattr("backend.services.chat_gateway_service.PaperService", Service)
+    monkeypatch.setattr(
+        "backend.services.chat_gateway_service.PaperRetrievalService", Service
+    )
 
     ChatGatewayService("db", SimpleNamespace()).catalog(
         "search",

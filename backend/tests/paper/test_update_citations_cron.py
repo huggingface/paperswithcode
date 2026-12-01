@@ -77,8 +77,8 @@ def test_steady_share_covers_the_cycle_with_headroom():
     job = _job()
     job.update_threshold_days = 7
     job.steady_rate_headroom = 1.2
-    job.paper_service = Mock()
-    job.paper_service.get_citation_refreshable_count.return_value = 115_283
+    job.citations = Mock()
+    job.citations.count_refreshable.return_value = 115_283
 
     assert job.steady_papers_per_run() == 824
 
@@ -260,8 +260,8 @@ def test_rate_limit_does_not_retry_beyond_deadline(monkeypatch):
 
 def test_batch_write_retries_once_after_dropped_connection():
     job = _job()
-    job.paper_service = Mock()
-    job.paper_service.update_citation_counts_batch.side_effect = [
+    job.citations = Mock()
+    job.citations.update_batch.side_effect = [
         MODULE.DatabaseError("SSL connection has been closed unexpectedly"),
         {"updated": 1, "failed": 0},
     ]
@@ -269,16 +269,14 @@ def test_batch_write_retries_once_after_dropped_connection():
 
     job.update_citations_batch([result])
 
-    assert job.paper_service.update_citation_counts_batch.call_count == 2
+    assert job.citations.update_batch.call_count == 2
     assert job.stats["citations_updated"] == 1
 
 
 def test_batch_write_raises_when_retry_also_fails():
     job = _job()
-    job.paper_service = Mock()
-    job.paper_service.update_citation_counts_batch.side_effect = MODULE.DatabaseError(
-        "down"
-    )
+    job.citations = Mock()
+    job.citations.update_batch.side_effect = MODULE.DatabaseError("down")
     result = MODULE.CitationResult(1, "2601.00001", "One", 3, "s2", True)
 
     try:
@@ -287,4 +285,4 @@ def test_batch_write_raises_when_retry_also_fails():
         pass
     else:
         raise AssertionError("second failure must propagate")
-    assert job.paper_service.update_citation_counts_batch.call_count == 2
+    assert job.citations.update_batch.call_count == 2

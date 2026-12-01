@@ -10,7 +10,6 @@ This service handles all paper-related operations, including:
 
 import hashlib
 import logging
-import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence
 from sqlalchemy.orm import Session
@@ -33,9 +32,6 @@ from backend.models.database import (
     PaperAuthor as DBPaperAuthor,
 )
 from backend.services.thumbnail_service import (
-    ThumbnailService,
-    build_custom_thumbnail_url,
-    build_external_thumbnail_filename,
     build_thumbnail_filename,
     build_thumbnail_url,
 )
@@ -44,9 +40,7 @@ from backend.models.papers import (
     PaperFeedScope,
     Papers,
     PaperSummary,
-    PaperSearchResults,
     PaperSearchFeedResults,
-    RelatedPaperRecommendation,
     RepositoryTrendingPaper,
     RepositoryTrendingRepository,
     RepositoryTrendingScore,
@@ -55,27 +49,20 @@ from backend.models.papers import (
     PaperVersions,
     TaskSummary,
     VersionComparison,
-    HfArtifactSummary,
 )
 from backend.utils.urls import (
     get_arxiv_abs_url,
-    get_paper_abs_url,
-    get_paper_pdf_url,
-    get_paper_route_identifier,
     get_paper_url,
 )
 from backend.utils.exceptions import (
     PaperNotFoundError,
     DatabaseError,
-    ThumbnailGenerationError,
 )
 from backend.config import get_settings
 from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.paper_list_query import PaperListQuery
 from backend.services.paper_feed_executor import PaperFeedExecutor, GENERAL_ORDERING
-from backend.services.paper_citation_refresh_service import PaperCitationRefreshService
-from backend.services.paper_seo_service import build_paper_seo_document
-from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
+from backend.services.paper_presenter import PaperPresenter
 from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_version_refresh_service import (
     ArxivPaperRefreshResult,
@@ -116,7 +103,8 @@ class PaperService:
     def __init__(self, db: Session):
         self.db = db
         self.settings = get_settings()
-        self._thumbnail_service: Optional[ThumbnailService] = None
+        self.presenter = PaperPresenter(db)
+        self.retrieval = PaperRetrievalService(db, self.settings)
 
     @staticmethod
     def _get_published_after_for_time_window(
@@ -134,128 +122,6 @@ class PaperService:
         if time_window == "all_time":
             return None
         raise ValueError(f"Unsupported time window: {time_window}")
-
-    def _get_thumbnail_service(self) -> ThumbnailService:
-        if self._thumbnail_service is None:
-            self._thumbnail_service = ThumbnailService()
-        return self._thumbnail_service
-
-    def _resolve_thumbnail_url(self, db_paper: DBPaper) -> Optional[str]:
-        """Return the public thumbnail URL for a paper row."""
-        if db_paper.thumbnail_url:
-            return db_paper.thumbnail_url
-        if db_paper.source == "arxiv" and db_paper.arxiv_id:
-            filename = build_thumbnail_filename(
-                db_paper.arxiv_id, db_paper.version or "v1"
-            )
-            thumbnail_service = self._get_thumbnail_service()
-            try:
-                thumbnail_path = thumbnail_service.get_local_thumbnail_path(filename)
-            except ThumbnailGenerationError:
-                return None
-            if thumbnail_path:
-                return build_thumbnail_url(filename)
-        if db_paper.source == "external":
-            filename = build_external_thumbnail_filename(db_paper.id)
-            if self._get_thumbnail_service().get_local_custom_thumbnail_path(filename):
-                return build_custom_thumbnail_url(filename)
-        return None
-
-    def hydrate_cards(
-        self,
-        db_papers: Sequence[DBPaper],
-        *,
-        include_resources: bool = False,
-        repository_limit: int | None = None,
-    ) -> list[Paper]:
-        """Hydrate paper rows with the relations rendered by card surfaces."""
-        papers = list(db_papers)
-        paper_ids = [paper.id for paper in papers]
-        loader = PaperRelationLoader(self.db)
-        relations = loader.load_cards(paper_ids)
-        if include_resources:
-            loader.load_resources(paper_ids, relations, repository_limit)
-        return [self._to_api_paper(paper, relations) for paper in papers]
-
-    def hydrate_details(
-        self,
-        db_papers: Sequence[DBPaper],
-        *,
-        include_resources: bool = False,
-    ) -> list[Paper]:
-        """Hydrate paper rows with card and detail-only relations."""
-        papers = list(db_papers)
-        paper_ids = [paper.id for paper in papers]
-        loader = PaperRelationLoader(self.db)
-        relations = loader.load_details(paper_ids)
-        if include_resources:
-            loader.load_resources(paper_ids, relations)
-            loader.load_linked_hf_artifacts(paper_ids, relations)
-        hydrated = [self._to_api_paper(paper, relations) for paper in papers]
-        for paper in hydrated:
-            route_identifier = get_paper_route_identifier(
-                paper.source, paper.arxiv_id, int(paper.id)
-            )
-            paper.page_title = build_paper_seo_document(
-                paper, route_identifier
-            ).search_title
-        return hydrated
-
-    _HF_KIND_TO_PATH = {"model": "models", "dataset": "datasets", "space": "spaces"}
-
-    @staticmethod
-    def _build_hf_artifact_summary(
-        db_paper: DBPaper,
-        junction_counts: Dict[str, int],
-    ) -> Optional[HfArtifactSummary]:
-        """
-        Build the compact HF artifact summary used by feed cards.
-
-        Counts combine the normalized junction-table artifacts (populated by the
-        HF cron, authoritative for ArXiv papers) with any explicit URL arrays on
-        the paper (used by `source='external'` rows). The winning category is the
-        most populated kind, with a deterministic tie-break: model > dataset >
-        space.
-        """
-        explicit = {
-            "model": db_paper.hf_models or [],
-            "dataset": db_paper.hf_datasets or [],
-            "space": db_paper.hf_spaces or [],
-        }
-        counts = {
-            kind: max(junction_counts.get(kind, 0), len(explicit[kind]))
-            for kind in ("model", "dataset", "space")
-        }
-
-        if not any(counts.values()):
-            return None
-
-        best_kind = max(
-            ("model", "dataset", "space"),
-            key=lambda kind: counts[kind],
-        )
-        best_count = counts[best_kind]
-
-        path = PaperService._HF_KIND_TO_PATH[best_kind]
-        if db_paper.arxiv_id:
-            if best_kind == "space":
-                canonical = re.sub(r"v\d+$", "", db_paper.arxiv_id.strip())
-                best_url = f"https://huggingface.co/papers/{canonical}"
-            else:
-                best_url = (
-                    f"https://huggingface.co/{path}?other=arxiv:{db_paper.arxiv_id}"
-                )
-        else:
-            best_url = explicit[best_kind][0] if explicit[best_kind] else None
-
-        return HfArtifactSummary(
-            model_count=counts["model"],
-            dataset_count=counts["dataset"],
-            space_count=counts["space"],
-            best_kind=best_kind,
-            best_count=best_count,
-            best_url=best_url,
-        )
 
     def get_linked_hf_artifact_urls(self, paper_id: int) -> dict[str, list[str]]:
         """Return normalized Hub links ordered by kind and popularity."""
@@ -286,145 +152,6 @@ class PaperService:
             result[fields[kind]].append(url)
         return result
 
-    def _to_api_paper(
-        self,
-        db_paper: DBPaper,
-        relations: PaperRelations,
-    ) -> Paper:
-        """Convert one database paper using an already-loaded projection."""
-        authors = relations.authors.get(db_paper.id, [])
-        author_links = relations.author_links.get(db_paper.id, [])
-
-        url_abs = get_paper_abs_url(
-            db_paper.source,
-            db_paper.arxiv_id,
-            db_paper.version,
-            db_paper.source_url,
-        )
-        url_pdf = get_paper_pdf_url(
-            db_paper.source, db_paper.arxiv_id, db_paper.version
-        )
-
-        thumbnail_url = self._resolve_thumbnail_url(db_paper)
-
-        tasks = relations.tasks.get(db_paper.id) or None
-        methods = relations.methods.get(db_paper.id) or None
-        introduced_benchmarks = relations.introduced_benchmarks.get(db_paper.id) or None
-        introduced_frameworks = relations.introduced_frameworks.get(db_paper.id) or None
-        predecessor_papers = relations.predecessor_papers.get(db_paper.id) or None
-        successor_papers = relations.successor_papers.get(db_paper.id) or None
-        organizations = relations.organizations.get(db_paper.id) or None
-        leaderboard_ranks = relations.leaderboard_ranks.get(db_paper.id) or None
-        linked_conference = relations.conferences.get(db_paper.id)
-        hf_artifact_summary = self._build_hf_artifact_summary(
-            db_paper,
-            relations.hf_artifact_counts.get(db_paper.id) or {},
-        )
-        repositories = relations.repositories.get(db_paper.id) or None
-        has_official_implementation, code_repository_count = (
-            relations.repository_coverage.get(db_paper.id, (False, 0))
-        )
-        project_pages = relations.project_pages.get(db_paper.id) or None
-        x_threads = relations.x_threads.get(db_paper.id) or None
-
-        paper_data = {
-            "id": str(db_paper.id),
-            "arxiv_id": db_paper.arxiv_id,
-            "source": db_paper.source,
-            "source_url": db_paper.source_url,
-            "url_abs": url_abs,
-            "url_pdf": url_pdf,
-            "thumbnail_url": thumbnail_url,
-            "title": db_paper.title,
-            "abstract": db_paper.abstract or "",
-            "authors": authors,
-            "author_links": author_links,
-            "published": db_paper.date_published,
-            "conference": db_paper.conference,
-            "conference_url_abs": db_paper.conference_url_abs,
-            "conference_url_pdf": db_paper.conference_url_pdf,
-            "proceeding": db_paper.proceeding,
-            "conference_slug": linked_conference.slug if linked_conference else None,
-            "conference_name": linked_conference.name if linked_conference else None,
-            "version": db_paper.version,
-            "is_latest_version": db_paper.is_latest_version,
-            "citation_count": db_paper.citation_count,
-            "semantic_scholar_id": db_paper.semantic_scholar_id,
-            "citation_updated_at": db_paper.citation_updated_at,
-            "primary_category": db_paper.primary_category,
-            "all_categories": db_paper.all_categories or [],
-            "urls_extracted": db_paper.urls_extracted,
-            "tldr": db_paper.tldr,
-            "suggested_questions": relations.suggested_questions.get(db_paper.id),
-            "evaluated_benchmarks": relations.evaluated_benchmarks.get(db_paper.id),
-            "abstract_mentions": relations.abstract_mentions.get(db_paper.id),
-            "num_pages": db_paper.num_pages,
-            "document_type": db_paper.document_type,
-            "hf_models": db_paper.hf_models or [],
-            "hf_datasets": db_paper.hf_datasets or [],
-            "hf_spaces": db_paper.hf_spaces or [],
-            "hf_artifact_summary": hf_artifact_summary,
-            "linked_hf_artifacts": relations.linked_hf_artifacts.get(db_paper.id),
-            "has_official_implementation": has_official_implementation,
-            "code_repository_count": code_repository_count,
-            "repositories": repositories,
-            "project_pages": project_pages,
-            "x_threads": x_threads,
-            "tasks": tasks,
-            "methods": methods,
-            "introduced_benchmarks": introduced_benchmarks,
-            "introduced_frameworks": introduced_frameworks,
-            "predecessor_papers": predecessor_papers,
-            "successor_papers": successor_papers,
-            "organizations": organizations,
-            "leaderboard_ranks": leaderboard_ranks,
-        }
-
-        return Paper(**paper_data)
-
-    def _to_api_paper_summary(
-        self,
-        db_paper: DBPaper,
-        relations: PaperRelations,
-    ) -> PaperSummary:
-        """Convert one database paper using an already-loaded card projection."""
-        url_abs = get_paper_abs_url(
-            db_paper.source,
-            db_paper.arxiv_id,
-            db_paper.version,
-            db_paper.source_url,
-        )
-
-        thumbnail_url = self._resolve_thumbnail_url(db_paper)
-        has_official_implementation, code_repository_count = (
-            relations.repository_coverage.get(db_paper.id, (False, 0))
-        )
-
-        return PaperSummary(
-            id=str(db_paper.id),
-            title=db_paper.title,
-            arxiv_id=db_paper.arxiv_id,
-            source=db_paper.source,
-            source_url=db_paper.source_url,
-            authors=relations.authors.get(db_paper.id, []),
-            published=db_paper.date_published,
-            url_abs=url_abs,
-            citation_count=db_paper.citation_count,
-            thumbnail_url=thumbnail_url,
-            has_official_implementation=has_official_implementation,
-            code_repository_count=code_repository_count,
-        )
-
-    def _convert_db_papers_to_summaries(
-        self, db_papers: Sequence[DBPaper]
-    ) -> list[PaperSummary]:
-        """Hydrate lightweight paper summaries in a bounded relation batch."""
-        papers = list(db_papers)
-        relations = PaperRelationLoader(self.db).load_cards(
-            [paper.id for paper in papers]
-        )
-        return [self._to_api_paper_summary(paper, relations) for paper in papers]
-
     def get_paper_by_id(self, paper_id: int, include_resources: bool = False) -> Paper:
         """
         Get a paper by its database ID.
@@ -445,7 +172,7 @@ class PaperService:
             if not db_paper:
                 raise PaperNotFoundError(f"Paper with ID {paper_id} not found")
 
-            return self.hydrate_details(
+            return self.presenter.hydrate_details(
                 [db_paper], include_resources=include_resources
             )[0]
 
@@ -496,14 +223,6 @@ class PaperService:
 
         return self.get_paper_by_id(paper_id, include_resources=include_resources)
 
-    def _resolve_db_paper_by_id_or_arxiv(self, identifier: str) -> DBPaper:
-        """Resolve the route identifier to its canonical database row."""
-        resolved = self.get_paper_by_id_or_arxiv(identifier, include_resources=False)
-        paper = self.db.query(DBPaper).filter(DBPaper.id == int(resolved.id)).first()
-        if paper is None:
-            raise PaperNotFoundError(f"No paper found for identifier '{identifier}'")
-        return paper
-
     def get_paper_by_arxiv_id(
         self,
         arxiv_id: str,
@@ -540,7 +259,7 @@ class PaperService:
                     f"Paper with ArXiv ID {arxiv_id}{version_text} not found"
                 )
 
-            return self.hydrate_details(
+            return self.presenter.hydrate_details(
                 [db_paper], include_resources=include_resources
             )[0]
 
@@ -1139,7 +858,7 @@ class PaperService:
                 build_thumbnail_filename(arxiv_id, version or "v1")
             )
         if source == "external":
-            return self._get_thumbnail_service().get_external_thumbnail_url(paper_id)
+            return self.presenter.thumbnails().get_external_thumbnail_url(paper_id)
         return None
 
     _TRENDING_SQL_GITHUB = text(f"""
@@ -1484,54 +1203,6 @@ class PaperService:
                 raise
             raise DatabaseError(f"Error comparing paper versions: {str(e)}")
 
-    def _retrieval_service(self) -> PaperRetrievalService:
-        return PaperRetrievalService(
-            self.db,
-            settings=self.settings,
-            summary_factory=self._convert_db_papers_to_summaries,
-            paper_resolver=self._resolve_db_paper_by_id_or_arxiv,
-        )
-
-    def search_papers(
-        self,
-        query: str,
-        limit: int = 10,
-        mode: str | None = None,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-    ) -> List[PaperSummary]:
-        return self._retrieval_service().search_papers(
-            query,
-            limit,
-            mode=mode,
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-        )
-
-    def search_papers_page(
-        self,
-        query: str,
-        page: int = 1,
-        page_size: int = 10,
-        mode: str | None = None,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        source: str | None = None,
-    ) -> PaperSearchResults:
-        return self._retrieval_service().search_papers_page(
-            query,
-            page,
-            page_size,
-            mode=mode,
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-            source=source,
-        )
-
     def search_papers_feed(
         self,
         query: str,
@@ -1545,7 +1216,7 @@ class PaperService:
         has_hf_artifacts: bool = False,
     ) -> PaperSearchFeedResults:
         """Hydrate one page from a fixed, relevance-selected top-100 pool."""
-        retrieval = self._retrieval_service()
+        retrieval = self.retrieval
         pool = retrieval.search_db_papers(
             query,
             101,
@@ -1577,7 +1248,7 @@ class PaperService:
         start = (page - 1) * page_size
         end = start + page_size
         page_rows = pool[start:end]
-        results = self.hydrate_cards(page_rows, include_resources=True)
+        results = self.presenter.hydrate_cards(page_rows, include_resources=True)
         exhausted = end >= len(pool)
         applied_filters = {
             name: value
@@ -1615,11 +1286,6 @@ class PaperService:
             exhausted=exhausted,
         )
 
-    def get_related_papers(
-        self, paper_identifier: str, limit: int = 4
-    ) -> list[RelatedPaperRecommendation]:
-        return self._retrieval_service().get_related_papers(paper_identifier, limit)
-
     def get_recent_papers(self, limit: int = 10) -> List[PaperSummary]:
         """
         Get recently published papers.
@@ -1640,7 +1306,7 @@ class PaperService:
                 .all()
             )
 
-            return self._convert_db_papers_to_summaries(db_papers)
+            return self.presenter.summaries(db_papers)
 
         except SQLAlchemyError as e:
             raise DatabaseError(f"Error fetching recent papers: {str(e)}") from e
@@ -1692,9 +1358,6 @@ class PaperService:
         except SQLAlchemyError as e:
             raise DatabaseError(f"Error fetching paper statistics: {str(e)}") from e
 
-    async def update_citation_counts(self, limit: int = 100) -> Dict[str, Any]:
-        return await PaperCitationRefreshService(self.db).update_citation_counts(limit)
-
     async def search_papers_with_semantic_scholar(
         self, query: str, limit: int = 10
     ) -> List[PaperSummary]:
@@ -1711,7 +1374,7 @@ class PaperService:
         Returns:
             List of paper summaries with enhanced citation-based ranking
         """
-        local_results = self.search_papers(query, limit)
+        local_results = self.retrieval.search_papers(query, limit)
 
         if len(local_results) >= limit:
             return local_results
@@ -1746,7 +1409,7 @@ class PaperService:
 
                     supplemental_papers.append(db_paper)
 
-        supplemental_results = self._convert_db_papers_to_summaries(supplemental_papers)
+        supplemental_results = self.presenter.summaries(supplemental_papers)
         all_results = local_results + supplemental_results
         return all_results[:limit]
 
@@ -1869,31 +1532,3 @@ class PaperService:
         except Exception as e:
             print(f"Error in batch processing: {e}")
             return stats
-
-    def get_papers_needing_citation_update_count(self, threshold_days: int = 7) -> int:
-        return PaperCitationRefreshService(self.db).count_pending(threshold_days)
-
-    def get_papers_needing_citation_update_chunk(
-        self, offset: int, limit: int, threshold_days: int = 7
-    ) -> List[Dict[str, Any]]:
-        return PaperCitationRefreshService(self.db).pending_chunk(
-            offset, limit, threshold_days
-        )
-
-    def get_citation_refreshable_count(self) -> int:
-        return PaperCitationRefreshService(self.db).count_refreshable()
-
-    def get_papers_for_early_citation_refresh(
-        self, limit: int, threshold_days: int = 7
-    ) -> List[Dict[str, Any]]:
-        return PaperCitationRefreshService(self.db).refresh_ahead_chunk(
-            limit, threshold_days
-        )
-
-    def update_citation_counts_batch(
-        self, citation_updates: List[Dict[str, Any]]
-    ) -> Dict[str, int]:
-        return PaperCitationRefreshService(self.db).update_batch(citation_updates)
-
-    def get_citation_statistics(self) -> Dict[str, Any]:
-        return PaperCitationRefreshService(self.db).statistics()

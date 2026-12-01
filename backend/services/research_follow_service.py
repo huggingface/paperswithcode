@@ -775,7 +775,7 @@ def feed_entries(
         )
     }
     added_at = {str(row.id): row.created_at for row in rows}
-    papers = service.hydrate_cards(rows, include_resources=True)
+    papers = service.presenter.hydrate_cards(rows, include_resources=True)
     return [
         ResearchFeedEntry(
             **entries[

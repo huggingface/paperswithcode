@@ -181,7 +181,7 @@ class PaperFeedExecutor:
             count=count,
             next_page=page + 1 if page * page_size < count else None,
             previous_page=page - 1 if page > 1 else None,
-            results=self.papers.hydrate_cards(
+            results=self.papers.presenter.hydrate_cards(
                 rows,
                 include_resources=include_resources,
                 repository_limit=repository_limit,

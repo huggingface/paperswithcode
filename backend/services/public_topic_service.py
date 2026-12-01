@@ -205,7 +205,7 @@ def topic_papers(
     else:
         query = service.apply_scoped_trending_order(query)
     rows = query.offset(offset).limit(limit).all()
-    return service.hydrate_cards(rows, include_resources=True)
+    return service.presenter.hydrate_cards(rows, include_resources=True)
 
 
 def bubbles(db: Session, now: datetime) -> list[TopicBubble]:

@@ -7,6 +7,7 @@ from typing import Iterable, Sequence
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.services.paper_presenter import PaperPresenter
 from backend.models.database import Paper as DBPaper
 from backend.models.papers import (
     Paper,
@@ -14,7 +15,6 @@ from backend.models.papers import (
     PaperReferenceQuery,
     ResolvedPaperReference,
 )
-from backend.services.paper_service import PaperService
 from backend.utils.urls import normalize_paper_route_identifier, validate_arxiv_id
 
 MIN_TITLE_FINGERPRINT_LENGTH = 12
@@ -134,5 +134,5 @@ class PaperReferenceService:
         unique = {int(paper.id): paper for paper in papers}
         if not unique:
             return {}
-        hydrated = PaperService(self.db).hydrate_details(list(unique.values()))
+        hydrated = PaperPresenter(self.db).hydrate_details(list(unique.values()))
         return {int(paper.id): paper for paper in hydrated}

@@ -61,6 +61,8 @@ from backend.services.paper_service import (
     PaperService,
 )
 from backend.services.method_service import MethodService
+from backend.services.paper_citation_refresh_service import PaperCitationRefreshService
+from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_reference_service import PaperReferenceService
 from backend.services.paper_trending_rank_service import with_trending_rank
 from backend.services.x_trending_service import XTrendingService
@@ -428,10 +430,9 @@ def search_papers(
     `next_page` until it is null.
     """
     selected_fields = parse_result_fields(fields, PaperSummary)
-    service = PaperService(db)
     return select_result_fields(
         cap_next_page(
-            service.search_papers_page(
+            PaperRetrievalService(db).search_papers_page(
                 q,
                 page,
                 page_size,
@@ -545,7 +546,7 @@ def get_related_papers(
     db: Session = Depends(get_database_session),
 ):
     """Return latest-version recommendations without synchronous model inference."""
-    return PaperService(db).get_related_papers(paper_id, limit)
+    return PaperRetrievalService(db).get_related_papers(paper_id, limit)
 
 
 @router.get("/papers/stats", summary="Get paper statistics")
@@ -1141,8 +1142,7 @@ async def update_citation_counts(
 
     Returns statistics about the update process.
     """
-    service = PaperService(db)
-    return await service.update_citation_counts(limit)
+    return await PaperCitationRefreshService(db).update_citation_counts(limit)
 
 
 @router.get(
