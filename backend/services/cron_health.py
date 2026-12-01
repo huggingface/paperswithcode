@@ -13,7 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from posixpath import basename
 from typing import Any, Callable, Dict, List, Literal, Optional, TypedDict
 
 import psycopg2
@@ -26,14 +25,10 @@ from backend.services.cron_artifact_health import enrichment_snapshot_metrics
 
 WORKFLOWS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 SCRIPTS_DIR = WORKFLOWS_DIR / "scripts"
-GITHUB_REPOSITORY = "huggingface/paperswithcode"
-WORKFLOW_STATUS_CACHE_SECONDS = 60
-WORKFLOW_RUN_BATCH_PAGES = 3
 MAX_LAUNCHER_EVIDENCE_BYTES = 1024 * 1024
 MAX_LAUNCHER_HISTORY_BYTES = 4 * 1024 * 1024
 LAUNCHER_HISTORY_HOURS = 24
 MAX_SCHEDULE_STATE_BYTES = 4096
-_WORKFLOW_STATUS_CACHE: Dict[tuple[str, str], tuple[float, Dict[str, Any]]] = {}
 logger = logging.getLogger(__name__)
 
 HealthStatus = Literal["healthy", "running", "unknown", "degraded", "broken", "stuck"]
@@ -665,35 +660,6 @@ def fetch_autonomous_cron_output() -> Dict[str, Any]:
     }
 
 
-def _gh_json(args: list[str], timeout: int = 10) -> tuple[Any, Optional[str]]:
-    env = os.environ.copy()
-    github_token = get_settings().github_token
-    if github_token:
-        env["GH_TOKEN"] = github_token
-    env["GH_REPO"] = GITHUB_REPOSITORY
-
-    try:
-        result = subprocess.run(
-            ["gh", *args],
-            capture_output=True,
-            check=False,
-            env=env,
-            text=True,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, subprocess.SubprocessError) as exc:
-        return None, str(exc)
-
-    if result.returncode != 0:
-        message = (result.stderr or result.stdout or "gh command failed").strip()
-        return None, message
-
-    try:
-        return json.loads(result.stdout), None
-    except json.JSONDecodeError as exc:
-        return None, f"failed to parse gh JSON: {exc}"
-
-
 def _sanitized_adapter_error(value: object, adapter: str) -> str:
     message = str(value).lower()
     if any(token in message for token in ("auth", "credential", "401", "403")):
@@ -719,146 +685,6 @@ def _sanitized_job_error(value: object, job_id: str) -> str:
     if "not readable by the backend" in lowered:
         return f"{job_id} log directory is not readable by the backend"
     return f"{job_id} latest run failed"
-
-
-def fetch_workflow_status(
-    workflow_file: str,
-    expected_jobs: tuple[str, ...] = (),
-) -> Dict[str, Any]:
-    """Fetch the latest GitHub Actions run for a workflow.
-
-    This is best-effort: authentication or network failures should not hide fresh
-    database writes, but when available the signal catches broken orchestration
-    around jobs such as URL extraction's select/discover/persist pipeline.
-    """
-
-    cache_key = (workflow_file, "combined")
-    cached = _WORKFLOW_STATUS_CACHE.get(cache_key)
-    now = time.monotonic()
-    if cached and now - cached[0] < WORKFLOW_STATUS_CACHE_SECONDS:
-        return dict(cached[1])
-
-    def recent_runs(event: str) -> tuple[list[Dict[str, Any]], Optional[str]]:
-        event_key = (workflow_file, event)
-        event_cached = _WORKFLOW_STATUS_CACHE.get(event_key)
-        if event_cached and now - event_cached[0] < WORKFLOW_STATUS_CACHE_SECONDS:
-            return list(event_cached[1].get("runs") or []), event_cached[1].get("error")
-        payload, event_error = _gh_json(
-            [
-                "run",
-                "list",
-                "--workflow",
-                workflow_file,
-                "--limit",
-                "10",
-                "--event",
-                event,
-                "--json",
-                "databaseId,status,conclusion,createdAt,updatedAt,event,headBranch",
-            ],
-            timeout=8,
-        )
-        cached_payload = {"runs": payload or [], "error": event_error}
-        _WORKFLOW_STATUS_CACHE[event_key] = (now, cached_payload)
-        return list(payload or []), event_error
-
-    scheduled_payload, error = recent_runs("schedule")
-    if error:
-        status = {
-            "available": False,
-            "workflow_file": workflow_file,
-            "error": _sanitized_adapter_error(error, "GitHub Actions"),
-        }
-        _WORKFLOW_STATUS_CACHE[cache_key] = (now, status)
-        return status
-
-    manual_payload, manual_error = recent_runs("workflow_dispatch")
-    list_payload = [*scheduled_payload, *manual_payload]
-    list_payload.sort(key=lambda run: run.get("createdAt") or "", reverse=True)
-
-    if not list_payload:
-        status = {
-            "available": True,
-            "workflow_file": workflow_file,
-            "status": "unknown",
-            "conclusion": None,
-            "error": "no workflow runs found",
-        }
-        _WORKFLOW_STATUS_CACHE[cache_key] = (now, status)
-        return status
-
-    scheduled_runs = list(scheduled_payload)
-    manual_runs = list(manual_payload)
-    active_runs = [
-        run for run in list_payload if run.get("status") not in {None, "", "completed"}
-    ]
-    latest = scheduled_runs[0] if scheduled_runs else list_payload[0]
-    run_id = latest.get("databaseId")
-    view_payload = latest
-    if run_id and len(expected_jobs) > 1:
-        fetched_view, view_error = _gh_json(
-            [
-                "run",
-                "view",
-                str(run_id),
-                "--json",
-                "status,conclusion,createdAt,updatedAt,event,headBranch,jobs",
-            ],
-            timeout=10,
-        )
-        if view_error:
-            view_payload = {
-                **latest,
-                "view_error": _sanitized_adapter_error(
-                    view_error, "GitHub Actions job"
-                ),
-            }
-        elif isinstance(fetched_view, dict):
-            view_payload = {**latest, **fetched_view}
-
-    jobs = view_payload.get("jobs") or []
-    expected = set(expected_jobs)
-    relevant_jobs = [job for job in jobs if not expected or job.get("name") in expected]
-    failed_jobs = [
-        job.get("name")
-        for job in relevant_jobs
-        if job.get("conclusion") not in {None, "", "success", "skipped"}
-    ]
-    running_jobs = [
-        job.get("name")
-        for job in relevant_jobs
-        if job.get("status") not in {None, "", "completed"}
-    ]
-
-    status = {
-        "available": True,
-        "workflow_file": workflow_file,
-        "run_id": run_id,
-        "status": view_payload.get("status"),
-        "conclusion": view_payload.get("conclusion"),
-        "created_at": view_payload.get("createdAt"),
-        "updated_at": view_payload.get("updatedAt"),
-        "event": view_payload.get("event"),
-        "head_branch": view_payload.get("headBranch"),
-        "failed_jobs": [name for name in failed_jobs if name],
-        "running_jobs": [name for name in running_jobs if name],
-        "job_conclusions": {
-            job.get("name"): job.get("conclusion")
-            for job in relevant_jobs
-            if job.get("name")
-        },
-        "view_error": view_payload.get("view_error"),
-        "manual_query_error": (
-            _sanitized_adapter_error(manual_error, "GitHub Actions manual-run")
-            if manual_error
-            else None
-        ),
-        "scheduled_run": scheduled_runs[0] if scheduled_runs else None,
-        "manual_run": manual_runs[0] if manual_runs else None,
-        "active_run": active_runs[0] if active_runs else None,
-    }
-    _WORKFLOW_STATUS_CACHE[cache_key] = (now, status)
-    return status
 
 
 def _systemd_show(unit: str, requested: str) -> Optional[Dict[str, str]]:
@@ -1089,7 +915,6 @@ def _execution_health(
     *,
     running: bool,
     log_status: Dict[str, Any],
-    workflow_status: Dict[str, Any],
     systemd_status: Optional[Dict[str, Any]],
     schedule_enabled: bool | None,
     now: datetime,
@@ -1127,234 +952,161 @@ def _execution_health(
         }
 
     grace = timedelta(minutes=job.schedule_grace_minutes)
-    if job.scheduler == "systemd":
-        evidence = systemd_status or {}
-        if schedule_enabled is False:
-            duty_name = (
-                "autonomous submission review"
-                if job.id == "review_submissions"
-                else job.display_name
-            )
-            if not evidence.get("available"):
-                return {
-                    **base,
-                    "status": "unknown",
-                    "applicable": False,
-                    "reason": (
-                        "cannot verify disabled scheduler state because systemd "
-                        "evidence is unavailable"
-                    ),
-                }
-            if (
-                evidence.get("enabled")
-                or evidence.get("timer_active")
-                or evidence.get("service_active")
-                or running
-            ):
-                return {
-                    **base,
-                    "status": "broken",
-                    "applicable": False,
-                    "reason": (
-                        f"{duty_name} timer is active while disabled by configuration"
-                    ),
-                }
-            return {
-                **base,
-                "status": "healthy",
-                "applicable": False,
-                "reason": f"{duty_name} is disabled by configuration",
-            }
+    evidence = systemd_status or {}
+    if schedule_enabled is False:
+        duty_name = (
+            "autonomous submission review"
+            if job.id == "review_submissions"
+            else job.display_name
+        )
         if not evidence.get("available"):
             return {
                 **base,
                 "status": "unknown",
-                "reason": "systemd timer evidence is unavailable",
-            }
-        base.update(
-            last_started_at=to_iso8601(evidence.get("last_started_at")),
-            last_completed_at=to_iso8601(evidence.get("last_completed_at")),
-            next_expected_at=to_iso8601(evidence.get("next_trigger_at"))
-            or base["next_expected_at"],
-        )
-        if not evidence.get("enabled") or not evidence.get("timer_active"):
-            return {
-                **base,
-                "status": "broken",
-                "reason": "systemd timer is disabled or inactive",
-            }
-        if evidence.get("service_active") or running:
-            age = _minutes_since(evidence.get("last_started_at"), now=now)
-            if age is not None and age > job.expected_runtime_minutes:
-                return {
-                    **base,
-                    "status": "stuck",
-                    "reason": f"systemd service exceeded its {job.expected_runtime_minutes}m runtime budget",
-                }
-            return {**base, "status": "running", "reason": "systemd service is active"}
-        if evidence.get("service_start_queued"):
-            queue_budget = job.expected_runtime_minutes + job.schedule_grace_minutes
-            queue_age = _minutes_since(evidence.get("queued_since_at"), now=now)
-            if queue_age is None:
-                return {
-                    **base,
-                    "status": "unknown",
-                    "reason": (
-                        "systemd start is queued but its queue age is unavailable"
-                    ),
-                }
-            if queue_age > queue_budget:
-                return {
-                    **base,
-                    "status": "stuck",
-                    "reason": (
-                        "systemd start remained queued beyond its "
-                        f"{queue_budget}m budget"
-                    ),
-                }
-            return {
-                **base,
-                "status": "running",
-                "reason": "systemd start is queued",
-            }
-        if evidence.get("service_result") not in {None, "", "success"} or evidence.get(
-            "exec_main_status"
-        ) not in {None, 0}:
-            return {
-                **base,
-                "status": "broken",
-                "reason": "latest systemd service invocation failed",
-            }
-        completed = _parse_log_timestamp(evidence.get("last_completed_at"))
-        if completed is None and (persistent := evidence.get("persistent_execution")):
-            base.update(
-                last_started_at=to_iso8601(persistent.get("started_at")),
-                last_completed_at=to_iso8601(persistent.get("completed_at")),
-                evidence_source=persistent.get("source"),
-            )
-            if persistent.get("status") == "failed":
-                return {
-                    **base,
-                    "status": "broken",
-                    "reason": "persistent execution evidence reports failure",
-                }
-            completed = _parse_log_timestamp(persistent.get("completed_at"))
-        if completed is None and previous_expected:
-            boot_started = _parse_log_timestamp(evidence.get("boot_started_at"))
-            last_trigger = _parse_log_timestamp(evidence.get("last_trigger_at"))
-            if (
-                boot_started is not None
-                and previous_expected < boot_started
-                and last_trigger is not None
-                and last_trigger < boot_started
-            ):
-                return {
-                    **base,
-                    "status": "unknown",
-                    "reason": (
-                        "pre-reboot systemd slot lacks persistent terminal evidence"
-                    ),
-                }
-        if previous_expected and (
-            completed is None or completed < previous_expected - grace
-        ):
-            activated = _parse_log_timestamp(evidence.get("timer_activated_at"))
-            if (
-                activated is not None
-                and previous_expected < activated
-                and not evidence.get("last_trigger_at")
-            ):
-                return {
-                    **base,
-                    "status": "healthy",
-                    "reason": (
-                        "timer enabled after the last scheduled slot; "
-                        "first systemd invocation pending"
-                    ),
-                }
-            late = now > previous_expected + grace
-            return {
-                **base,
-                "status": "broken" if late else "degraded",
+                "applicable": False,
                 "reason": (
-                    "expected systemd invocation is overdue"
-                    if late
-                    else "waiting for expected systemd invocation"
+                    "cannot verify disabled scheduler state because systemd "
+                    "evidence is unavailable"
+                ),
+            }
+        if (
+            evidence.get("enabled")
+            or evidence.get("timer_active")
+            or evidence.get("service_active")
+            or running
+        ):
+            return {
+                **base,
+                "status": "broken",
+                "applicable": False,
+                "reason": (
+                    f"{duty_name} timer is active while disabled by configuration"
                 ),
             }
         return {
             **base,
             "status": "healthy",
-            "reason": "systemd timer and latest service exit are healthy",
+            "applicable": False,
+            "reason": f"{duty_name} is disabled by configuration",
         }
-
-    evidence = workflow_status or {}
     if not evidence.get("available"):
         return {
             **base,
             "status": "unknown",
-            "reason": "GitHub Actions evidence is unavailable",
+            "reason": "systemd timer evidence is unavailable",
         }
-    scheduled = evidence.get("scheduled_run")
-    active = evidence.get("active_run")
-    if active and active.get("event") == "schedule":
-        started = _parse_log_timestamp(active.get("createdAt"))
-        base["last_started_at"] = to_iso8601(started)
-        if started and now - started > timedelta(minutes=job.expected_runtime_minutes):
+    base.update(
+        last_started_at=to_iso8601(evidence.get("last_started_at")),
+        last_completed_at=to_iso8601(evidence.get("last_completed_at")),
+        next_expected_at=to_iso8601(evidence.get("next_trigger_at"))
+        or base["next_expected_at"],
+    )
+    if not evidence.get("enabled") or not evidence.get("timer_active"):
+        return {
+            **base,
+            "status": "broken",
+            "reason": "systemd timer is disabled or inactive",
+        }
+    if evidence.get("service_active") or running:
+        age = _minutes_since(evidence.get("last_started_at"), now=now)
+        if age is not None and age > job.expected_runtime_minutes:
             return {
                 **base,
                 "status": "stuck",
-                "reason": f"scheduled workflow exceeded its {job.expected_runtime_minutes}m runtime budget",
+                "reason": f"systemd service exceeded its {job.expected_runtime_minutes}m runtime budget",
             }
-        return {**base, "status": "running", "reason": "scheduled workflow is active"}
-    if scheduled:
-        started = _parse_log_timestamp(scheduled.get("createdAt"))
-        completed = _parse_log_timestamp(scheduled.get("updatedAt"))
-        base.update(
-            last_started_at=to_iso8601(started), last_completed_at=to_iso8601(completed)
-        )
-        if scheduled.get("status") == "completed" and scheduled.get(
-            "conclusion"
-        ) not in {None, "", "success", "skipped"}:
+        return {**base, "status": "running", "reason": "systemd service is active"}
+    if evidence.get("service_start_queued"):
+        queue_budget = job.expected_runtime_minutes + job.schedule_grace_minutes
+        queue_age = _minutes_since(evidence.get("queued_since_at"), now=now)
+        if queue_age is None:
             return {
                 **base,
-                "status": "broken",
-                "reason": "latest scheduled workflow failed",
+                "status": "unknown",
+                "reason": ("systemd start is queued but its queue age is unavailable"),
             }
-        if scheduled.get("status") != "completed":
+        if queue_age > queue_budget:
             return {
                 **base,
-                "status": "running",
-                "reason": "scheduled workflow is active",
-            }
-        if previous_expected and (started is None or started < previous_expected):
-            late = now > previous_expected + grace
-            return {
-                **base,
-                "status": "broken" if late else "degraded",
+                "status": "stuck",
                 "reason": (
-                    "scheduled workflow is overdue"
-                    if late
-                    else "waiting for the scheduled workflow to start"
+                    f"systemd start remained queued beyond its {queue_budget}m budget"
                 ),
             }
         return {
             **base,
-            "status": "healthy",
-            "reason": "latest scheduled workflow completed successfully",
+            "status": "running",
+            "reason": "systemd start is queued",
         }
-
-    if previous_expected:
+    if evidence.get("service_result") not in {None, "", "success"} or evidence.get(
+        "exec_main_status"
+    ) not in {None, 0}:
+        return {
+            **base,
+            "status": "broken",
+            "reason": "latest systemd service invocation failed",
+        }
+    completed = _parse_log_timestamp(evidence.get("last_completed_at"))
+    if completed is None and (persistent := evidence.get("persistent_execution")):
+        base.update(
+            last_started_at=to_iso8601(persistent.get("started_at")),
+            last_completed_at=to_iso8601(persistent.get("completed_at")),
+            evidence_source=persistent.get("source"),
+        )
+        if persistent.get("status") == "failed":
+            return {
+                **base,
+                "status": "broken",
+                "reason": "persistent execution evidence reports failure",
+            }
+        completed = _parse_log_timestamp(persistent.get("completed_at"))
+    if completed is None and previous_expected:
+        boot_started = _parse_log_timestamp(evidence.get("boot_started_at"))
+        last_trigger = _parse_log_timestamp(evidence.get("last_trigger_at"))
+        if (
+            boot_started is not None
+            and previous_expected < boot_started
+            and last_trigger is not None
+            and last_trigger < boot_started
+        ):
+            return {
+                **base,
+                "status": "unknown",
+                "reason": (
+                    "pre-reboot systemd slot lacks persistent terminal evidence"
+                ),
+            }
+    if previous_expected and (
+        completed is None or completed < previous_expected - grace
+    ):
+        activated = _parse_log_timestamp(evidence.get("timer_activated_at"))
+        if (
+            activated is not None
+            and previous_expected < activated
+            and not evidence.get("last_trigger_at")
+        ):
+            return {
+                **base,
+                "status": "healthy",
+                "reason": (
+                    "timer enabled after the last scheduled slot; "
+                    "first systemd invocation pending"
+                ),
+            }
         late = now > previous_expected + grace
         return {
             **base,
             "status": "broken" if late else "degraded",
-            "reason": "no scheduled workflow run was found",
+            "reason": (
+                "expected systemd invocation is overdue"
+                if late
+                else "waiting for expected systemd invocation"
+            ),
         }
     return {
         **base,
-        "status": "unknown",
-        "reason": "scheduled workflow evidence is missing",
+        "status": "healthy",
+        "reason": "systemd timer and latest service exit are healthy",
     }
 
 
@@ -1395,7 +1147,6 @@ class OutputEvaluationContext:
 
     work: Dict[str, Any]
     db: Dict[str, Any]
-    workflow: Dict[str, Any]
     systemd: Dict[str, Any]
     now: datetime
     running: bool
@@ -1443,20 +1194,6 @@ def _conference_deadlines_contract(
             note + "; check the latest sweep's results and add editions by hand"
         ]
     return status, reasons + [note]
-
-
-def _workflow_output_contract(
-    status: str,
-    reasons: List[str],
-    context: OutputEvaluationContext,
-) -> tuple[str, List[str]]:
-    if status != "unknown":
-        return status, reasons
-    conclusion = context.workflow.get("conclusion")
-    completed = context.workflow.get("status") == "completed"
-    if completed and conclusion in {"success", "skipped"}:
-        return "healthy", ["workflow completed its job-owned output contract"]
-    return status, reasons
 
 
 def _paper_markdown_contract(
@@ -1820,7 +1557,6 @@ def _thumbnail_preload_contract(
     context: OutputEvaluationContext,
 ) -> tuple[str, List[str]]:
     work = context.work
-    status, reasons = _workflow_output_contract(status, reasons, context)
     failures = int(work.get("failed_downloads", 0) or 0)
     if failures:
         status = _worse_output(status, "degraded")
@@ -2223,14 +1959,17 @@ OUTPUT_POLICIES = {
     "organization_sync": OutputPolicy(_organization_contract),
     "organization_trending": OutputPolicy(_organization_contract),
     "backfill": OutputPolicy(_backfill_contract),
-    "thumbnail_preload": OutputPolicy(_thumbnail_preload_contract),
+    "thumbnail_preload": OutputPolicy(
+        _thumbnail_preload_contract,
+        accept_systemd_completion=True,
+    ),
     "thumbnail_mirror": OutputPolicy(
-        _workflow_output_contract,
+        lambda status, reasons, _context: (status, reasons),
         refresh_db_freshness=True,
         accept_systemd_completion=True,
     ),
     "weekly_linker": OutputPolicy(
-        _workflow_output_contract,
+        lambda status, reasons, _context: (status, reasons),
         accept_systemd_completion=True,
     ),
     "curation_thumbnails": OutputPolicy(_curation_thumbnail_contract),
@@ -2244,281 +1983,6 @@ OUTPUT_POLICIES = {
     "submission_review": OutputPolicy(_submission_review_contract),
     "autonomous_cron_operator": OutputPolicy(_autonomous_cron_contract),
 }
-
-
-def _workflow_status_from_run(
-    workflow_file: str,
-    run: dict[str, Any],
-    *,
-    jobs: list[dict[str, Any]] | None = None,
-    view_error: str | None = None,
-    scheduled_run: dict[str, Any] | None = None,
-    manual_run: dict[str, Any] | None = None,
-    active_run: dict[str, Any] | None = None,
-) -> Dict[str, Any]:
-    relevant_jobs = jobs or []
-    failed_jobs = [
-        job.get("name")
-        for job in relevant_jobs
-        if job.get("conclusion") not in {None, "", "success", "skipped"}
-    ]
-    running_jobs = [
-        job.get("name")
-        for job in relevant_jobs
-        if job.get("status") not in {None, "", "completed"}
-    ]
-    return {
-        "available": True,
-        "workflow_file": workflow_file,
-        "run_id": run.get("databaseId"),
-        "status": run.get("status"),
-        "conclusion": run.get("conclusion"),
-        "created_at": run.get("createdAt"),
-        "updated_at": run.get("updatedAt"),
-        "event": run.get("event"),
-        "head_branch": run.get("headBranch"),
-        "failed_jobs": [name for name in failed_jobs if name],
-        "running_jobs": [name for name in running_jobs if name],
-        "job_conclusions": {
-            job.get("name"): job.get("conclusion")
-            for job in relevant_jobs
-            if job.get("name")
-        },
-        "view_error": view_error,
-        "manual_query_error": None,
-        "scheduled_run": scheduled_run,
-        "manual_run": manual_run,
-        "active_run": active_run,
-    }
-
-
-def _normalize_api_run(api_run: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "databaseId": api_run.get("id"),
-        "status": api_run.get("status"),
-        "conclusion": api_run.get("conclusion"),
-        "createdAt": api_run.get("created_at"),
-        "updatedAt": api_run.get("updated_at"),
-        "event": api_run.get("event"),
-        "headBranch": api_run.get("head_branch"),
-    }
-
-
-def _fetch_workflow_status_for_job(job: CronJobDefinition) -> Dict[str, Any]:
-    """Bootstrap one workflow that was absent from the recent-runs batch."""
-
-    workflow_file = job.workflow_file or ""
-    payload, error = _gh_json(
-        [
-            "api",
-            (
-                f"repos/{GITHUB_REPOSITORY}/actions/workflows/"
-                f"{workflow_file}/runs?per_page=10&exclude_pull_requests=true"
-            ),
-        ],
-        timeout=8,
-    )
-    if error:
-        return {
-            "available": False,
-            "workflow_file": workflow_file,
-            "error": _sanitized_adapter_error(error, "GitHub Actions"),
-        }
-    api_runs = payload.get("workflow_runs", []) if isinstance(payload, dict) else []
-    if not api_runs:
-        return {
-            "available": True,
-            "workflow_file": workflow_file,
-            "status": "unknown",
-            "conclusion": None,
-            "error": "no workflow runs found",
-        }
-    runs = [_normalize_api_run(api_run) for api_run in api_runs]
-    scheduled_run = next((run for run in runs if run.get("event") == "schedule"), None)
-    manual_run = next(
-        (run for run in runs if run.get("event") == "workflow_dispatch"), None
-    )
-    active_run = next(
-        (run for run in runs if run.get("status") not in {None, "", "completed"}),
-        None,
-    )
-    run = scheduled_run or runs[0]
-    detail_jobs = None
-    detail_error = None
-    if run["databaseId"] and len(job.workflow_jobs) > 1:
-        detail, detail_error = _gh_json(
-            ["run", "view", str(run["databaseId"]), "--json", "jobs"],
-            timeout=10,
-        )
-        if isinstance(detail, dict):
-            expected = set(job.workflow_jobs)
-            detail_jobs = [
-                item for item in detail.get("jobs", []) if item.get("name") in expected
-            ]
-    return _workflow_status_from_run(
-        workflow_file,
-        run,
-        jobs=detail_jobs,
-        view_error=(
-            _sanitized_adapter_error(detail_error, "GitHub Actions job")
-            if detail_error
-            else None
-        ),
-        scheduled_run=scheduled_run,
-        manual_run=manual_run,
-        active_run=active_run,
-    )
-
-
-def fetch_workflow_statuses(
-    jobs: list[CronJobDefinition],
-    *,
-    previous_dashboard: Dict[str, Any] | None = None,
-) -> dict[str, Dict[str, Any]]:
-    """Fetch recent workflow runs once and retain unchanged older statuses."""
-
-    workflow_jobs = [job for job in jobs if job.workflow_file]
-    previous = {
-        status["workflow_file"]: status
-        for row in (previous_dashboard or {}).get("jobs", [])
-        if isinstance(row, dict)
-        and isinstance((status := row.get("workflow_status")), dict)
-        and status.get("workflow_file")
-    }
-    runs_by_file: dict[str, list[dict[str, Any]]] = {}
-    batch_error = None
-    expected_files = {job.workflow_file for job in workflow_jobs}
-    for page in range(1, WORKFLOW_RUN_BATCH_PAGES + 1):
-        payload, error = _gh_json(
-            [
-                "api",
-                (
-                    f"repos/{GITHUB_REPOSITORY}/actions/runs"
-                    f"?per_page=100&page={page}&exclude_pull_requests=true"
-                ),
-            ],
-            timeout=10,
-        )
-        if error:
-            batch_error = error
-            break
-        api_runs = payload.get("workflow_runs", []) if isinstance(payload, dict) else []
-        for api_run in api_runs:
-            workflow_file = basename(api_run.get("path") or "")
-            if workflow_file:
-                runs_by_file.setdefault(workflow_file, []).append(
-                    _normalize_api_run(api_run)
-                )
-        if expected_files <= runs_by_file.keys() or len(api_runs) < 100:
-            break
-
-    statuses: dict[str, Dict[str, Any]] = {}
-    bootstrap: list[CronJobDefinition] = []
-    now = _utcnow()
-    for job in workflow_jobs:
-        workflow_file = job.workflow_file or ""
-        runs = runs_by_file.get(workflow_file, [])
-        previous_status = previous.get(workflow_file, {})
-        previous_scheduled = previous_status.get("scheduled_run") or {}
-        previous_schedule_needs_refresh = previous_scheduled.get(
-            "status"
-        ) != "completed" or previous_scheduled.get("conclusion") not in {
-            None,
-            "",
-            "success",
-            "skipped",
-        }
-        previous_expected, _ = _schedule_slots(job, now)
-        previous_started = _parse_log_timestamp(previous_scheduled.get("createdAt"))
-        if (
-            previous_expected
-            and now > previous_expected + timedelta(minutes=job.schedule_grace_minutes)
-            and (previous_started is None or previous_started < previous_expected)
-        ):
-            previous_schedule_needs_refresh = True
-        if not runs:
-            if workflow_file in previous and previous_schedule_needs_refresh:
-                bootstrap.append(job)
-            elif workflow_file in previous:
-                statuses[job.id] = dict(previous[workflow_file])
-            else:
-                bootstrap.append(job)
-            continue
-
-        if not any(run.get("event") == "schedule" for run in runs) and not (
-            previous_status.get("scheduled_run")
-        ):
-            bootstrap.append(job)
-            continue
-        if (
-            not any(run.get("event") == "schedule" for run in runs)
-            and previous_schedule_needs_refresh
-        ):
-            bootstrap.append(job)
-            continue
-        scheduled_run = next(
-            (run for run in runs if run.get("event") == "schedule"),
-            previous_status.get("scheduled_run"),
-        )
-        manual_run = next(
-            (run for run in runs if run.get("event") == "workflow_dispatch"),
-            previous_status.get("manual_run"),
-        )
-        active_run = next(
-            (run for run in runs if run.get("status") not in {None, "", "completed"}),
-            None,
-        )
-        run = scheduled_run or runs[0]
-
-        detail_jobs: list[dict[str, Any]] | None = None
-        detail_error = None
-        if run.get("databaseId") and len(job.workflow_jobs) > 1:
-            detail, detail_error = _gh_json(
-                [
-                    "run",
-                    "view",
-                    str(run["databaseId"]),
-                    "--json",
-                    "jobs",
-                ],
-                timeout=10,
-            )
-            if isinstance(detail, dict):
-                expected = set(job.workflow_jobs)
-                detail_jobs = [
-                    item
-                    for item in detail.get("jobs", [])
-                    if item.get("name") in expected
-                ]
-        statuses[job.id] = _workflow_status_from_run(
-            workflow_file,
-            run,
-            jobs=detail_jobs,
-            view_error=(
-                _sanitized_adapter_error(detail_error, "GitHub Actions job")
-                if detail_error
-                else None
-            ),
-            scheduled_run=scheduled_run,
-            manual_run=manual_run,
-            active_run=active_run,
-        )
-
-    if bootstrap:
-        with ThreadPoolExecutor(max_workers=min(8, len(bootstrap))) as executor:
-            futures = {
-                job.id: executor.submit(
-                    _fetch_workflow_status_for_job,
-                    job,
-                )
-                for job in bootstrap
-            }
-            for job_id, future in futures.items():
-                statuses[job_id] = future.result()
-
-    if batch_error:
-        logger.warning("cron workflow batch unavailable error=%s", batch_error)
-    return statuses
 
 
 def _minutes_since(
@@ -2582,7 +2046,6 @@ def evaluate_job_health(
     db_metrics: Optional[Dict[str, Any]] = None,
     lock_state: Optional[Dict[str, Any]] = None,
     dependency_status: Optional[str] = None,
-    workflow_status: Optional[Dict[str, Any]] = None,
     systemd_status: Optional[Dict[str, Any]] = None,
     now: Optional[datetime] = None,
     process_running: bool | None = None,
@@ -2723,12 +2186,10 @@ def evaluate_job_health(
             status = "degraded"
             reasons.append(f"log status is {log_result}")
 
-    workflow_status = workflow_status or {}
     evaluator = output_policy.evaluate
     evaluation_context = OutputEvaluationContext(
         work=work_metrics,
         db=db_metrics,
-        workflow=workflow_status,
         systemd=systemd_status or {},
         now=now,
         running=running,
@@ -2760,7 +2221,6 @@ def evaluate_job_health(
         job,
         running=running,
         log_status=log_status,
-        workflow_status=workflow_status,
         systemd_status=systemd_status,
         schedule_enabled=schedule_enabled,
         now=now,
@@ -2825,7 +2285,6 @@ def evaluate_job_health(
             for key, value in db_metrics.items()
             if key not in {"last_write", "last_write_iso"}
         },
-        "workflow_status": workflow_status or None,
         "systemd_status": systemd_status,
         "execution_health": execution_health,
         "output_health": output_health,
@@ -2901,9 +2360,7 @@ WORK_METRICS_PROVIDERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = 
 }
 
 
-def build_cron_dashboard(
-    previous_dashboard: Dict[str, Any] | None = None,
-) -> Dict[str, Any]:
+def build_cron_dashboard() -> Dict[str, Any]:
     import sys
 
     if str(WORKFLOWS_DIR) not in sys.path:
@@ -2947,18 +2404,11 @@ def build_cron_dashboard(
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         database_future = executor.submit(timed_collect, collect_database)
-        workflow_future = executor.submit(
-            timed_collect,
-            lambda: fetch_workflow_statuses(
-                definitions, previous_dashboard=previous_dashboard
-            ),
-        )
         thumbnail_future = executor.submit(
             timed_collect, fetch_thumbnail_cache_freshness
         )
         launcher_future = executor.submit(fetch_launcher_history, now=collection_now)
         database_by_id, database_ms = database_future.result()
-        workflow_by_id, workflow_ms = workflow_future.result()
         thumbnail_metrics, thumbnail_ms = thumbnail_future.result()
         launcher_history = launcher_future.result()
     supplemental_db_metrics = {"thumbnail_cache": thumbnail_metrics}
@@ -3004,7 +2454,6 @@ def build_cron_dashboard(
         dependency_status = (
             status_by_id.get(job.dependency_job_id) if job.dependency_job_id else None
         )
-        workflow_status = workflow_by_id.get(job.id)
         systemd_status = (
             fetch_systemd_status(job, log_status)
             if job.scheduler == "systemd"
@@ -3017,7 +2466,6 @@ def build_cron_dashboard(
             db_metrics=db_metrics,
             lock_state=lock_state,
             dependency_status=dependency_status,
-            workflow_status=workflow_status,
             systemd_status=systemd_status,
             schedule_enabled=schedule_enabled(job),
             now=collection_now,
@@ -3032,10 +2480,6 @@ def build_cron_dashboard(
             finding.as_dict() for finding in health_findings
         ]
         evaluated["operator_url"] = health_findings[0].operator_url
-        evaluated["run_url"] = next(
-            (finding.run_url for finding in health_findings if finding.run_url),
-            None,
-        )
         status_by_id[job.id] = evaluated["status"]
         jobs.append(evaluated)
 
@@ -3058,11 +2502,7 @@ def build_cron_dashboard(
         "All monitored jobs look healthy",
     )
 
-    registered_ids = {
-        job.id
-        for job in list_cron_jobs()
-        if job.scheduler in {"github_actions", "systemd"}
-    }
+    registered_ids = {job.id for job in list_cron_jobs() if job.scheduler == "systemd"}
     discovered_ids = discover_scheduled_duties()
     registered_scheduled = len(registered_ids)
     discovered_scheduled = len(discovered_ids)
@@ -3088,11 +2528,10 @@ def build_cron_dashboard(
     }
     total_ms = (time.perf_counter() - collection_started) * 1000
     logger.info(
-        "cron_dashboard_collection jobs=%d total_ms=%.1f workflow_ms=%.1f "
+        "cron_dashboard_collection jobs=%d total_ms=%.1f "
         "database_ms=%.1f process_ms=%.1f thumbnail_ms=%.1f",
         len(jobs),
         total_ms,
-        workflow_ms,
         database_ms,
         process_ms,
         thumbnail_ms,

@@ -32,30 +32,17 @@ def test_registry_covers_workflows_systemd_and_allowlist_exactly():
     assert summary["manual_jobs"] == 1
     assert len(by_id) == len(jobs), "duplicate dashboard job IDs"
 
-    scheduled_commands = set()
-    workflow_owners = {}
-    for path in sorted((root / ".github" / "workflows").glob("cron-*.yml")):
-        document = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        if not (document.get("on") or {}).get("schedule"):
-            continue
-        commands = set(re.findall(r"pwc-cron\s+([a-z0-9_]+)", path.read_text()))
-        commands.discard("status")
-        scheduled_commands.update(commands)
-        for command in commands:
-            assert command in by_id, (
-                f"scheduled workflow command missing from registry: {command}"
-            )
-            owner = by_id[command]
-            assert owner.workflow_file == path.name, (
-                f"workflow ownership mismatch for {command}"
-            )
-            assert not (
-                set(owner.workflow_jobs) - set((document.get("jobs") or {}).keys())
-            )
-            assert path.name not in workflow_owners, (
-                f"duplicate workflow owner: {path.name}"
-            )
-            workflow_owners[path.name] = command
+    scheduled_workflows = [
+        path.name
+        for path in sorted((root / ".github" / "workflows").glob("cron-*.yml"))
+        if (yaml.load(path.read_text(), Loader=yaml.BaseLoader).get("on") or {}).get(
+            "schedule"
+        )
+    ]
+    assert not scheduled_workflows, (
+        "CRON health monitors systemd timers only; schedule these with a timer: "
+        f"{scheduled_workflows}"
+    )
 
     systemd_commands = set()
     services = [
@@ -90,9 +77,7 @@ def test_registry_covers_workflows_systemd_and_allowlist_exactly():
     registered = set(by_id)
     assert set(COMMANDS) == registered | helpers
     assert manual == {job.id for job in jobs if job.scheduler == "manual"}
-    assert scheduled_commands | systemd_commands == {
-        job.id for job in jobs if job.scheduler != "manual"
-    }
+    assert systemd_commands == {job.id for job in jobs if job.scheduler != "manual"}
 
 
 def test_registry_includes_hf_artifacts_embeddings_and_method_backfills():
@@ -170,7 +155,6 @@ def test_registry_includes_hf_artifacts_embeddings_and_method_backfills():
     assert "WITH current_run AS" in keyword_job.db_freshness_query
     assert "WHERE keyword_catalog_sha256 =" in keyword_job.db_freshness_query
     assert keyword_job.schedule.startswith("10 1")
-    assert keyword_job.workflow_file == "cron-backfill-method-keywords.yml"
     reference_job = _job("backfill_method_references")
     assert "method_reference_backfill_months" in reference_job.db_freshness_query
     assert "WITH frontier AS" in reference_job.db_freshness_query
@@ -178,7 +162,6 @@ def test_registry_includes_hf_artifacts_embeddings_and_method_backfills():
         reference_job.db_freshness_query
     )
     assert reference_job.schedule == "15 * * * * (hourly at :15 UTC)"
-    assert reference_job.workflow_file == "cron-backfill-method-references.yml"
 
 
 def test_registry_classifies_only_recurring_leaderboard_syncs():
@@ -246,14 +229,3 @@ def test_hot_job_has_dedicated_lock_and_operational_metrics():
     assert "p.date_published >= CURRENT_DATE - INTERVAL '365 days'" in (
         job.db_freshness_query
     )
-    assert job.workflow_file == "cron-update-hot-github-trending.yml"
-
-
-def test_action_backed_jobs_expose_workflow_health():
-    paper_trending = _job("calculate_paper_trending_scores")
-    github_stars = _job("update_github_stars")
-    thumbnails = _job("preload_thumbnails")
-
-    assert paper_trending.workflow_file == "cron-calculate-paper-trending-scores.yml"
-    assert github_stars.workflow_file == "cron-update-github-stars.yml"
-    assert thumbnails.workflow_file == "cron-preload-thumbnails.yml"

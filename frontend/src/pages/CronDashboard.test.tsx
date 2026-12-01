@@ -90,7 +90,7 @@ describe("CronJobCard health axes", () => {
     category: "hourly",
     dashboard_group: "operations",
     status: "broken",
-    status_reason: "Execution: scheduled workflow failed; Output: fresh output",
+    status_reason: "Execution: latest systemd service invocation failed; Output: fresh output",
     last_run: "2026-08-14T12:00:00Z",
     last_db_write: "2026-08-14T12:01:00Z",
     recent_write_count: 10,
@@ -101,8 +101,8 @@ describe("CronJobCard health axes", () => {
     critical: true,
     execution_health: {
       status: "broken",
-      reason: "scheduled workflow failed",
-      scheduler: "github_actions",
+      reason: "latest systemd service invocation failed",
+      scheduler: "systemd",
       last_expected_at: "2026-08-14T12:00:00Z",
       last_started_at: "2026-08-14T12:00:30Z",
       last_completed_at: "2026-08-14T12:01:00Z",
@@ -114,18 +114,17 @@ describe("CronJobCard health axes", () => {
       last_verified_at: "2026-08-14T12:01:00Z",
     },
     diagnostic_groups: {
-      scheduler_orchestration: ["scheduled workflow failed"],
+      scheduler_orchestration: ["latest systemd service invocation failed"],
       credential_provider: [],
     },
     health_findings: [{
       plane: "scheduler",
       contract: "scheduler_execution",
       state: "degraded",
-      summary: "scheduled workflow failed",
+      summary: "latest systemd service invocation failed",
       evidence: { conclusion: "failure" },
     }],
     operator_url: "/autonomous-operations?operator=cron",
-    run_url: "https://github.com/huggingface/paperswithcode/actions/runs/123",
   };
 
   it("renders axes independently and exposes scheduler evidence", () => {
@@ -138,16 +137,12 @@ describe("CronJobCard health axes", () => {
 
     rerender(<CronJobCard job={job} expanded={true} onToggle={() => undefined} />);
     expect(screen.getByText("Scheduler evidence")).toBeInTheDocument();
-    expect(screen.getByText("github_actions")).toBeInTheDocument();
+    expect(screen.getByText("systemd")).toBeInTheDocument();
     expect(screen.getByText("Deterministic contract findings")).toBeInTheDocument();
     expect(screen.getByText("Conclusion: failure")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open operator" })).toHaveAttribute(
       "href",
       "/autonomous-operations?operator=cron",
-    );
-    expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute(
-      "href",
-      "https://github.com/huggingface/paperswithcode/actions/runs/123",
     );
     rerender(<CronJobCard job={{ ...job, recent_write_count: 11 }} expanded={true} onToggle={() => undefined} />);
     expect(screen.getByText("Scheduler evidence")).toBeInTheDocument();

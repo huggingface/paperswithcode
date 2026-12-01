@@ -267,7 +267,7 @@ def test_trending_database_output_is_healthy_without_log_counters():
     assert "database confirms" in evaluated["output_health"]["reason"]
 
 
-def test_extract_urls_actions_failure_degrades_fresh_writer():
+def test_extract_urls_manual_run_with_fresh_writes_is_healthy():
     job = _job("extract_urls")
     fresh_time = datetime.now(timezone.utc) - timedelta(minutes=5)
     with patch("backend.services.cron_health.is_process_running", return_value=False):
@@ -285,45 +285,9 @@ def test_extract_urls_actions_failure_degrades_fresh_writer():
                 "recent_writes": 1200,
             },
             lock_state={"exists": False, "stale": False},
-            workflow_status={
-                "available": True,
-                "workflow_file": "cron-extract-urls.yml",
-                "run_id": 123,
-                "status": "completed",
-                "conclusion": "failure",
-                "failed_jobs": ["persist"],
-            },
         )
     assert evaluated["status"] == "healthy"
     assert evaluated["execution_health"]["scheduler"] == "manual"
-
-
-def test_extract_urls_actions_unavailable_degrades_fresh_db():
-    job = _job("extract_urls")
-    fresh_time = datetime.now(timezone.utc) - timedelta(minutes=5)
-    with patch("backend.services.cron_health.is_process_running", return_value=False):
-        evaluated = evaluate_job_health(
-            job,
-            {
-                "status": "success",
-                "last_run": fresh_time.strftime("%Y-%m-%d %H:%M:%S"),
-                "is_running": False,
-                "work_metrics": {"papers_processed": 53},
-            },
-            db_metrics={
-                "last_write": fresh_time,
-                "last_write_iso": fresh_time.isoformat(),
-                "recent_writes": 1200,
-            },
-            lock_state={"exists": False, "stale": False},
-            workflow_status={
-                "available": False,
-                "workflow_file": "cron-extract-urls.yml",
-                "error": "gh is not authenticated",
-            },
-        )
-    assert evaluated["status"] == "healthy"
-    assert evaluated["workflow_status"]["available"] is False
 
 
 def test_import_hf_daily_papers_recent_log_is_healthy_without_false_db_provenance():
@@ -757,11 +721,6 @@ def test_thumbnail_preload_bounded_failures_degrade_output():
                 "status": "success",
                 "is_running": False,
                 "work_metrics": {"failed_downloads": 2},
-            },
-            workflow_status={
-                "available": True,
-                "status": "completed",
-                "conclusion": "success",
             },
         )
     assert evaluated["output_health"]["status"] == "degraded"

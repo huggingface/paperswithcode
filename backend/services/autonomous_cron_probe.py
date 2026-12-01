@@ -116,7 +116,6 @@ def _scheduler_finding_state(
 ) -> tuple[FindingState, str, dict[str, Any]]:
     execution = job.get("execution_health") or {}
     systemd = job.get("systemd_status") or {}
-    workflow = job.get("workflow_status") or {}
     boundary = _schedule_boundary(definition, now)
     if definition.scheduler == "manual":
         return FindingState.HEALTHY, "manual job has no scheduler contract", {}
@@ -179,9 +178,7 @@ def _scheduler_finding_state(
             evidence,
         )
     telemetry_unavailable = (
-        workflow.get("available") is False
-        or systemd.get("available") is False
-        or execution.get("status") == "unknown"
+        systemd.get("available") is False or execution.get("status") == "unknown"
     )
     if activity is None and telemetry_unavailable:
         return FindingState.UNKNOWN, "scheduler telemetry is unavailable", evidence
@@ -351,16 +348,6 @@ def _bounded(value: Any) -> Any:
     return str(type(value).__name__)
 
 
-def _run_url(job: Mapping[str, Any]) -> str | None:
-    workflow = job.get("workflow_status")
-    if not isinstance(workflow, Mapping):
-        return None
-    run_id = workflow.get("run_id")
-    if not isinstance(run_id, int) or run_id <= 0:
-        return None
-    return f"https://github.com/huggingface/paperswithcode/actions/runs/{run_id}"
-
-
 def build_job_findings(
     definition: CronJobDefinition,
     job: Mapping[str, Any] | None,
@@ -396,10 +383,8 @@ def build_job_findings(
 
     output = job.get("output_health") or {}
     lock = job.get("lock_state") or {}
-    workflow = job.get("workflow_status") or {}
     systemd = job.get("systemd_status") or {}
     log_status = job.get("log_status") or "unknown"
-    run_url = _run_url(job)
 
     scheduler_state, scheduler_summary, scheduler_evidence = _scheduler_finding_state(
         definition, job, now
@@ -415,7 +400,7 @@ def build_job_findings(
         ),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
 
     if job.get("is_running"):
@@ -443,18 +428,9 @@ def build_job_findings(
     elif systemd.get("available") and systemd.get("service_result") == "success":
         exit_state = FindingState.HEALTHY
         exit_summary = "latest systemd service exit state is success"
-    elif (
-        log_status == "failed"
-        or workflow.get("conclusion")
-        in {
-            "failure",
-            "cancelled",
-            "timed_out",
-        }
-        or (
-            systemd.get("available")
-            and systemd.get("service_result") not in {None, "success"}
-        )
+    elif log_status == "failed" or (
+        systemd.get("available")
+        and systemd.get("service_result") not in {None, "success"}
     ):
         exit_state = FindingState.DEGRADED
         exit_summary = "latest declared execution did not exit successfully"
@@ -470,13 +446,12 @@ def build_job_findings(
         _bounded(
             {
                 "log_status": log_status,
-                "workflow_conclusion": workflow.get("conclusion"),
                 "systemd_result": systemd.get("service_result"),
             }
         ),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
 
     log_source = definition.evidence_contract.log_source
@@ -544,7 +519,7 @@ def build_job_findings(
         ),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
 
     if lock.get("stale") is True:
@@ -569,7 +544,7 @@ def build_job_findings(
         _bounded(lock),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
 
     freshness_state, freshness_summary = _durable_state(definition, job, now)
@@ -582,7 +557,7 @@ def build_job_findings(
         _bounded(job.get("db_metrics") or {}),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
     throughput_state, throughput_summary = _throughput_state(definition, job)
     throughput_finding = HealthFinding(
@@ -606,7 +581,7 @@ def build_job_findings(
         ),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
     semantic_state, semantic_summary = _semantic_state(definition, job)
     semantic_finding = HealthFinding(
@@ -624,7 +599,7 @@ def build_job_findings(
         ),
         observed_at,
         operator_url,
-        run_url,
+        None,
     )
     findings = (
         scheduler,

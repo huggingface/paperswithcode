@@ -43,7 +43,7 @@ def registry_jobs(repo_root: Path) -> list[dict[str, Any]]:
         job_id = literal_keyword(node, "id")
         if isinstance(job_id, str):
             category = literal_keyword(node, "category")
-            scheduler = literal_keyword(node, "scheduler", "github_actions")
+            scheduler = literal_keyword(node, "scheduler", "systemd")
             # The deployed registry currently normalizes the manual category in
             # a final dataclass replacement rather than on the constructor.
             if category == "manual":
@@ -52,7 +52,6 @@ def registry_jobs(repo_root: Path) -> list[dict[str, Any]]:
                 {
                     "id": job_id,
                     "scheduler": scheduler,
-                    "workflow_file": literal_keyword(node, "workflow_file"),
                     "systemd_timer": literal_keyword(node, "systemd_timer"),
                 }
             )

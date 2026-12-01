@@ -65,7 +65,7 @@ class SchedulePolicy:
 class CronEvidenceContract:
     """Deterministic evidence expected for one declared scheduled job."""
 
-    scheduler: Literal["github_actions", "systemd", "manual"]
+    scheduler: Literal["systemd", "manual"]
     schedule_policies: Tuple[SchedulePolicy, ...]
     accepted_exit_states: Tuple[str, ...]
     accepted_log_states: Tuple[str, ...]
@@ -95,12 +95,9 @@ class CronJobDefinition:
     healthy_no_work_allowed: bool
     db_freshness_query: Optional[str] = None
     db_freshness_reports_writes: bool = True
-    workflow_file: Optional[str] = None
-    workflow_jobs: Tuple[str, ...] = ()
-    workflow_freshness_required: bool = True
     log_directory: Optional[str] = None
     dashboard_group: str = "operations"
-    scheduler: Literal["github_actions", "systemd", "manual"] = "github_actions"
+    scheduler: Literal["systemd", "manual"] = "systemd"
     schedule_policies: Tuple[SchedulePolicy, ...] = ()
     schedule_grace_minutes: int = 20
     systemd_timer: Optional[str] = None
@@ -185,7 +182,7 @@ def validate_cron_jobs(jobs: Sequence[CronJobDefinition]) -> None:
         if not job.id or job.id in seen:
             raise ValueError(f"Invalid or duplicate CRON job ID: {job.id!r}")
         seen.add(job.id)
-        if job.scheduler not in {"github_actions", "systemd", "manual"}:
+        if job.scheduler not in {"systemd", "manual"}:
             raise ValueError(f"{job.id}: unknown scheduler {job.scheduler!r}")
         if not job.output_evaluator or not job.output_evaluator.strip():
             raise ValueError(f"{job.id}: output evaluator must be explicit")
@@ -193,8 +190,6 @@ def validate_cron_jobs(jobs: Sequence[CronJobDefinition]) -> None:
             raise ValueError(f"{job.id}: schedule grace must be nonnegative")
         if job.scheduler != "manual" and not job.schedule_policies:
             raise ValueError(f"{job.id}: scheduled jobs require schedule policies")
-        if job.scheduler == "github_actions" and not job.workflow_file:
-            raise ValueError(f"{job.id}: GitHub Actions jobs require a workflow")
         if job.scheduler == "systemd":
             if not job.systemd_timer or not job.systemd_service:
                 raise ValueError(f"{job.id}: systemd jobs require a timer/service pair")
@@ -247,7 +242,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         systemd_timer="pwc-cron-send-research-digests.timer",
         systemd_service="pwc-cron-send-research-digests.service",
         output_evaluator="research_digests",
-        workflow_freshness_required=False,
         enablement_settings=("research_email_enabled",),
         db_freshness_query="""
             WITH windows AS (
@@ -313,8 +307,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=150,
         critical=True,
         healthy_no_work_allowed=True,
-        workflow_file="cron-paper-markdown.yml",
-        workflow_jobs=("run",),
         work_metrics_provider="paper_markdown_monitor",
     ),
     CronJobDefinition(
@@ -414,8 +406,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                 )::bigint AS oldest_eligible_wait_minutes
             FROM history
         """,
-        workflow_file="cron-update-hot-github-trending.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="update_github_stars",
@@ -445,8 +435,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             FROM repositories
             WHERE num_stars_updated_at IS NOT NULL
         """,
-        workflow_file="cron-update-github-stars.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="update_citations",
@@ -475,8 +463,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS recent_writes
             FROM papers
         """,
-        workflow_file="cron-update-citations.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="extract_urls",
@@ -510,9 +496,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS recent_writes
             FROM extracted
         """,
-        workflow_file="cron-extract-urls.yml",
-        workflow_jobs=("select", "discover", "persist"),
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="calculate_trending_scores",
@@ -550,8 +533,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS fresh_positive_scores
             FROM repositories
         """,
-        workflow_file="cron-calculate-trending-scores.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="calculate_paper_trending_scores",
@@ -592,8 +573,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS fresh_github_component_scores
             FROM papers
         """,
-        workflow_file="cron-calculate-paper-trending-scores.yml",
-        workflow_jobs=("run",),
         dependency_job_id="calculate_trending_scores",
     ),
     CronJobDefinition(
@@ -638,8 +617,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                      WHERE created_at > now() - interval '24 hours'
                    ) AS links_created
         """,
-        workflow_file="cron-update-hf-artifacts.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="sync_3d_arena",
@@ -674,8 +651,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.source_url =
                   'https://huggingface.co/spaces/3d-arena/3d-arena'
         """,
-        workflow_file="cron-sync-3d-arena.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -720,8 +695,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.source_url =
                   'https://huggingface.co/spaces/TabArena/leaderboard'
         """,
-        workflow_file="cron-sync-tabarena.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -759,8 +732,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Open ASR live sync.%'
         """,
-        workflow_file="cron-sync-open-asr.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -802,8 +773,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Open TTS live sync.%'
         """,
-        workflow_file="cron-sync-open-tts.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -843,8 +812,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code MMTEB v2 live sync.%'
         """,
-        workflow_file="cron-sync-mmteb-overall.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -882,8 +849,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code MMEB live sync.%'
         """,
-        workflow_file="cron-sync-mmeb-v2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -921,8 +886,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code MMEB live sync.%'
         """,
-        workflow_file="cron-sync-mmeb-v3.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -959,8 +922,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code DeepSWE live sync.%'
         """,
-        workflow_file="cron-sync-deepswe.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1058,8 +1019,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS missing_fresh_datasets
             FROM managed_evaluations
         """,
-        workflow_file="cron-sync-artificial-analysis.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1098,8 +1057,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ProgramBench live sync.%'
         """,
-        workflow_file="cron-sync-programbench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1137,8 +1094,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ParseBench live sync.%'
         """,
-        workflow_file="cron-sync-parsebench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1176,8 +1131,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ParseBench-2 live sync.%'
         """,
-        workflow_file="cron-sync-parsebench-2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1215,8 +1168,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ExtractBench live sync.%'
         """,
-        workflow_file="cron-sync-extractbench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1254,8 +1205,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Physics-IQ Verified live sync.%'
         """,
-        workflow_file="cron-sync-physics-iq-verified.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1292,8 +1241,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Vals AI Finance Agent v2 live sync.%'
         """,
-        workflow_file="cron-sync-vals-finance-agent.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1330,8 +1277,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Surge AI Chartography live sync.%'
         """,
-        workflow_file="cron-sync-surge-chartography.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1368,8 +1313,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Abundant AI SWE-Marathon live sync.%'
         """,
-        workflow_file="cron-sync-swe-marathon.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1404,8 +1347,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Benchmark Heaven JevBench live sync.%'
         """,
-        workflow_file="cron-sync-jevbench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1447,8 +1388,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Science''s Last Exam live sync.%'
         """,
-        workflow_file="cron-sync-sle.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1483,8 +1422,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code HFE live sync.%'
         """,
-        workflow_file="cron-sync-hfe.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1519,8 +1456,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code RSI-Exam live sync.%'
         """,
-        workflow_file="cron-sync-rsi-exam.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1557,8 +1492,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code FrontierRSI%'
         """,
-        workflow_file="cron-sync-frontier-rsi.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1595,8 +1528,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code RSI-Inference Bench%'
         """,
-        workflow_file="cron-sync-rsi-inference.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1631,8 +1562,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code RSI-Infra Bench%'
         """,
-        workflow_file="cron-sync-rsi-infra.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1669,8 +1598,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code FrontierCS 2 live sync.%'
         """,
-        workflow_file="cron-sync-frontiercs-2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1707,8 +1634,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Vals AI Vals Index live sync.%'
         """,
-        workflow_file="cron-sync-vals-index.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1743,8 +1668,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code SWE-sweep live sync.%'
         """,
-        workflow_file="cron-sync-swe-sweep.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1781,8 +1704,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Andon Labs Vending-Bench 2 live sync.%'
         """,
-        workflow_file="cron-sync-vending-bench-2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1819,8 +1740,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Andon Labs Blueprint-Bench 2 live sync.%'
         """,
-        workflow_file="cron-sync-blueprint-bench-2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1857,8 +1776,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Surge AI Riemann-Bench live sync.%'
         """,
-        workflow_file="cron-sync-riemann-bench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1893,8 +1810,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Collinear AI CWE-bench v2 live sync.%'
         """,
-        workflow_file="cron-sync-cwe-bench.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1931,8 +1846,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ExploitGym live sync.%'
         """,
-        workflow_file="cron-sync-exploitgym.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -1967,8 +1880,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code CyberGym live sync.%'
         """,
-        workflow_file="cron-sync-cybergym.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2005,8 +1916,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code PatchEval-Verified live sync.%'
         """,
-        workflow_file="cron-sync-patcheval-verified.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2041,8 +1950,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Artificial Analysis CritPt live sync.%'
         """,
-        workflow_file="cron-sync-critpt.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2077,8 +1984,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Artificial Analysis CritPt v2 live sync.%'
         """,
-        workflow_file="cron-sync-critpt-v2.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2115,8 +2020,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code Artificial Analysis Terminal-Bench-Science live sync.%'
         """,
-        workflow_file="cron-sync-terminal-bench-science.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2155,8 +2058,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code FrontierCode live sync.%'
         """,
-        workflow_file="cron-sync-frontiercode.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2193,8 +2094,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code CoArena live sync.%'
         """,
-        workflow_file="cron-sync-coarena.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2229,8 +2128,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
               AND e.methodology LIKE
                   'Managed by the Papers with Code ARC Prize live sync.%'
         """,
-        workflow_file="cron-sync-arc-prize.yml",
-        workflow_jobs=("run",),
         dashboard_group="leaderboard_sync",
     ),
     CronJobDefinition(
@@ -2254,8 +2151,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=True,
         healthy_no_work_allowed=True,
         db_freshness_query=None,
-        workflow_file="cron-import-hf-daily-papers.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="create_eval_verification_issues",
@@ -2277,7 +2172,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=180,
         critical=False,
         healthy_no_work_allowed=True,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="enqueue_hf_daily_paper_curation",
@@ -2348,8 +2242,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             CROSS JOIN job_metrics
             LEFT JOIN paper_curation_scheduler_state AS state ON state.id = 1
         """,
-        workflow_file="cron-enqueue-hf-daily-paper-curation.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="enqueue_hf_trending_model_curation",
@@ -2405,8 +2297,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             SELECT candidate_metrics.*, workflow_metrics.*
             FROM candidate_metrics CROSS JOIN workflow_metrics
         """,
-        workflow_file="cron-enqueue-hf-trending-model-curation.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="enqueue_benchmark_gap_review",
@@ -2438,7 +2328,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    count(*) FILTER (WHERE status = 'rejected') AS rejected
             FROM benchmark_curation_candidates
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="scan_model_releases",
@@ -2462,7 +2351,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=420,
         critical=False,
         healthy_no_work_allowed=True,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="sweep_conference_deadlines",
@@ -2488,7 +2376,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=FRESHNESS_SQL,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="merge_duplicate_authors",
@@ -2516,7 +2403,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             SELECT count(*) AS merged_author_aliases FROM author_aliases
         """,
         db_freshness_reports_writes=False,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="link_google_scholar_profiles",
@@ -2554,7 +2440,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    max(serpapi_checked_at) AS last_profile_read
             FROM author_google_scholar_candidates
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="refresh_conference_deadlines",
@@ -2580,7 +2465,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=FRESHNESS_SQL,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="refresh_x_post_likes",
@@ -2611,7 +2495,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    count(*) FILTER (WHERE next_read_at IS NOT NULL) AS tracked_posts
             FROM x_post_metrics
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="link_abstract_mentions",
@@ -2641,7 +2524,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                        AS recent_writes
             FROM paper_abstract_mentions
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="judge_research_topics",
@@ -2694,7 +2576,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                       AND t.id IN (SELECT topic_id FROM research_topic_follows))
                        AS failed_backfills
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="backfill_research_topics",
@@ -2734,7 +2615,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             FROM research_topics
         """,
         db_freshness_reports_writes=False,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="rescan_abstract_mentions",
@@ -2760,7 +2640,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=None,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="warm_paper_suggested_questions",
@@ -2810,7 +2689,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS visible_missing
             FROM home_feed
         """,
-        workflow_freshness_required=False,
     ),
     CronJobDefinition(
         id="export_enrichment_dashboard",
@@ -2833,8 +2711,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=30,
         critical=False,
         healthy_no_work_allowed=False,
-        workflow_file="cron-export-enrichment-dashboard.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="sync_hf_organizations",
@@ -2873,8 +2749,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                 'ultralytics','openbmb'
               )
         """,
-        workflow_file="cron-sync-hf-organizations.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="sync_hf_author_profiles",
@@ -2907,8 +2781,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             FROM authors
             WHERE hf_username IS NOT NULL
         """,
-        workflow_file="cron-sync-hf-author-profiles.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="link_openalex_organizations",
@@ -2943,8 +2815,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             WHERE po.source = 'openalex'
         """,
         db_freshness_reports_writes=False,
-        workflow_file="cron-link-openalex-organizations.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="calculate_organization_trending_scores",
@@ -2991,8 +2861,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                 'ultralytics','openbmb'
               )
         """,
-        workflow_file="cron-calculate-organization-trending-scores.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="refresh_paper_embeddings",
@@ -3052,8 +2920,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
             FROM paper_embeddings e
             JOIN active_generation g ON g.id = e.generation_id
         """,
-        workflow_file="cron-refresh-paper-embeddings.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="preload_thumbnails",
@@ -3103,8 +2969,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=None,
-        workflow_file="cron-preload-thumbnails.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="mirror_thumbnails_to_disk",
@@ -3127,8 +2991,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=None,
-        workflow_file="cron-mirror-thumbnails-to-disk.yml",
-        workflow_jobs=("run",),
         db_metrics_provider="thumbnail_cache",
     ),
     CronJobDefinition(
@@ -3158,8 +3020,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
                    ) AS recent_writes
             FROM papers
         """,
-        workflow_file="cron-link-methods-by-references.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="backfill_method_keywords",
@@ -3184,8 +3044,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=1560,
         critical=False,
         healthy_no_work_allowed=True,
-        workflow_file="cron-backfill-method-keywords.yml",
-        workflow_jobs=("run",),
         db_freshness_query="""
             WITH current_run AS (
                 SELECT keyword_catalog_sha256
@@ -3236,8 +3094,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         stale_after_minutes=720,
         critical=False,
         healthy_no_work_allowed=True,
-        workflow_file="cron-backfill-method-references.yml",
-        workflow_jobs=("run",),
         db_freshness_query="""
             WITH frontier AS (
                 SELECT min(month_start) AS month_start
@@ -3303,8 +3159,6 @@ CRON_JOBS: Tuple[CronJobDefinition, ...] = (
         critical=False,
         healthy_no_work_allowed=True,
         db_freshness_query=None,
-        workflow_file="cron-link-papers-by-task-keywords.yml",
-        workflow_jobs=("run",),
     ),
     CronJobDefinition(
         id="autonomous_cron_health",

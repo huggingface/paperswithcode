@@ -57,11 +57,6 @@ def dashboard_job(**updates):
             "stale": False,
             "probe_status": "unlocked",
         },
-        "workflow_status": {
-            "available": True,
-            "run_id": 123,
-            "conclusion": "success",
-        },
         "db_metrics": {"recent_writes": 10, "backlog": 0},
         "work_metrics": {"papers_processed": 10},
         "diagnostic_groups": {
@@ -82,7 +77,7 @@ def probe_for(job_payload):
     )
 
 
-def test_probe_returns_typed_contracts_and_operator_run_links():
+def test_probe_returns_typed_contracts_and_operator_links():
     findings = probe_for(dashboard_job()).probe_job("update_citations", NOW)
 
     assert {finding.contract for finding in findings} == {
@@ -99,7 +94,7 @@ def test_probe_returns_typed_contracts_and_operator_run_links():
         finding.operator_url == "/autonomous-operations?operator=cron"
         for finding in findings
     )
-    assert all(finding.run_url.endswith("/actions/runs/123") for finding in findings)
+    assert all(finding.run_url is None for finding in findings)
     definition = get_cron_job("update_citations")
     assert definition is not None
     assert definition.evidence_contract.durable_data_required is True
@@ -144,7 +139,7 @@ def test_probe_degrades_stale_lock_but_accepts_long_valid_running_job():
         execution_health={
             "status": "running",
             "reason": "within its runtime budget",
-            "scheduler": "github_actions",
+            "scheduler": "systemd",
         },
         lock_state={
             "exists": True,
@@ -206,10 +201,10 @@ def test_probe_distinguishes_silent_success_from_unavailable_telemetry():
         execution_health={
             "status": "unknown",
             "reason": "scheduler telemetry unavailable",
-            "scheduler": "github_actions",
+            "scheduler": "systemd",
         },
         output_health={"status": "unknown", "reason": "database unavailable"},
-        workflow_status={"available": False, "error": "permission denied"},
+        systemd_status={"available": False},
         db_metrics={"freshness_error": "database freshness unavailable"},
     )
     unavailable_findings = probe_for(unavailable).probe_job("update_citations", NOW)
@@ -267,7 +262,7 @@ def test_running_runtime_uses_current_scheduler_start_not_prior_log():
         execution_health={
             "status": "running",
             "reason": "current run is active",
-            "scheduler": "github_actions",
+            "scheduler": "systemd",
             "last_started_at": "2026-08-28T12:05:00Z",
         },
         lock_state={

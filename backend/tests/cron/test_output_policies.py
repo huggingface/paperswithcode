@@ -57,7 +57,6 @@ def test_hot_github_policy_owns_rate_limit_reserve_rule():
             "one_snapshot_over_30m": 0,
         },
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={"available": False},
         process_running=False,
         now=now,
     )
@@ -86,7 +85,6 @@ def test_github_stars_policy_owns_failed_queue_rule():
         },
         db_metrics={"last_write": now, "recent_writes": 1},
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={"available": False},
         process_running=False,
         now=now,
     )
@@ -116,7 +114,6 @@ def test_hot_github_policy_accepts_empty_population_without_fresh_writes():
             "one_snapshot_over_30m": 0,
         },
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={"available": False},
         process_running=False,
         now=now,
     )
@@ -179,7 +176,6 @@ def test_paper_trending_policy_owns_dependency_health_rule():
         },
         dependency_status="broken",
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={"available": False},
         process_running=False,
         now=now,
     )
@@ -202,7 +198,6 @@ def test_generic_policy_does_not_apply_paper_trending_dependency_rule():
         db_metrics={"last_write": now, "recent_writes": 10},
         dependency_status="broken",
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={"available": False},
         process_running=False,
         now=now,
     )
@@ -230,7 +225,6 @@ def test_artificial_analysis_detects_partial_staleness_and_missing_lane():
                 "missing_fresh_datasets": missing,
             },
             lock_state={"exists": False, "held": False, "stale": False},
-            workflow_status={"available": False},
             process_running=False,
             now=now,
         )

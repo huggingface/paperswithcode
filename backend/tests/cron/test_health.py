@@ -685,7 +685,6 @@ def test_database_telemetry_loss_never_asserts_cross_plane_failures():
             "reason": "database freshness query failed",
         },
         "lock_state": {"exists": False, "held": False, "stale": False},
-        "workflow_status": {"available": True, "run_id": 1},
         "db_metrics": {"freshness_error": "database freshness unavailable"},
         "work_metrics": {"papers_processed": 10},
     }
@@ -717,12 +716,6 @@ def test_trending_semantic_failure_uses_typed_evaluator_outcome():
             "fresh_positive_scores": 0,
         },
         lock_state={"exists": False, "held": False, "stale": False},
-        workflow_status={
-            "available": True,
-            "run_id": 4,
-            "status": "completed",
-            "conclusion": "success",
-        },
         process_running=False,
         now=NOW,
     )
