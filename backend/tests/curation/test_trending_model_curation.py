@@ -67,7 +67,7 @@ from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
 )
 from backend.utils.source_urls import source_url_identity
-from backend.tests.curation.curation_patches import patch_everywhere
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 
 
 @compiles(BigInteger, "sqlite")
@@ -1020,7 +1020,7 @@ def test_resolution_context_exposes_exact_and_same_publisher_paper_candidates():
             )
 
     context = CodexCurationCallbackService(db, job_service=Jobs()).context(
-        SimpleNamespace(kind="resolve-model-paper", candidate_id=candidate.id),
+        job_row(kind="resolve-model-paper", candidate_id=candidate.id),
         get_settings(),
     )
 
@@ -1138,7 +1138,7 @@ def test_callback_policy_allows_only_resolution_payload_for_resolution_job():
         }
     )
     body = ApplyMutationRequest(resolve_model_paper=mutation)
-    row = SimpleNamespace(
+    row = job_row(
         kind="resolve-model-paper",
         status="running",
         submitted_at=None,
@@ -1181,7 +1181,7 @@ def test_callback_policy_rejects_cron_created_release_pages():
             }
         }
     )
-    row = SimpleNamespace(
+    row = job_row(
         kind="resolve-model-paper",
         trigger="hf-trending-cron",
         status="running",
@@ -1732,7 +1732,7 @@ def test_resolution_scope_excludes_publisher_only_sibling():
         serialize=lambda *_args: SimpleNamespace(model_dump=lambda **_kwargs: {})
     )
     context = service.context(
-        SimpleNamespace(kind="resolve-model-paper", candidate_id=candidate.id),
+        job_row(kind="resolve-model-paper", candidate_id=candidate.id),
         get_settings(),
     )
     assert [paper["id"] for paper in context["paper_candidates"]] == [exact.id]
