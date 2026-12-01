@@ -41,6 +41,7 @@ from backend.utils.entity_images import load_entity_image
 from backend.utils.exceptions import PaperNotFoundError, DatabaseError
 from backend.utils.slug_utils import slugify
 from backend.utils.task_slugs import task_slug_candidates
+from backend.services.paper_filters import PaperFilters
 from backend.services.share_lift import rank_by_share_lift
 from backend.services.catalog_errors import (
     CatalogConflictError,
@@ -1024,11 +1025,13 @@ class TaskService:
                 query,
                 page=page,
                 page_size=page_size,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                start_date=start_date,
-                end_date=end_date,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    has_code=has_code,
+                    has_hf_artifacts=has_hf_artifacts,
+                    start_date=start_date,
+                    end_date=end_date,
+                ),
                 order_by=order_by,
                 order_dir=order_dir,
                 ordering=SCOPED_ORDERING,

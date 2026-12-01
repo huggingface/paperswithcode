@@ -39,6 +39,7 @@ from backend.models.research import (
     ResearchFeedEntry,
 )
 from backend.models.database.research import ResearchTopic, ResearchTopicFollow
+from backend.services.paper_filters import PaperFilters
 from backend.services.benchmark_trend_service import BenchmarkTrendService
 from backend.services.organization_service import OrganizationService
 from backend.services.public_topic_service import (
@@ -755,11 +756,9 @@ def feed_entries(
     elif topic_only:
         matched_ids = matched_ids.where(matches.c.kind == "topic")
     service = PaperService(db)
-    query = db.query(DBPaper).filter(DBPaper.id.in_(matched_ids))
-    if has_code:
-        query = service.apply_has_code_filter(query)
-    if has_hf_artifacts:
-        query = service.apply_has_hf_artifacts_filter(query)
+    query = PaperFilters(
+        latest_only=False, has_code=has_code, has_hf_artifacts=has_hf_artifacts
+    ).apply(db.query(DBPaper).filter(DBPaper.id.in_(matched_ids)))
     if added_after is not None:
         query = query.filter(DBPaper.created_at > added_after).order_by(
             DBPaper.created_at.desc(), DBPaper.id.desc()

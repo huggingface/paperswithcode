@@ -686,8 +686,8 @@ def test_trending_feed_filters_to_linked_repositories_when_requested():
 
     assert response.count == 0
     assert "EXISTS" in captured["sql"]
-    assert "code_pr.paper_id = code_family.id" in captured["sql"]
-    assert "code_family.arxiv_id = p.arxiv_id" in captured["sql"]
+    assert ":has_code = FALSE OR EXISTS" in captured["sql"]
+    assert "family.arxiv_id = p.arxiv_id" in captured["sql"]
     assert captured["params"]["has_code"] is True
 
 

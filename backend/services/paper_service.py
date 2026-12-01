@@ -70,11 +70,7 @@ from backend.utils.exceptions import (
     ThumbnailGenerationError,
 )
 from backend.config import get_settings
-from backend.services.paper_implementation_service import (
-    HF_ARTIFACTS_EXIST_SQL,
-    family_repository_exists_clause,
-    hf_artifacts_exist_clause,
-)
+from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.paper_feed_executor import PaperFeedExecutor, GENERAL_ORDERING
 from backend.services.paper_cursor import PaperCursor
 from backend.services.paper_citation_refresh_service import PaperCitationRefreshService
@@ -767,13 +763,15 @@ class PaperService:
                 query,
                 page=page,
                 page_size=page_size,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_official_implementation=has_official_implementation,
-                has_hf_artifacts=has_hf_artifacts,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    has_code=has_code,
+                    has_official_implementation=has_official_implementation,
+                    has_hf_artifacts=has_hf_artifacts,
+                    start_date=start_date,
+                    end_date=end_date,
+                ),
                 search=search,
-                start_date=start_date,
-                end_date=end_date,
                 order_by=order_by,
                 order_dir=order_dir,
                 ordering=GENERAL_ORDERING,
@@ -1209,28 +1207,8 @@ class PaperService:
                 AND r.trending_score_updated_at >= (NOW() - INTERVAL '24 hours')
             WHERE (:search_term IS NOT NULL OR r.id IS NOT NULL)
                 AND (:search_term IS NULL OR p.title ILIKE :search_term OR p.abstract ILIKE :search_term)
-                AND (:published_after IS NULL OR p.date_published >= :published_after)
-                AND (:published_before IS NULL OR p.date_published <= :published_before)
                 AND (:conference IS NULL OR p.conference ILIKE :conference)
-                AND (:latest_only = FALSE OR p.is_latest_version = TRUE)
-                AND (:has_code = FALSE OR EXISTS (
-                    SELECT 1
-                    FROM papers code_family
-                    JOIN paper_repositories code_pr ON code_pr.paper_id = code_family.id
-                    WHERE (p.arxiv_id IS NOT NULL AND code_family.arxiv_id = p.arxiv_id)
-                       OR (p.arxiv_id IS NULL AND code_family.id = p.id)
-                ))
-                AND (:has_official_implementation = FALSE OR EXISTS (
-                    SELECT 1
-                    FROM papers family
-                    JOIN paper_repositories family_pr ON family_pr.paper_id = family.id
-                    WHERE family_pr.is_official = TRUE
-                      AND (
-                        (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                        OR (p.arxiv_id IS NULL AND family.id = p.id)
-                      )
-                ))
-                AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
+                AND {PAPER_FILTERS_SQL}
             ORDER BY p.id, r.trending_score DESC NULLS LAST, r.num_stars DESC NULLS LAST
         ),
         ranked_by_repo AS (
@@ -1273,28 +1251,8 @@ class PaperService:
             WHERE p.trending_score IS NOT NULL
                 AND p.trending_score_updated_at >= (NOW() - INTERVAL '24 hours')
                 AND (:search_term IS NULL OR p.title ILIKE :search_term OR p.abstract ILIKE :search_term)
-                AND (:published_after IS NULL OR p.date_published >= :published_after)
-                AND (:published_before IS NULL OR p.date_published <= :published_before)
                 AND (:conference IS NULL OR p.conference ILIKE :conference)
-                AND (:latest_only = FALSE OR p.is_latest_version = TRUE)
-                AND (:has_code = FALSE OR EXISTS (
-                    SELECT 1
-                    FROM papers code_family
-                    JOIN paper_repositories code_pr ON code_pr.paper_id = code_family.id
-                    WHERE (p.arxiv_id IS NOT NULL AND code_family.arxiv_id = p.arxiv_id)
-                       OR (p.arxiv_id IS NULL AND code_family.id = p.id)
-                ))
-                AND (:has_official_implementation = FALSE OR EXISTS (
-                    SELECT 1
-                    FROM papers family
-                    JOIN paper_repositories family_pr ON family_pr.paper_id = family.id
-                    WHERE family_pr.is_official = TRUE
-                      AND (
-                        (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                        OR (p.arxiv_id IS NULL AND family.id = p.id)
-                      )
-                ))
-                AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
+                AND {PAPER_FILTERS_SQL}
             ORDER BY p.id, r.num_stars DESC NULLS LAST
         ),
         ranked_by_repo AS (
@@ -1322,15 +1280,10 @@ class PaperService:
         self,
         mode: str,
         search: Optional[str],
-        published_after: Optional[str],
-        published_before: Optional[str],
         conference: Optional[str],
-        latest_only: bool,
+        filters: PaperFilters,
         page: int,
         page_size: int,
-        has_code: bool = False,
-        has_official_implementation: bool = False,
-        has_hf_artifacts: bool = False,
     ):
         """Return ``(sql, params)`` for the requested trending ranking mode.
 
@@ -1345,13 +1298,8 @@ class PaperService:
         )
         params = {
             "search_term": f"%{search}%" if search else None,
-            "published_after": published_after,
-            "published_before": published_before,
             "conference": f"%{conference}%" if conference else None,
-            "latest_only": latest_only,
-            "has_code": has_code,
-            "has_official_implementation": has_official_implementation,
-            "has_hf_artifacts": has_hf_artifacts,
+            **filters.sql_params(),
             "limit": page_size,
             "offset": (page - 1) * page_size,
         }
@@ -1366,10 +1314,8 @@ class PaperService:
         sql_query, query_params = self._build_trending_query(
             mode=self.settings.trending_ranking_mode,
             search=None,
-            published_after=published_after,
-            published_before=published_before,
             conference=None,
-            latest_only=True,
+            filters=PaperFilters(start_date=published_after, end_date=published_before),
             page=1,
             page_size=limit,
         )
@@ -1409,13 +1355,15 @@ class PaperService:
             sql_query, query_params = self._build_trending_query(
                 mode=self.settings.trending_ranking_mode,
                 search=search,
-                published_after=start_date,
-                published_before=end_date,
                 conference=conference,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_official_implementation=has_official_implementation,
-                has_hf_artifacts=has_hf_artifacts,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    start_date=start_date,
+                    end_date=end_date,
+                    has_code=has_code,
+                    has_official_implementation=has_official_implementation,
+                    has_hf_artifacts=has_hf_artifacts,
+                ),
                 page=page,
                 page_size=page_size,
             )
@@ -1484,16 +1432,6 @@ class PaperService:
             desc(DBPaper.date_published),
             desc(DBPaper.id),
         )
-
-    @staticmethod
-    def apply_has_code_filter(query):
-        """Keep papers with at least one linked GitHub repository."""
-        return query.filter(family_repository_exists_clause())
-
-    @staticmethod
-    def apply_has_hf_artifacts_filter(query):
-        """Keep papers with at least one linked Hugging Face artifact."""
-        return query.filter(hf_artifacts_exist_clause())
 
     def get_paper_versions(self, arxiv_id: str) -> PaperVersions:
         """

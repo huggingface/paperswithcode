@@ -10,7 +10,6 @@ import time
 from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
 from typing import TYPE_CHECKING
 
 from sqlalchemy import and_, asc, desc, or_, select
@@ -24,9 +23,7 @@ from backend.models.database import (
 )
 from backend.models.papers import Papers
 from backend.services.paper_cursor import CURSOR_ORDER_FIELDS, PaperCursor
-from backend.services.paper_implementation_service import (
-    family_repository_exists_clause,
-)
+from backend.services.paper_filters import PaperFilters
 
 if TYPE_CHECKING:
     from backend.services.paper_service import PaperService
@@ -92,34 +89,18 @@ class PaperFeedExecutor:
         order_dir: str,
         ordering: FeedOrdering,
         order_override: Sequence[ColumnElement] | None = None,
-        latest_only: bool = True,
-        has_code: bool = False,
-        has_official_implementation: bool = False,
-        has_hf_artifacts: bool = False,
+        filters: PaperFilters = PaperFilters(),
         search: str | None = None,
-        start_date: date | None = None,
-        end_date: date | None = None,
         deduplicate_task_id: int | None = None,
         include_resources: bool = False,
         repository_limit: int | None = None,
         cursor: PaperCursor | None = None,
         issue_cursors: bool = False,
     ) -> Papers:
-        if latest_only:
-            query = query.filter(DBPaper.is_latest_version)
-        if has_code:
-            query = self.papers.apply_has_code_filter(query)
-        if has_official_implementation:
-            query = query.filter(family_repository_exists_clause(official_only=True))
-        if has_hf_artifacts:
-            query = self.papers.apply_has_hf_artifacts_filter(query)
+        query = filters.apply(query)
         bind = self.papers.db.get_bind()
         if search:
             query = search_filter(query, search, bind)
-        if start_date is not None:
-            query = query.filter(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            query = query.filter(DBPaper.date_published <= end_date)
 
         if order_override is not None:
             query = query.order_by(*order_override)

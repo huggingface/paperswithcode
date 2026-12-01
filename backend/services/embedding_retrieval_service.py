@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper, PaperTask
-from backend.services.paper_implementation_service import HF_ARTIFACTS_EXIST_SQL
+from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.query_embedding_client import (
     QueryEmbeddingClient,
     QueryEmbeddingContract,
@@ -93,12 +92,7 @@ class EmbeddingRetrievalService:
         generation: ActiveGeneration,
         *,
         limit: int = 50,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> list[RankedCandidate]:
         rows = self.db.execute(
             text(
@@ -108,36 +102,7 @@ class EmbeddingRetrievalService:
                          CAST(:vector AS halfvec({generation.dimensions})) AS distance
                 FROM paper_embeddings e
                 JOIN papers p ON p.id=e.paper_id
-                WHERE e.generation_id=:generation_id AND p.is_latest_version
-                  AND (:start_date IS NULL OR p.date_published >= :start_date)
-                  AND (:end_date IS NULL OR p.date_published <= :end_date)
-                  AND (
-                    :has_official_implementation = FALSE
-                    OR EXISTS (
-                        SELECT 1
-                        FROM papers family
-                        JOIN paper_repositories pr ON pr.paper_id = family.id
-                        WHERE pr.is_official = TRUE
-                          AND (
-                            (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                            OR (p.arxiv_id IS NULL AND family.id = p.id)
-                          )
-                    )
-                  )
-                  AND (
-                    :has_code = FALSE
-                    OR EXISTS (
-                        SELECT 1
-                        FROM papers family
-                        JOIN paper_repositories pr ON pr.paper_id = family.id
-                        WHERE (
-                            (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                            OR (p.arxiv_id IS NULL AND family.id = p.id)
-                        )
-                    )
-                  )
-                  AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
-                  AND (CAST(:source AS text) IS NULL OR p.source = :source)
+                WHERE e.generation_id=:generation_id AND {PAPER_FILTERS_SQL}
                 ORDER BY e.embedding::halfvec({generation.dimensions}) <=>
                          CAST(:vector AS halfvec({generation.dimensions}))
                 LIMIT :limit
@@ -147,12 +112,7 @@ class EmbeddingRetrievalService:
                 "vector": vector_literal(vector),
                 "generation_id": generation.id,
                 "limit": limit,
-                "start_date": start_date,
-                "end_date": end_date,
-                "has_official_implementation": has_official_implementation,
-                "has_code": has_code,
-                "has_hf_artifacts": has_hf_artifacts,
-                "source": source,
+                **filters.sql_params(),
             },
         ).all()
         return [
@@ -321,21 +281,11 @@ class EmbeddingRetrievalService:
         client: QueryEmbeddingClient,
         limit: int = 50,
         *,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> list[RankedCandidate]:
         return self.semantic_search(
             self.encode_query(query, generation, client),
             generation,
             limit=limit,
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-            has_code=has_code,
-            has_hf_artifacts=has_hf_artifacts,
-            source=source,
+            filters=filters,
         )
