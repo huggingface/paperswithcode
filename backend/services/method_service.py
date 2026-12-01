@@ -978,7 +978,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to add keywords to method: {str(e)}") from e
 
@@ -1040,7 +1040,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to remove keywords from method: {str(e)}"
@@ -1094,7 +1094,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to replace keywords for method: {str(e)}"

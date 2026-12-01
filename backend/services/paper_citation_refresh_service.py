@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper as DBPaper
@@ -54,7 +55,7 @@ class PaperCitationRefreshService:
                 )
                 .count()
             )
-        except Exception as error:  # noqa: BLE001 - normalize database failures
+        except SQLAlchemyError as error:
             raise DatabaseError(
                 f"Error counting papers needing citation updates: {error}"
             )
@@ -126,7 +127,7 @@ class PaperCitationRefreshService:
                 .all()
             )
             return [self._pending_projection(paper) for paper in papers]
-        except Exception as error:  # noqa: BLE001 - normalize database failures
+        except SQLAlchemyError as error:
             raise DatabaseError(
                 f"Error fetching papers chunk for citation updates: {error}"
             )
@@ -182,7 +183,7 @@ class PaperCitationRefreshService:
 
             self.db.commit()
             return stats
-        except Exception as error:  # noqa: BLE001 - guarantee transaction rollback
+        except SQLAlchemyError as error:
             self.db.rollback()
             raise DatabaseError(f"Error updating citation counts batch: {error}")
 
@@ -210,5 +211,5 @@ class PaperCitationRefreshService:
                     1,
                 ),
             }
-        except Exception as error:  # noqa: BLE001 - normalize database failures
+        except SQLAlchemyError as error:
             raise DatabaseError(f"Error getting citation statistics: {error}")

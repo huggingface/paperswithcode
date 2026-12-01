@@ -7,6 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
@@ -370,7 +371,7 @@ def test_cron_batch_rolls_back_when_commit_fails():
     class FailingSession:
         def commit(self):
             events.append("commit")
-            raise RuntimeError("commit failed")
+            raise SQLAlchemyError("commit failed")
 
         def rollback(self):
             events.append("rollback")
