@@ -302,7 +302,7 @@ Code: `backend/database/datasets_setup/add_open_tts_leaderboard.py::SOURCE_DATE`
 
 A curated evaluation naming the same upstream model on the same paper, for example a paper-reported score from an older board version, is replaced by the live Open ASR score rather than shown beside it, so the leaderboard never lists a model twice.
 
-Code: `backend/services/open_asr_sync_service.py::OpenAsrSyncService.sync`
+Code: `backend/services/open_asr_board.py`
 
 ## Live leaderboard syncs use exact reviewed model-name manifests
 
@@ -416,17 +416,23 @@ ParseBench rows in categories starting with VLM (proprietary or open-weight) are
 
 Code: `backend/services/parsebench_sync_service.py::MODEL_CATEGORY_PREFIX`
 
+## Open ASR runs on the shared engine keyed by Hub model id
+
+The English board and the eight language boards publish through the live leaderboard engine as one job: the English feed first, then the language feed, which is fetched only after the English board commits because language boards reuse its papers. Rows are keyed by the Hub model id (the upstream id without a runtime suffix), so a change of best runtime keeps the row; rows written before the engine are adopted by the model id in their methodology, case-insensitively. The English board binds a model to its reviewed arXiv paper, else to the paper its row already has, else to the one indexed paper its Hub card tags when that paper names the model, else through the catalog matcher, whose misses become release-radar signals. Language boards reuse the English binding and fall back to the matcher without raising signals, so a model is reported once. WER is the primary, lower-is-better metric and RTFx a secondary one; only paper-backed papers are published.
+
+Code: `backend/services/open_asr_board.py`
+
 ## Open ASR discovery tolerates model IDs that are not Hub repos
 
-Proprietary Open ASR entries can use display names, for example a preview linked to a documentation Space, that are not valid Hugging Face model IDs. Discovery records an HFValidationError as an unavailable model and continues instead of failing the run.
+Proprietary Open ASR entries can use display names, for example a preview linked to a documentation Space, that are not valid Hugging Face model IDs. Hub discovery treats an HFValidationError (and any Hub error) as no paper for that model and continues instead of failing the run. Discovery binds only papers already indexed; scheduled runs no longer import the arXiv paper a model card tags (in 119 days of runs it had imported one).
 
-Code: `backend/services/open_asr_sync_service.py::OpenAsrPaperDiscoveryService`
+Code: `backend/services/open_asr_board.py::hub_paper`
 
 ## Open ASR language rows match English rows by exact then Hub id
 
 The English and multilingual Open ASR views spell some model ids differently, e.g. "org/m (runtime)" versus "org/m". Matching tries exact upstream ids first, then the suffix-stripped Hub id, so language rows reuse the English row's paper and metadata without exact ids being shadowed.
 
-Code: `backend/services/open_asr_language_sync_service.py::OpenAsrLanguageSyncService._english_models`
+Code: `backend/services/open_asr_board.py::language_resolver`
 
 ## Open ASR language sync accepts both Average ER and Average WER
 
@@ -438,7 +444,7 @@ Code: `backend/services/open_asr_language_sync_service.py`
 
 Rows created by the retired one-shot Open ASR importer are deleted once a valid live table has been processed, because the live rows that replace them are authoritative. Deletion happens only after validation so a bad fetch cannot wipe the board.
 
-Code: `backend/services/open_asr_sync_service.py::OpenAsrSyncService.sync`
+Code: `backend/services/open_asr_board.py`
 
 ## Open ASR model cell badges are stripped before identity matching
 
@@ -458,7 +464,7 @@ The Open ASR leaderboard appends the inference runtime, for example '(fast-gpu-a
 
 Managed Open ASR rows are indexed by both full upstream model ID and Hub model ID, so when upstream's best runtime variant changes the new variant updates the existing row and inherits its paper instead of creating a duplicate.
 
-Code: `backend/services/open_asr_sync_service.py::_RUNTIME_SUFFIX_RE`, `backend/services/open_asr_sync_service.py::OpenAsrSyncService.sync`
+Code: `backend/services/open_asr_sync_service.py::_RUNTIME_SUFFIX_RE`, `backend/services/open_asr_board.py`
 
 ## Open ASR sync accepts the tuple-shaped Gradio table response
 
@@ -470,7 +476,7 @@ Code: `backend/services/open_asr_sync_service.py::_leaderboard_value`
 
 Live Open ASR rows carry RTFx throughput as well as WER, and preserved paper-native rows may use throughput as their primary metric. After syncing, ranks are recalculated for both metrics so those rows stay correctly ordered.
 
-Code: `backend/services/open_asr_sync_service.py::OpenAsrSyncService.sync`
+Code: `backend/services/open_asr_board.py`
 
 ## Open ASR sync requests the License column only for open/proprietary status
 
@@ -606,7 +612,7 @@ Code: `backend/services/artificial_analysis_tts_sync_service.py::MODEL_PAPER_IDE
 
 When the Open ASR sync has a reviewed arXiv paper for a model, it rebinds rows carried over from the legacy importer to that paper. Without a reviewed entry it keeps the existing row's paper, which may have been curated by hand, rather than resetting it.
 
-Code: `backend/services/open_asr_sync_service.py::OpenAsrSyncService.sync`
+Code: `backend/services/open_asr_board.py`
 
 ## Riemann-Bench scores come from visible text, not data-score
 

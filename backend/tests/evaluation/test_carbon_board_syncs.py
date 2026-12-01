@@ -401,6 +401,7 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_mmteb_overall",
         "sync_mmeb_v2",
         "sync_mmeb_v3",
+        "sync_open_asr",
     }
     for sync in boards.BOARD_SYNCS.values():
         for board in sync.boards:

@@ -47,6 +47,7 @@ class MatchedModel:
     model_name: str
     is_open: bool
     hf_model_url: str | None = None
+    num_parameters: int | None = None
 
 
 _EFFORT_SUFFIX = re.compile(

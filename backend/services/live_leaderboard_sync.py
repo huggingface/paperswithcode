@@ -110,7 +110,9 @@ class LiveLeaderboard:
     it as open-weight (``LeaderboardEntry.is_open``).
 
     ``paper_backed_only`` publishes an auto-matched model only when its paper
-    is on arXiv or is a technical report; reviewed identities are trusted.
+    is on arXiv or is a technical report, and retires a managed row whose
+    model now resolves to a paper that is not; reviewed identities are
+    trusted.
 
     ``resolve`` replaces the catalog matcher for unreviewed entries: it returns
     their papers keyed by ``LeaderboardEntry.key``, and unresolved entries are
@@ -490,6 +492,7 @@ class LiveLeaderboardSyncService:
                 if board.paper_backed_only
                 else None
             )
+            matched_parameters: dict[str, int] = {}
             for entry in new_entries:
                 match = matched.get(match_key(entry))
                 kept = (
@@ -528,6 +531,8 @@ class LiveLeaderboardSyncService:
                     )
                 )
                 (stats.kept_paper if kept else stats.auto_matched).append(entry.label)
+                if match.num_parameters is not None:
+                    matched_parameters[entry.label] = match.num_parameters
             if board.resolve is None:
                 matcher.report_unmatched(
                     [e.model for e in new_entries if e.model.name not in matched]
@@ -697,8 +702,11 @@ class LiveLeaderboardSyncService:
                 }
                 row.methodology = methodology
                 row.best_metric = board.metric
-                if entry.num_parameters is not None:
-                    row.num_parameters = entry.num_parameters
+                num_parameters = entry.num_parameters or matched_parameters.get(
+                    entry.label
+                )
+                if num_parameters is not None:
+                    row.num_parameters = num_parameters
                 if entry.evaluated_on is not None:
                     row.evaluated_on = entry.evaluated_on
                 row.updated_at = now
@@ -713,7 +721,9 @@ class LiveLeaderboardSyncService:
 
             reranked = set(board.metrics)
             kept_labels = (
-                set(stats.missing_papers) if board.row_per_paper else upstream_labels
+                set(stats.missing_papers)
+                if board.row_per_paper
+                else upstream_labels - set(stats.not_paper_backed)
             )
             for row in rows:
                 label = self._row_label(row, labels_by_key)

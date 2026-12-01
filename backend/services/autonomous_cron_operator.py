@@ -74,7 +74,13 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/carbon_board_syncs.py",
         "backend/services/live_leaderboard_sync.py",
     ),
-    "sync_open_asr": ("backend/services/open_asr_sync_service.py",),
+    "sync_open_asr": (
+        "backend/services/open_asr_sync_service.py",
+        "backend/services/open_asr_language_sync_service.py",
+        "backend/services/open_asr_board.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_mmteb_overall": (
         "backend/services/mmteb_sync_service.py",
         "backend/services/carbon_board_syncs.py",
@@ -316,7 +322,10 @@ _FOCUSED_TESTS: Mapping[str, tuple[str, ...]] = {
     "update_hf_artifacts": ("backend/tests/test_hf_artifact_write_sync.py",),
     "sync_3d_arena": ("backend/tests/evaluation/test_three_d_arena_sync.py",),
     "sync_tabarena": ("backend/tests/evaluation/test_tabarena_sync.py",),
-    "sync_open_asr": ("backend/tests/evaluation/test_open_asr_sync.py",),
+    "sync_open_asr": (
+        "backend/tests/evaluation/test_open_asr_sync.py",
+        "backend/tests/evaluation/test_open_asr_language_sync.py",
+    ),
     "sync_mmteb_overall": ("backend/tests/evaluation/test_mmteb_sync.py",),
     "sync_mmeb_v2": ("backend/tests/evaluation/test_mmeb_sync.py",),
     "sync_mmeb_v3": ("backend/tests/evaluation/test_mmeb_sync.py",),
