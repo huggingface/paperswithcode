@@ -394,7 +394,7 @@ def get_cron_job_status(
             else:
                 status["work_summary"] = f"Processed {total_work} items"
 
-    except Exception as e:
+    except OSError as e:
         status["error"] = f"Failed to parse log file: {e}"
 
     return status

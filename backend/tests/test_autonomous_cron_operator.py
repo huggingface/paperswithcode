@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from backend.services.autonomous_capabilities import (
     AuthorizationDecision,
     Capability,
@@ -27,6 +29,7 @@ from backend.services.autonomous_cron_operator import (
 from backend.services.autonomous_cron_probe import FindingState, HealthFinding
 from backend.services.autonomous_operations_repository import (
     Operator,
+    OperatorDisabled,
     RunContext,
 )
 from backend.services.autonomous_release_service import ReleaseVerificationError
@@ -520,3 +523,38 @@ def test_source_pipeline_cleans_candidate_after_failed_deploy(tmp_path):
     assert result.status == "failed"
     assert result.reason_code == "production_deploy_failed"
     assert source_service.cleaned is True
+
+
+def _source_repair_with_mutation_error(error):
+    service, repository, alerts, _ = operator(
+        diagnoses=(
+            action(
+                Capability.REPAIR_DECLARED_CRON_SOURCE,
+                "calculate_trending_scores",
+            ),
+        ),
+    )
+
+    def refuse(_db, _context):
+        raise error
+
+    repository.assert_mutation_allowed = refuse
+    return service, alerts
+
+
+def test_source_repair_blocks_on_mutation_gate_refusal():
+    service, alerts = _source_repair_with_mutation_error(
+        OperatorDisabled("cron operator is disabled")
+    )
+    outcome = service.handle_cron_findings(
+        context(), (finding("calculate_trending_scores"),)
+    )
+    assert outcome.status == "blocked"
+    assert outcome.reason_code == "operatordisabled"
+    assert alerts[-1]["reason_code"] == "operatordisabled"
+
+
+def test_source_repair_mutation_gate_bugs_propagate():
+    service, _ = _source_repair_with_mutation_error(TypeError("bug"))
+    with pytest.raises(TypeError):
+        service.handle_cron_findings(context(), (finding("calculate_trending_scores"),))

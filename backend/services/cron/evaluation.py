@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 
+import psycopg2
+
 from backend.config import get_settings
 from backend.services.cron import evidence, scheduler_evidence
 from backend.services.cron.evidence import (
@@ -485,7 +487,7 @@ def collect_shared_evidence(
     def collect_database():
         try:
             return evidence.fetch_db_freshness_batch(list(definitions))
-        except Exception as exc:
+        except psycopg2.Error as exc:
             return {
                 job.id: {
                     "freshness_error": _sanitized_adapter_error(

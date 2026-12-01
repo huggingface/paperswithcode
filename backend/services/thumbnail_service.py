@@ -100,7 +100,7 @@ def is_thumbnail_valid(
             if expected_height is not None and img.height != expected_height:
                 return False
             return img.height / img.width >= min_height_to_width_ratio
-    except Exception:
+    except (OSError, Image.DecompressionBombError):
         return False
 
 

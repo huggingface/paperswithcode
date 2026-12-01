@@ -35,9 +35,8 @@ async def get_github_and_project_page_urls_from_daily_papers(
                     github_url = data.get("githubRepo", "")
                     project_page_url = data.get("projectPage", "")
 
-        except Exception as e:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as e:
             print(f"Error getting Github URL from daily papers API: {e}")
-            pass
 
     return github_url, project_page_url
 

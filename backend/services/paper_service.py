@@ -1476,7 +1476,7 @@ class PaperService:
 
             return db_paper.id
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             if not commit:
                 raise
             self.db.rollback()
@@ -1491,44 +1491,3 @@ class PaperService:
             ),
         )
         return await service.refresh_arxiv_paper(arxiv_id)
-
-    def add_papers_batch(
-        self, papers_data: List[Dict[str, Any]], batch_size: int = 100
-    ) -> Dict[str, int]:
-        """
-        Add multiple papers to the database in batches for better performance.
-
-        Args:
-            papers_data: List of paper data dictionaries
-            batch_size: Number of papers to process in each batch
-
-        Returns:
-            Dictionary with statistics: {'added': count, 'skipped': count, 'errors': count}
-        """
-        stats = {"added": 0, "skipped": 0, "errors": 0}
-
-        try:
-            for i in range(0, len(papers_data), batch_size):
-                batch = papers_data[i : i + batch_size]
-
-                for paper_data in batch:
-                    try:
-                        paper_id = self.add_paper(paper_data)
-                        if paper_id:
-                            stats["added"] += 1
-                        else:
-                            stats["skipped"] += 1
-                    except Exception as e:
-                        stats["errors"] += 1
-                        print(f"Error in batch processing: {e}")
-
-                if (i + len(batch)) % (batch_size * 10) == 0:
-                    print(
-                        f"Processed {i + len(batch):,} papers... (added: {stats['added']:,}, skipped: {stats['skipped']:,}, errors: {stats['errors']:,})"
-                    )
-
-            return stats
-
-        except Exception as e:
-            print(f"Error in batch processing: {e}")
-            return stats
