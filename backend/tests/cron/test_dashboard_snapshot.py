@@ -138,13 +138,6 @@ def test_invalid_builder_payload_does_not_create_snapshot(tmp_path):
 
 
 def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
-    import sys
-
-    workflows = evidence.WORKFLOWS_DIR
-    if str(workflows) not in sys.path:
-        sys.path.insert(0, str(workflows))
-    from scripts.utils import cron_helpers
-
     calls = {"process": 0, "database": 0, "thumbnail": 0}
 
     def process_snapshot():
@@ -163,7 +156,7 @@ def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
     monkeypatch.setattr(evidence, "fetch_db_freshness_batch", database_snapshot)
     monkeypatch.setattr(evidence, "fetch_thumbnail_cache_freshness", thumbnail_snapshot)
     monkeypatch.setattr(
-        cron_helpers,
+        evidence,
         "get_cron_job_status",
         lambda _name, _date, **_kwargs: {"exists": False, "status": "unknown"},
     )
@@ -175,13 +168,6 @@ def test_full_collection_uses_each_bounded_probe_once(monkeypatch):
 
 
 def test_unreadable_log_directory_breaks_only_that_job(monkeypatch):
-    import sys
-
-    workflows = evidence.WORKFLOWS_DIR
-    if str(workflows) not in sys.path:
-        sys.path.insert(0, str(workflows))
-    from scripts.utils import cron_helpers
-
     unreadable = "calculate_trending_scores"
 
     def log_status(name, _date, **_kwargs):
@@ -196,7 +182,7 @@ def test_unreadable_log_directory_breaks_only_that_job(monkeypatch):
         "fetch_thumbnail_cache_freshness",
         lambda: {"file_count": 0, "last_write": None, "recent_writes": 0},
     )
-    monkeypatch.setattr(cron_helpers, "get_cron_job_status", log_status)
+    monkeypatch.setattr(evidence, "get_cron_job_status", log_status)
 
     payload = cron_health.build_cron_dashboard()
 
