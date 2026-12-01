@@ -20,6 +20,7 @@ from backend.services.curation_job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
 )
+from backend.services.curation_thumbnail_queue_service import supplied_thumbnail_source
 from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
@@ -35,6 +36,8 @@ THUMBNAIL_ARTWORK_PRIORITY = 80
 THUMBNAIL_ARTWORK_DAILY_CAP = 20
 THUMBNAIL_ARTWORK_COOLDOWN_DAYS = 30
 THUMBNAIL_ARTWORK_MIN_AGE_DAYS = 2
+THUMBNAIL_HANDOFF_MAX_ATTEMPTS = 3
+THUMBNAIL_HANDOFF_RETRY_AFTER = timedelta(hours=12)
 
 
 def enqueue_external_paper_curation(
@@ -250,4 +253,50 @@ def enqueue_missing_thumbnail_artwork(
         "queued_last_24h": queued_today,
         "queued": len(candidates),
         "queued_paper_ids": [paper.id for paper in candidates],
+    }
+
+
+def retry_failed_thumbnail_handoffs(
+    db: Session,
+    *,
+    max_attempts: int = THUMBNAIL_HANDOFF_MAX_ATTEMPTS,
+    retry_after: timedelta = THUMBNAIL_HANDOFF_RETRY_AFTER,
+    cooldown_days: int = THUMBNAIL_ARTWORK_COOLDOWN_DAYS,
+    dry_run: bool = False,
+) -> dict:
+    """Re-queue artwork handoffs whose agent-supplied source failed to publish.
+
+    A source host can refuse the VPS for a while (WAF, rate limit) even after
+    an agent fetched it. Retrying the URL the agent already chose costs no
+    agent run, so it is retried up to `max_attempts` times, `retry_after`
+    apart, while the paper still has no thumbnail and its job is within the
+    artwork cooldown that keeps the paper from being queued again.
+    """
+    now = datetime.now(UTC)
+    rows = (
+        db.query(PaperCurationJob)
+        .join(Paper, Paper.id == PaperCurationJob.paper_id)
+        .filter(
+            PaperCurationJob.policy_version == THUMBNAIL_ARTWORK_POLICY_VERSION,
+            PaperCurationJob.thumbnail_status == "failed",
+            PaperCurationJob.thumbnail_attempt_count < max_attempts,
+            PaperCurationJob.thumbnail_finished_at < now - retry_after,
+            PaperCurationJob.created_at >= now - timedelta(days=cooldown_days),
+            or_(Paper.thumbnail_url.is_(None), Paper.thumbnail_url == ""),
+        )
+        .order_by(PaperCurationJob.thumbnail_finished_at)
+        .all()
+    )
+    retried = [row for row in rows if supplied_thumbnail_source(row) is not None]
+    if not dry_run:
+        for row in retried:
+            row.thumbnail_status = "queued"
+            row.thumbnail_requested_at = now
+            row.thumbnail_claimed_at = None
+            row.thumbnail_finished_at = None
+            row.thumbnail_error = None
+        db.commit()
+    return {
+        "handoffs_requeued": len(retried),
+        "handoffs_requeued_paper_ids": [row.paper_id for row in retried],
     }
