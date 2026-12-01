@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.models.database import (
@@ -19,15 +17,12 @@ from backend.models.database import (
     Paper,
     PaperHfArtifact,
 )
-from backend.services.evaluation_service import EvaluationService
 from backend.services.leaderboard_model_matching_service import (
     LeaderboardModel,
     LeaderboardModelMatcher,
+    MatchedModel,
 )
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 BENCHMARK_NAME = "MTEB(Multilingual, v2)"
 MMTEB_API_URL = (
@@ -39,10 +34,6 @@ MIN_EXPECTED_ENTRIES = 100
 MAX_EXPECTED_ENTRIES = 2_000
 MIN_SCORED_ENTRIES = {"overall": 25}
 MIN_RESOLVED_ENTRIES = {"overall": 10}
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("MMTEB v2")
-LEGACY_METHODOLOGY_PREFIX = (
-    "Official MTEB leaderboard external evaluation for MTEB(Multilingual, v2):"
-)
 
 _ARXIV_PATTERNS = (
     re.compile(
@@ -91,36 +82,6 @@ class MmtebEntry:
 
     def score_for(self, lane: MmtebLane) -> float | None:
         return None if self.mean_task is None else self.mean_task * 100
-
-
-@dataclass
-class MmtebSyncStats:
-    fetched: int = 0
-    scored: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    deleted: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    no_arxiv_models: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-    ambiguous_papers: list[str] = field(default_factory=list)
-    unmanaged_conflicts: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "fetched": self.fetched,
-            "scored": self.scored,
-            "matched": self.matched,
-            "created": self.created,
-            "updated": self.updated,
-            "deleted": self.deleted,
-            "auto_matched": self.auto_matched,
-            "no_arxiv_models": self.no_arxiv_models,
-            "missing_papers": self.missing_papers,
-            "ambiguous_papers": self.ambiguous_papers,
-            "unmanaged_conflicts": self.unmanaged_conflicts,
-        }
 
 
 def _optional_score(value: Any, *, field_name: str, model_name: str) -> float | None:
@@ -272,295 +233,167 @@ def _hf_repo_id(url: str | None) -> str | None:
     return "/".join(parts)
 
 
-class MmtebSyncService:
-    """Replace the managed MMTEB v2 rows with arXiv-backed API rows."""
+def _arxiv_papers(
+    db: Session, entries: list[MmtebEntry]
+) -> tuple[dict[str, Paper], list[str]]:
+    """Papers of the entries whose citation names one local arXiv paper.
 
-    def __init__(self, db: Session):
-        self.db = db
-
-    def _resolve_papers(
-        self,
-        entries: list[MmtebEntry],
-        stats: MmtebSyncStats,
-    ) -> dict[str, Paper]:
-        all_ids = {arxiv_id for entry in entries for arxiv_id in entry.arxiv_ids}
-        papers = (
-            self.db.query(Paper)
-            .filter(Paper.arxiv_id.in_(all_ids), Paper.is_latest_version)
+    Several cited papers are told apart by MODEL_ARXIV_OVERRIDES, then by the
+    paper that links the model's Hub repository; entries left ambiguous are
+    returned separately and never matched by name.
+    """
+    all_ids = {arxiv_id for entry in entries for arxiv_id in entry.arxiv_ids}
+    papers = (
+        db.query(Paper)
+        .filter(Paper.arxiv_id.in_(all_ids), Paper.is_latest_version)
+        .all()
+        if all_ids
+        else []
+    )
+    papers_by_arxiv = {paper.arxiv_id: paper for paper in papers}
+    paper_ids = {paper.id for paper in papers}
+    repo_ids = {
+        repo_id
+        for entry in entries
+        if (repo_id := _hf_repo_id(entry.hf_model_url)) is not None
+    }
+    artifact_links: dict[str, set[int]] = {repo_id: set() for repo_id in repo_ids}
+    if repo_ids and paper_ids:
+        for paper_id, repo_id in (
+            db.query(PaperHfArtifact.paper_id, HfArtifact.repo_id)
+            .join(HfArtifact, HfArtifact.id == PaperHfArtifact.hf_artifact_id)
+            .filter(
+                PaperHfArtifact.paper_id.in_(paper_ids),
+                HfArtifact.repo_id.in_(repo_ids),
+            )
             .all()
-            if all_ids
-            else []
-        )
-        papers_by_arxiv = {paper.arxiv_id: paper for paper in papers}
-        paper_ids = {paper.id for paper in papers}
-        repo_ids = {
-            repo_id
-            for entry in entries
-            if (repo_id := _hf_repo_id(entry.hf_model_url)) is not None
-        }
-        artifact_links: dict[str, set[int]] = {repo_id: set() for repo_id in repo_ids}
-        if repo_ids and paper_ids:
-            for paper_id, repo_id in (
-                self.db.query(PaperHfArtifact.paper_id, HfArtifact.repo_id)
-                .join(HfArtifact, HfArtifact.id == PaperHfArtifact.hf_artifact_id)
-                .filter(
-                    PaperHfArtifact.paper_id.in_(paper_ids),
-                    HfArtifact.repo_id.in_(repo_ids),
-                )
-                .all()
-            ):
-                artifact_links[repo_id].add(paper_id)
+        ):
+            artifact_links[repo_id].add(paper_id)
 
-        resolved: dict[str, Paper] = {}
-        for entry in entries:
-            if not entry.arxiv_ids:
-                stats.no_arxiv_models.append(entry.model_name)
-                continue
-            candidates = [
-                papers_by_arxiv[arxiv_id]
-                for arxiv_id in entry.arxiv_ids
-                if arxiv_id in papers_by_arxiv
-            ]
-            if not candidates:
-                stats.missing_papers.append(
-                    f"{entry.model_name}:{','.join(entry.arxiv_ids)}"
-                )
-                continue
-            if len(candidates) == 1:
+    resolved: dict[str, Paper] = {}
+    ambiguous: list[str] = []
+    for entry in entries:
+        candidates = [
+            papers_by_arxiv[arxiv_id]
+            for arxiv_id in entry.arxiv_ids
+            if arxiv_id in papers_by_arxiv
+        ]
+        if len(candidates) <= 1:
+            if candidates:
                 resolved[entry.model_name] = candidates[0]
-                continue
-            override = MODEL_ARXIV_OVERRIDES.get(entry.model_name)
-            if override in entry.arxiv_ids and override in papers_by_arxiv:
-                resolved[entry.model_name] = papers_by_arxiv[override]
-                continue
+            continue
+        override = MODEL_ARXIV_OVERRIDES.get(entry.model_name)
+        if override in entry.arxiv_ids and override in papers_by_arxiv:
+            resolved[entry.model_name] = papers_by_arxiv[override]
+            continue
+        model_url = entry.hf_model_url
+        linked_ids = artifact_links.get(_hf_repo_id(model_url) or "", set())
+        linked = [paper for paper in candidates if paper.id in linked_ids]
+        if model_url:
+            linked.extend(
+                paper
+                for paper in candidates
+                if model_url in (paper.hf_models or []) and paper not in linked
+            )
+        if len(linked) == 1:
+            resolved[entry.model_name] = linked[0]
+        else:
+            ambiguous.append(entry.model_name)
+    return resolved, ambiguous
 
-            model_url = entry.hf_model_url
-            repo_id = _hf_repo_id(model_url)
-            linked_ids = artifact_links.get(repo_id or "", set())
-            linked = [paper for paper in candidates if paper.id in linked_ids]
-            if model_url:
-                linked.extend(
-                    paper
-                    for paper in candidates
-                    if model_url in (paper.hf_models or []) and paper not in linked
-                )
-            if len(linked) == 1:
-                resolved[entry.model_name] = linked[0]
-            else:
-                stats.ambiguous_papers.append(
-                    f"{entry.model_name}:{','.join(entry.arxiv_ids)}"
-                )
-        return resolved
 
-    @staticmethod
-    def _validate_lane_coverage(
-        *,
-        lane_id: str,
-        fetched: int,
-        scored: int,
-        resolved: int,
-        auto_matched: int,
-        existing_managed: int,
-    ) -> None:
-        if fetched < MIN_EXPECTED_ENTRIES:
-            return
-        if scored < MIN_SCORED_ENTRIES[lane_id]:
+def resolver(parsed: list[MmtebEntry]):
+    """Resolve unreviewed entries: cited arXiv paper first, then the catalog
+    matcher, whose misses become release-radar signals."""
+    by_name = {entry.model_name: entry for entry in parsed}
+
+    def resolve(db: Session, entries: list[LeaderboardEntry]) -> dict:
+        models = [by_name[entry.key] for entry in entries]
+        papers, ambiguous = _arxiv_papers(db, models)
+        if len(papers) < MIN_RESOLVED_ENTRIES["overall"]:
             raise RuntimeError(
-                f"MMTEB {lane_id} returned only {scored} scored rows; refusing "
+                f"MMTEB resolved only {len(papers)} arXiv-backed rows; refusing "
                 "to replace the managed leaderboard"
             )
-        if resolved < MIN_RESOLVED_ENTRIES[lane_id]:
-            raise RuntimeError(
-                f"MMTEB {lane_id} resolved only {resolved} arXiv-backed rows; "
-                "refusing to replace the managed leaderboard"
+        matched: dict[str, MatchedModel] = {}
+        for model in models:
+            if (paper := papers.get(model.model_name)) is None:
+                continue
+            matched[model.model_name] = MatchedModel(
+                paper.id, model.model_name, model.is_open, model.hf_model_url
             )
-        published = resolved + auto_matched
-        if existing_managed and published * 2 < existing_managed:
-            raise RuntimeError(
-                f"MMTEB {lane_id} resolved {published} rows versus "
-                f"{existing_managed} managed rows; refusing a drop over 50%"
+            if model.hf_model_url and model.hf_model_url not in (paper.hf_models or []):
+                paper.hf_models = [*(paper.hf_models or []), model.hf_model_url]
+        unknown = [
+            LeaderboardModel(model.model_name, model.organization)
+            for model in models
+            if model.model_name not in matched and model.model_name not in ambiguous
+        ]
+        matcher = LeaderboardModelMatcher(
+            db,
+            provider="mmteb",
+            leaderboard_name="MMTEB v2",
+            leaderboard_url=MMTEB_API_URL,
+        )
+        by_catalog = matcher.match(unknown)
+        matcher.report_unmatched([m for m in unknown if m.name not in by_catalog])
+        for name, match in by_catalog.items():
+            matched[name] = MatchedModel(
+                match.paper_id,
+                match.model_name,
+                by_name[name].is_open,
+                by_name[name].hf_model_url or match.hf_model_url,
             )
+        return matched
 
-    def sync(
-        self,
-        entries: list[MmtebEntry],
-        *,
-        lane_id: str,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> MmtebSyncStats:
-        if not entries:
-            raise ValueError("Refusing to synchronize an empty MMTEB leaderboard")
-        try:
-            lane = LANES[lane_id]
-        except KeyError as exc:
-            raise ValueError(f"Unknown MMTEB lane: {lane_id}") from exc
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = MmtebSyncStats(fetched=len(entries))
+    return resolve
 
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db,
-                f"MMTEB {lane.task_slug}",
-                lane.task_slug,
-                DATASET_SLUG,
-                (lane.metric_name,),
-            )
-            scored_entries = [
-                entry for entry in entries if entry.score_for(lane) is not None
-            ]
-            stats.scored = len(scored_entries)
-            papers_by_model = self._resolve_papers(scored_entries, stats)
-            ambiguous = set(stats.ambiguous_papers)
-            unknown = [
-                LeaderboardModel(entry.model_name, entry.organization)
-                for entry in scored_entries
-                if entry.model_name not in papers_by_model
-                and f"{entry.model_name}:{','.join(entry.arxiv_ids)}" not in ambiguous
-            ]
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="mmteb",
-                leaderboard_name="MMTEB v2",
-                leaderboard_url=MMTEB_API_URL,
-            )
-            auto_matched = matcher.match(unknown)
-            auto_papers = {
-                paper.id: paper
-                for paper in self.db.query(Paper)
-                .filter(Paper.id.in_({m.paper_id for m in auto_matched.values()}))
-                .all()
-            }
-            managed_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                    Evaluation.best_metric == lane.metric_name,
-                    or_(
-                        Evaluation.methodology.like(f"{MANAGED_METHODOLOGY_PREFIX}%"),
-                        Evaluation.methodology.like(f"{LEGACY_METHODOLOGY_PREFIX}%"),
-                    ),
-                )
-                .all()
-            )
-            managed_by_name = {row.model_name: row for row in managed_rows}
-            self._validate_lane_coverage(
-                lane_id=lane_id,
-                fetched=len(entries),
-                scored=len(scored_entries),
-                resolved=len(papers_by_model),
-                auto_matched=len(auto_matched),
-                existing_managed=len(managed_rows),
-            )
-            managed_ids = {row.id for row in managed_rows}
-            unmanaged_names = {
-                model_name
-                for row_id, model_name in (
-                    self.db.query(Evaluation.id, Evaluation.model_name)
-                    .filter(
-                        Evaluation.task_id == task.id,
-                        Evaluation.dataset_id == dataset.id,
-                        Evaluation.best_metric == lane.metric_name,
-                    )
-                    .all()
-                )
-                if row_id not in managed_ids
-            }
-            current_names = set(papers_by_model) | set(auto_matched)
 
-            for entry in scored_entries:
-                paper = papers_by_model.get(entry.model_name)
-                match = auto_matched.get(entry.model_name)
-                if paper is None and match is not None:
-                    paper = auto_papers[match.paper_id]
-                if paper is None:
-                    continue
-                if (
-                    entry.model_name in unmanaged_names
-                    and entry.model_name not in managed_by_name
-                ):
-                    stats.unmanaged_conflicts.append(entry.model_name)
-                    continue
-                score = entry.score_for(lane)
-                assert score is not None
-                methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} {BENCHMARK_NAME} "
-                    f"{lane.api_score_label} × 100; official API Borda rank "
-                    f"{entry.api_rank}; fetched {now.isoformat()}. "
-                    + (
-                        "Matched to the model's release paper by name."
-                        if match is not None
-                        else "Only models with an unambiguous local arXiv paper "
-                        "are synchronized."
-                    )
-                )
-                row = managed_by_name.get(entry.model_name)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper.id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.model_name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper.id
-                row.methodology = methodology
-                row.metrics = {lane.metric_name: score}
-                row.best_metric = lane.metric_name
-                row.uses_additional_data = False
-                row.is_open = entry.is_open
-                row.num_parameters = entry.total_params
-                row.hf_model_url = entry.hf_model_url or (
-                    match.hf_model_url if match is not None else None
-                )
-                row.evaluated_on = now.date()
-                row.source_url = MMTEB_API_URL
-                row.external = True
-                row.updated_at = now
-                if match is not None:
-                    stats.auto_matched.append(entry.model_name)
-                elif entry.hf_model_url:
-                    hf_models = list(paper.hf_models or [])
-                    if entry.hf_model_url not in hf_models:
-                        hf_models.append(entry.hf_model_url)
-                        paper.hf_models = hf_models
-                stats.matched += 1
+def legacy_model_name(row: Evaluation) -> str | None:
+    return row.model_name
 
-            published = set(stats.auto_matched)
-            stats.no_arxiv_models = [
-                name for name in stats.no_arxiv_models if name not in published
-            ]
-            stats.missing_papers = [
-                item
-                for item in stats.missing_papers
-                if item.rpartition(":")[0] not in published
-            ]
-            matcher.report_unmatched(
-                [model for model in unknown if model.name not in auto_matched]
-            )
-            for row in managed_rows:
-                if row.model_name not in current_names:
-                    self.db.delete(row)
-                    stats.deleted += 1
 
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id,
-                dataset.id,
-                metric_name=lane.metric_name,
-                commit=False,
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
+BOARD = LiveLeaderboard(
+    source="MMTEB v2",
+    provider="mmteb",
+    url=MMTEB_API_URL,
+    task_slug=LANES["overall"].task_slug,
+    dataset_slug=DATASET_SLUG,
+    metric=LANES["overall"].metric_name,
+    identities={},
+    min_selected=0,
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    min_kept_fraction=0.5,
+    legacy_key=legacy_model_name,
+    protocol=f"{BENCHMARK_NAME} meanTask × 100 from the official MTEB API.",
+)
+
+
+def leaderboard_entries(parsed: list[MmtebEntry]) -> list[LeaderboardEntry]:
+    lane = LANES["overall"]
+    return [
+        LeaderboardEntry(
+            name=entry.model_name,
+            value=score,
+            detail=f"official API Borda rank {entry.api_rank}",
+            lab=entry.organization,
+            hf_model_url=entry.hf_model_url,
+            is_open=entry.is_open,
+            num_parameters=entry.total_params,
+        )
+        for entry in parsed
+        if (score := entry.score_for(lane)) is not None
+    ]
+
+
+def fetch_mmteb(
+    client: httpx.Client | None = None,
+) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
+    parsed = fetch_mmteb_leaderboard(client)
+    entries = leaderboard_entries(parsed)
+    if len(entries) < MIN_SCORED_ENTRIES["overall"]:
+        raise RuntimeError(
+            f"MMTEB returned only {len(entries)} scored rows; refusing to update"
+        )
+    return [(replace(BOARD, resolve=resolver(parsed)), entries)]

@@ -78,8 +78,19 @@ class LiveLeaderboardJob(CronJobBase):
         return stats.matched
 
 
-def main(job_name: str, description: str, job_class=LiveLeaderboardJob) -> int:
+def main(
+    job_name: str,
+    description: str,
+    job_class=LiveLeaderboardJob,
+    *,
+    lanes: tuple[str, ...] = (),
+) -> int:
+    """Run one job; a script serving several jobs takes the lane as its
+    argument and runs ``<job_name>_<lane>``."""
     parser = argparse.ArgumentParser(description=description)
+    if lanes:
+        parser.add_argument("lane", choices=lanes)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    return 0 if job_class(job_name, dry_run=args.dry_run).execute() else 1
+    name = f"{job_name}_{args.lane}" if lanes else job_name
+    return 0 if job_class(name, dry_run=args.dry_run).execute() else 1

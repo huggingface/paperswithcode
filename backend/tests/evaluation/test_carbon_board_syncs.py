@@ -398,6 +398,9 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_extractbench",
         "sync_artificial_analysis",
         "sync_arc_prize",
+        "sync_mmteb_overall",
+        "sync_mmeb_v2",
+        "sync_mmeb_v3",
     }
     for sync in boards.BOARD_SYNCS.values():
         for board in sync.boards:

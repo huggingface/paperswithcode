@@ -75,9 +75,21 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/live_leaderboard_sync.py",
     ),
     "sync_open_asr": ("backend/services/open_asr_sync_service.py",),
-    "sync_mmteb_overall": ("backend/services/mmteb_sync_service.py",),
-    "sync_mmeb_v2": ("backend/services/mmeb_sync_service.py",),
-    "sync_mmeb_v3": ("backend/services/mmeb_sync_service.py",),
+    "sync_mmteb_overall": (
+        "backend/services/mmteb_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
+    "sync_mmeb_v2": (
+        "backend/services/mmeb_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
+    "sync_mmeb_v3": (
+        "backend/services/mmeb_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_deepswe": (
         "backend/services/deepswe_sync_service.py",
         "backend/services/carbon_board_syncs.py",

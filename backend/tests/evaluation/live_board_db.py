@@ -41,14 +41,18 @@ def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
 
 
 def board_session(
-    board: LiveLeaderboard | tuple[LiveLeaderboard, ...], paper_keys: dict[int, str]
+    board: LiveLeaderboard | tuple[LiveLeaderboard, ...],
+    paper_keys: dict[int, str],
+    *,
+    extra_tables: tuple = (),
 ) -> Session:
     """Create the boards' task, benchmarks and metrics plus one paper per key.
 
     Lanes of one feed get consecutive dataset ids from ``DATASET_ID``. The
     first board's task gets ``TASK_ID``; a later board on another task gets
     the next free id. A key is an arXiv id or, when it starts with
-    ``https://``, the source URL of an external paper.
+    ``https://``, the source URL of an external paper. ``extra_tables``
+    adds the tables a board's resolver reads beyond the catalog's.
     """
     boards = board if isinstance(board, tuple) else (board,)
     engine = create_engine("sqlite:///:memory:")
@@ -69,6 +73,7 @@ def board_session(
             ModelReleaseArtifact.__table__,
             ModelProviderAlias.__table__,
             ModelReleaseSignal.__table__,
+            *extra_tables,
         ],
     )
     session = Session(engine)
