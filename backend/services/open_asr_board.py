@@ -79,9 +79,17 @@ def _canonical(entries: list[OpenAsrEntry]) -> Callable[[str], str | None]:
     return canonical
 
 
+_REVIEWED_ARXIV_IDS = {
+    model_id.casefold(): arxiv_id
+    for model_id, arxiv_id in MODEL_PAPER_ARXIV_IDS.items()
+}
+
+
 def _reviewed_arxiv_id(model_id: str) -> str | None:
-    return MODEL_PAPER_ARXIV_IDS.get(model_id) or MODEL_PAPER_ARXIV_IDS.get(
-        hub_model_id(model_id)
+    """The reviewed paper of a model id, in any case, with or without a
+    runtime suffix."""
+    return _REVIEWED_ARXIV_IDS.get(model_id.casefold()) or _REVIEWED_ARXIV_IDS.get(
+        hub_model_id(model_id).casefold()
     )
 
 

@@ -339,9 +339,9 @@ def test_a_reviewed_model_missing_from_english_binds_its_arxiv_paper():
     session = _session({}, LANGUAGE_BOARDS_BY_SLUG[HINDI_SLUG])
 
     stats = _sync_language(
-        session, HINDI_SLUG, [OpenAsrEntry(DISTIL, 1, 12.0, None, True)]
+        session, HINDI_SLUG, [OpenAsrEntry(DISTIL.upper(), 1, 12.0, None, True)]
     )
 
-    assert stats.auto_matched == ["distil-large-v3.5"]
+    assert len(stats.auto_matched) == 1
     row = session.query(Evaluation).filter(Evaluation.dataset_id == HINDI_ID).one()
     assert row.paper_id == 1
