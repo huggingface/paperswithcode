@@ -1,0 +1,14 @@
+[Unit]
+Description=X-thread import from the "PwC X threads" Drive sheet (headless Claude)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/root/python_projects/paperswithcode/handoffs/x-thread-routine/run.sh
+TimeoutStartSec=90min
+MemoryMax=2G
+Nice=10

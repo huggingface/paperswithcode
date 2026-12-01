@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the "AI Papers on X" sheet import daily at 09:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 09:30:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

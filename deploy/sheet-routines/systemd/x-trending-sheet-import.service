@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily "AI Papers on X" import from the Drive sheet into the trending (X) feed (headless Claude)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/root/python_projects/paperswithcode/handoffs/x-trending-routine/run.sh
+TimeoutStartSec=80min
+MemoryMax=2G
+Nice=10

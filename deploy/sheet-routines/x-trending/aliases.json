@@ -1,0 +1,29 @@
+{
+  "https://www.alphaxiv.org/abs/2611.weight-space-programming": {
+    "source_url": "https://rikiyat.github.io/blog/weight-space-programming/"
+  },
+  "https://www.anthropic.com/research/investigating-vault-particles-with-claude": {
+    "source_url": "https://www.biorxiv.org/content/10.64898/2026.11.04.764334v1.full.pdf"
+  },
+  "https://research.nvidia.com/labs/lpr/vflash/": {
+    "arxiv_id": "2611.08449"
+  },
+  "https://www.anthropic.com/research/agents-judgment-calls": {
+    "source_url": "https://www-cdn.anthropic.com/519c17a5d23a794e8b6d50a854048d0b61e0d73a.pdf"
+  },
+  "https://cartesia.ai/blog/from-tokens-to-bytes-part-1": {
+    "source_url": "https://www.cartesia.ai/blog/from-tokens-to-bytes-part-1"
+  },
+  "https://www.anthropic.com/research/provable-inference": {
+    "source_url": "https://www.anthropic.com/document/flashprove-technical-report"
+  },
+  "https://github.com/Robbyant/lingbot-touch/blob/main/paper/Learning_Heterogeneous_Tactile_Representation_for_General_Dexterous_Manipulation.pdf": {
+    "arxiv_id": "2611.12806"
+  },
+  "https://www.lila.ai/news/a-new-synthesis-for-the-field-of-open-endedness": {
+    "arxiv_id": "2611.11740"
+  },
+  "https://www.microsoft.com/en-us/research/publication/lazare-veni-foras-reprogramming-dormant-neurons-to-backdoor-ai-agents/": {
+    "source_url": "https://github.com/anadim/anadim.github.io/blob/master/papers/Lazarus.pdf"
+  }
+}
