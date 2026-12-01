@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
+from backend.services.paper_list_query import PaperListQuery
 from backend.models.database import (
     Base,
     Paper,
@@ -128,7 +129,9 @@ def test_task_trending_dedup_is_not_general_taxonomy_filter_policy(
     task = TaskService(db).get_task_papers(
         "robotics", order_by="trending", include_resources=True
     )
-    general = PaperService(db).get_papers(task="robotics", order_by="trending")
+    general = PaperService(db).get_papers(
+        PaperListQuery(task="robotics", order_by="trending")
+    )
     assert ids(task) == ["2", "3"]
     assert ids(general) == ["2", "1", "3"]
     assert task.count == 2 and general.count == 3
@@ -138,7 +141,11 @@ def test_task_trending_dedup_is_not_general_taxonomy_filter_policy(
 @pytest.mark.parametrize("task_feed", [False, True])
 def test_feed_filters_count_and_paginate_before_hydration(feeds, task_feed):
     db, hydrated = feeds
-    get = TaskService(db).get_task_papers if task_feed else PaperService(db).get_papers
+    get = (
+        TaskService(db).get_task_papers
+        if task_feed
+        else lambda **options: PaperService(db).get_papers(PaperListQuery(**options))
+    )
     scope = {"task_id": "1"} if task_feed else {"task": "robotics", "search": "Robot"}
     result = get(
         **scope,
@@ -180,7 +187,9 @@ def test_nontrending_endpoint_ties_and_direction_contract(feeds):
         for sql in statements
     )
     statements.clear()
-    PaperService(db).get_papers(task="1", order_by="citation_count", order_dir="DESC")
+    PaperService(db).get_papers(
+        PaperListQuery(task="1", order_by="citation_count", order_dir="DESC")
+    )
     assert any(
         "ORDER BY papers.citation_count DESC NULLS LAST, papers.id DESC" in sql
         for sql in statements
@@ -197,7 +206,7 @@ def test_latest_only_can_be_disabled(feeds, task_feed):
         TaskService(db).get_task_papers("1", latest_only=False)
         if task_feed
         else PaperService(db).get_papers(
-            task="1", latest_only=False, order_by="date_published"
+            PaperListQuery(task="1", latest_only=False, order_by="date_published")
         )
     )
     assert result.count == 4 and ids(result)[0] == "4"
@@ -208,7 +217,7 @@ def test_hf_artifact_filter_matches_explicit_hub_links(feeds):
     db.get(Paper, 3).hf_spaces = ["https://huggingface.co/spaces/org/demo"]
     db.commit()
     result = PaperService(db).get_papers(
-        task="1", has_hf_artifacts=True, order_by="date_published"
+        PaperListQuery(task="1", has_hf_artifacts=True, order_by="date_published")
     )
     assert sorted(ids(result)) == ["2", "3"]
 
@@ -218,14 +227,18 @@ def test_search_and_official_implementation_filter_real_rows(feeds):
     service = PaperService(db)
     assert ids(
         service.get_papers(
-            task="1",
-            search="Robot 2",
-            has_official_implementation=True,
-            order_by="date_published",
+            PaperListQuery(
+                task="1",
+                search="Robot 2",
+                has_official_implementation=True,
+                order_by="date_published",
+            )
         )
     ) == ["2"]
     assert (
-        service.get_papers(task="1", search="missing", order_by="date_published").count
+        service.get_papers(
+            PaperListQuery(task="1", search="missing", order_by="date_published")
+        ).count
         == 0
     )
 
@@ -439,11 +452,13 @@ def test_cursor_walks_every_paper_once_including_undated(feeds, order_dir):
     seen, cursor = [], None
     for _ in range(10):
         page = PaperService(db).get_papers(
-            order_by="date_published",
-            order_dir=order_dir,
-            page_size=1,
-            cursor=cursor,
-            issue_cursors=True,
+            PaperListQuery(
+                order_by="date_published",
+                order_dir=order_dir,
+                page_size=1,
+                cursor=cursor,
+                issue_cursors=True,
+            )
         )
         seen += ids(page)
         assert page.count == 4
@@ -466,9 +481,13 @@ def test_cursor_rejects_a_token_for_another_order(feeds):
 
 def test_trending_order_with_search_or_dates_covers_the_whole_catalog(feeds):
     db, _ = feeds
-    searched = PaperService(db).get_papers(order_by="trending", search="Robot")
+    searched = PaperService(db).get_papers(
+        PaperListQuery(order_by="trending", search="Robot")
+    )
     dated = PaperService(db).get_papers(
-        order_by="trending", start_date=date(2026, 1, 1), end_date=date(2026, 1, 2)
+        PaperListQuery(
+            order_by="trending", start_date=date(2026, 1, 1), end_date=date(2026, 1, 2)
+        )
     )
     assert searched.count == 3 and set(ids(searched)) == {"1", "2", "3"}
     assert dated.count == 3

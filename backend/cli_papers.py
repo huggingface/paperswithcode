@@ -7,6 +7,7 @@ import asyncio
 import json
 from datetime import date
 
+from backend.services.paper_list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.services.external_resource_service import (
@@ -88,17 +89,19 @@ def list_papers(args: argparse.Namespace) -> int:
         raise ValueError("--page must be positive and --page-size must be 1-500")
     with db_manager.session_local() as db:
         page = PaperService(db).get_papers(
-            page=args.page,
-            page_size=args.page_size,
-            search=args.search,
-            published_after=args.published_after,
-            published_before=args.published_before,
-            conference=args.conference,
-            latest_only=not args.all_versions,
-            order_by=args.order_by,
-            order_dir=args.order_dir,
-            time_window=args.time,
-            include_resources=args.include_resources,
+            PaperListQuery(
+                page=args.page,
+                page_size=args.page_size,
+                search=args.search,
+                published_after=args.published_after,
+                published_before=args.published_before,
+                conference=args.conference,
+                latest_only=not args.all_versions,
+                order_by=args.order_by,
+                order_dir=args.order_dir,
+                time_window=args.time,
+                include_resources=args.include_resources,
+            )
         )
     if args.json:
         print(json.dumps(page.model_dump(mode="json"), indent=2))

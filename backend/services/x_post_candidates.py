@@ -40,6 +40,7 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.services.paper_list_query import PaperListQuery
 from backend.config import get_settings
 from backend.models.database import (
     Author,
@@ -743,11 +744,13 @@ def trending_papers(
     screenshot of the paper page (alphaXiv style)."""
     today = now.astimezone(UTC).date()
     feed = PaperService(db).get_papers(
-        page=1,
-        page_size=TRENDING_FEED_DEPTH,
-        order_by="trending",
-        start_date=today - timedelta(days=HOMEPAGE_RANGE_DAYS - 1),
-        end_date=today,
+        PaperListQuery(
+            page=1,
+            page_size=TRENDING_FEED_DEPTH,
+            order_by="trending",
+            start_date=today - timedelta(days=HOMEPAGE_RANGE_DAYS - 1),
+            end_date=today,
+        )
     )
     ranks = {int(item.id): rank for rank, item in enumerate(feed.results, 1)}
     skip = posted_paper_ids(db) | requested_paper_ids(db)
