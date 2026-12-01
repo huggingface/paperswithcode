@@ -45,10 +45,11 @@ def add_cron_log_file() -> None:
     handler.setFormatter(
         logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
     )
+    logger.setLevel(logging.INFO)
     logger.addHandler(handler)
 
 
-def main() -> int:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Plan and check only")
     parser.add_argument("--limit", type=int, default=2000, help="Most merges per run")
@@ -58,11 +59,27 @@ def main() -> int:
         default=1500,
         help="Hugging Face paper lookups per run",
     )
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    add_cron_log_file()
+    return parser.parse_args()
 
+
+def run_logged(args: argparse.Namespace) -> str:
+    started = datetime.now(timezone.utc)
+    logger.info("Starting cron job: %s", JOB_NAME)
+    logger.info("Start time: %s", started.isoformat())
+    try:
+        summary = merge_authors(args)
+    except Exception as error:
+        logger.error("Cron job failed: %s", JOB_NAME)
+        logger.error("Error: %s", error)
+        raise
+    finished = datetime.now(timezone.utc)
+    logger.info("Cron job completed successfully: %s", JOB_NAME)
+    logger.info("End time: %s", finished.isoformat())
+    logger.info("Duration: %.2f seconds", (finished - started).total_seconds())
+    return summary
+
+
+def merge_authors(args: argparse.Namespace) -> str:
     hf = HfPaperAuthors(max_requests=args.max_hf_requests)
     with db_manager.session_local() as db:
         inputs = load_inputs(db)
@@ -92,7 +109,15 @@ def main() -> int:
             logger.info("merge %s", json.dumps(change, default=str))
     summary = json.dumps({"dry_run": args.dry_run, **stats}, sort_keys=True)
     logger.info("summary %s", summary)
-    print(summary)
+    return summary
+
+
+def main() -> int:
+    args = parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    add_cron_log_file()
+    print(run_logged(args))
     return 0
 
 

@@ -364,3 +364,44 @@ def test_evaluate_job_health_measures_running_age_from_newest_systemd_start():
         now=now,
     )
     assert evaluated["output_health"]["status"] == "running"
+
+
+def test_merge_duplicate_authors_run_log_reads_as_a_finished_run(monkeypatch, tmp_path):
+    from backend.scripts import merge_duplicate_authors as script
+
+    cron_helpers = _load_cron_helpers()
+    monkeypatch.setenv("PWC_CRON_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        script, "merge_authors", lambda args: '{"dry_run": false, "merged": 3}'
+    )
+    handlers = list(script.logger.handlers)
+    script.add_cron_log_file()
+    try:
+        script.run_logged(None)
+    finally:
+        for handler in script.logger.handlers[len(handlers) :]:
+            handler.close()
+            script.logger.removeHandler(handler)
+
+    with patch(
+        "subprocess.run",
+        return_value=subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="", stderr=""
+        ),
+    ):
+        status = cron_helpers.get_cron_job_status(
+            "merge_duplicate_authors",
+            datetime.now(timezone.utc).strftime("%Y%m%d"),
+            logs_dir=tmp_path,
+        )
+    assert status["status"] in {"success", "success_no_work"}
+    assert status["last_run"] is not None
+
+    with patch("backend.services.cron_health.is_process_running", return_value=False):
+        evaluated = evaluate_job_health(
+            get_cron_job("merge_duplicate_authors"),
+            status,
+            db_metrics={"merged_author_aliases": 5706},
+            lock_state={"exists": False, "stale": False},
+        )
+    assert evaluated["output_health"]["status"] == "healthy"
