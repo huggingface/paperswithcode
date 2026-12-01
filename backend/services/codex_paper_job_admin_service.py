@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.config import Settings
 from backend.models.database import Paper, PaperCurationJob
 from backend.models.curation_jobs import CodexPaperJob
+from backend.services.curation_job_policy import TERMINAL_STATUSES
 from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
@@ -58,9 +59,31 @@ class CodexPaperJobAdminService:
         shadow_model: str | None = None,
     ) -> CodexPaperJob:
         self._require_enabled(settings)
-        paper = self.db.query(Paper).filter(Paper.id == paper_id).one_or_none()
+        paper = (
+            self.db.query(Paper)
+            .filter(Paper.id == paper_id)
+            .with_for_update()
+            .one_or_none()
+        )
         if paper is None:
             raise CodexPaperNotFoundError("Paper not found")
+        active = (
+            self.db.query(PaperCurationJob)
+            .filter(
+                PaperCurationJob.paper_id == paper.id,
+                PaperCurationJob.kind == kind,
+                PaperCurationJob.trigger == "admin",
+                PaperCurationJob.requested_by == requested_by,
+                PaperCurationJob.parent_workflow_id.is_(None),
+                PaperCurationJob.status.notin_(TERMINAL_STATUSES),
+            )
+            .order_by(PaperCurationJob.created_at)
+            .first()
+        )
+        if active is not None:
+            job = self.job_service.serialize(active, settings)
+            self.db.rollback()
+            return job
         route = get_paper_route_identifier(paper.source, paper.arxiv_id, paper.id)
         return self.job_service.enqueue(
             self.db,
