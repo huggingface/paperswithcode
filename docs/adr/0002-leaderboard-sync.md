@@ -20,7 +20,7 @@ Code: `backend/services/three_d_arena_sync_service.py::leaderboard_entries`
 
 Each Intelligence Index version rescales every score. When a managed row's model is no longer listed and the row's methodology names an older index version, the sync deletes it because it no longer compares with current rows. Rows for unlisted models on the current version are kept.
 
-Code: `backend/services/artificial_analysis_sync_service.py::ArtificialAnalysisSyncService.sync`
+Code: `backend/services/artificial_analysis_board.py::index_board`
 
 ## ARC Prize sync imports only single-model entry types
 
@@ -350,7 +350,7 @@ Code: `backend/services/mmteb_sync_service.py::MODEL_ARXIV_OVERRIDES`
 
 The Artificial Analysis Decision Index page lists every scored contestant, so a sync-owned row whose source URL is no longer selected was withdrawn upstream or collapsed into a better effort setting. The sync deletes such rows, but only those carrying its managed methodology prefix.
 
-Code: `backend/services/artificial_analysis_decision_sync_service.py::DecisionIndexSyncService.sync`
+Code: `backend/services/artificial_analysis_decision_sync_service.py::BOARD`
 
 ## Managed-head pattern accepts legacy 'reported at' wording
 
@@ -570,9 +570,9 @@ Code: `backend/services/rsi_exam_sync_service.py::RELEASE`
 
 ## Reasoning-effort variants collapse to the best score per model and paper
 
-Third-party boards list the same language model several times at different reasoning-effort settings. The sync strips the effort suffix and keeps only the best-scoring setting per (paper, model), recording lower settings as collapsed, so a leaderboard never shows one model several times.
+Third-party boards list the same language model several times at different reasoning-effort settings. The sync strips the effort suffix and keeps only the best-scoring setting per (paper, model), recording lower settings as collapsed, so a leaderboard never shows one model several times. On the Decision Index the collapse runs before the engine, by model name with the effort suffix stripped, and the row is named after the winning setting.
 
-Code: `backend/services/artificial_analysis_decision_sync_service.py::DecisionIndexSyncService.sync`
+Code: `backend/services/artificial_analysis_decision_sync_service.py::leaderboard_entries`
 
 ## Reasoning-effort variants share one leaderboard model
 
@@ -582,9 +582,9 @@ Code: `backend/services/leaderboard_model_matching_service.py::LeaderboardModelM
 
 ## Retired Artificial Analysis TTS slugs delete their managed rows
 
-Slugs in RETIRED_MODEL_SLUGS were reviewed as gone upstream (404 and absent from the full catalog), so their managed leaderboard rows are deleted. st260629 was retired on 2026-09-09 while the separate step-audio-2.5-tts version remains live and must not inherit it; vibe-voice-7b was retired on 2026-11-19 while vibe-voice-1-5b keeps its own row.
+The TTS sync parses only reviewed slugs and requires every one, so a slug removed from MODEL_PAPER_IDENTITIES is no longer listed and the engine retires its managed row. st260629 was retired this way on 2026-09-09 while the separate step-audio-2.5-tts version remains live and must not inherit it; vibe-voice-7b was retired on 2026-11-19 while vibe-voice-1-5b keeps its own row.
 
-Code: `backend/services/artificial_analysis_tts_sync_service.py::RETIRED_MODEL_SLUGS`
+Code: `backend/services/artificial_analysis_tts_sync_service.py::MODEL_PAPER_IDENTITIES`
 
 ## Reviewed paper bindings override carried-over rows
 
@@ -600,9 +600,9 @@ Code: `backend/services/carbon_board_syncs.py::parse_riemann_bench`
 
 ## Rows of a fully withdrawn index are kept until scores return
 
-When Artificial Analysis returns no scores at all for an index (as with Agentic on 2026-10-29), the sync records it as withdrawn and keeps the existing leaderboard rows instead of retiring them. An empty index is treated as an upstream outage rather than a signal that every model was removed.
+When Artificial Analysis returns no scores at all for an index (as with Agentic on 2026-10-29), the sync records it as withdrawn and keeps the existing leaderboard rows instead of retiring them. An empty index is treated as an upstream outage rather than a signal that every model was removed. The feed leaves a withdrawn index's board out of the run.
 
-Code: `backend/services/artificial_analysis_sync_service.py::ArtificialAnalysisLeaderboard`
+Code: `backend/services/artificial_analysis_board.py::fetch_indexes`
 
 ## SLE Hypothesis Discovery rows are attributed to the DiscoveryRSI harness
 
@@ -708,6 +708,14 @@ Code: `backend/services/carbon_board_syncs.py::LaneSync`, `.github/workflows/scr
 
 Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboard`
 
+## Artificial Analysis boards resolve releases by slug and keep a model's paper
+
+The Intelligence and Agentic boards bind unreviewed models through the model release catalog keyed by the API slug (`resolve_many`, then `bind_release_pages`), instead of the name-based catalog matcher, and do not raise release-radar signals; the radar scans the same feed itself. A model that neither the reviewed map nor the catalog places, but which a managed row already shows, stays on that row's paper (`keep_row_paper`); the Decision Index does the same after its catalog matcher. The engine never creates papers: a reviewed slug whose paper is missing is reported until a reviewer adds it. On 2026-12-01 Beam's external tech report had been folded into its arXiv version, so reflection-beam now binds to 2611.26358.
+
+The three feeds share one job and run in order (indexes, TTS, Decision), so a Decision Index page change cannot block the others. Each feed returns the boards it publishes on this run: the index boards carry that run's index version and the slugs the API lists without a score, which decide retirement through `retire_row`. The API quota line is logged on the job's logger from the feed.
+
+Code: `backend/services/artificial_analysis_board.py`, `backend/services/carbon_board_syncs.py::FeedSync`, `backend/services/live_leaderboard_sync.py::LiveLeaderboard`
+
 ## A live board ranks by one metric and publishes the rest beside it
 
 Some boards list several scores per entry from one feed (ProgramBench's resolved, almost-resolved and average test pass rates, FrontierCS 2's pass rate and FCI). The engine keeps one row per entry: `LiveLeaderboard.metric` selects, deduplicates and ranks, and `extra_metrics` names the secondary metrics an entry may carry. The engine writes those secondary metrics on the same row, reranks them, and removes them with the primary metric when it retires a row. On a row it publishes, it drops a declared secondary metric that the entry no longer lists. An entry that carries a metric the board did not declare fails the run, so a feed change cannot write metrics the benchmark has not configured.
@@ -722,9 +730,9 @@ Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService._ro
 
 ## Task tagging tracks papers in memory because the session does not autoflush
 
-Several Artificial Analysis slugs can map to the same paper. The session runs without autoflush, so a PaperTask added earlier in the loop is invisible to the existence query. The sync keeps a tagged_paper_ids set to avoid inserting duplicate paper-task rows.
+Several upstream entries can map to the same paper. The session runs without autoflush, so a PaperTask added earlier in the loop is invisible to an existence query. The engine keeps the set of linked paper ids in memory to avoid inserting duplicate paper-task rows.
 
-Code: `backend/services/artificial_analysis_sync_service.py::ArtificialAnalysisSyncService.sync`
+Code: `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## Tencent Hy4 maps to the full release, not Hy4 Preview
 
@@ -770,9 +778,9 @@ Code: `backend/services/leaderboard_model_matching_service.py::LeaderboardModelM
 
 ## Upstream slug renames carry bindings only for managed rows
 
-Artificial Analysis occasionally renames model slugs. The sync keeps a reviewed map of exact old-to-new slugs, and only rows the sync previously managed may carry their existing paper binding across a rename. Manually curated rows and conflicting bindings are left for review rather than silently rebound.
+Artificial Analysis occasionally renames model slugs. The sync keeps a reviewed map of exact old-to-new slugs, and only rows the sync previously managed may carry their existing paper binding across a rename. Manually curated rows and conflicting bindings are left for review rather than silently rebound. On the engine, `legacy_key` maps a row's old slug to the new one, so the row is revised in place.
 
-Code: `backend/services/artificial_analysis_sync_service.py::MODEL_SLUG_RENAMES`
+Code: `backend/services/artificial_analysis_sync_service.py::MODEL_SLUG_RENAMES`, `backend/services/artificial_analysis_board.py::_slug`
 
 ## Vals Finance Agent parser checks only the leading header columns
 

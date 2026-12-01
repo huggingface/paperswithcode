@@ -2,39 +2,25 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import math
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Evaluation,
-    PaperTask,
-)
-from backend.services.artificial_analysis_sync_service import (
-    ArtificialAnalysisDiscovery,
-    ArtificialAnalysisPaperDiscoveryService,
-    PaperIdentity,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_sync_catalog import (
-    resolve_leaderboard,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.models.database import Evaluation
+from backend.services.artificial_analysis_sync_service import PaperIdentity
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 TTS_MODELS_URL = "https://artificialanalysis.ai/text-to-speech/models"
 SOURCE_URL_PREFIX = f"{TTS_MODELS_URL}/"
 TASK_SLUG = "text-to-speech"
 DATASET_SLUG = "artificial-analysis-provider-voice-tts-arena"
 METRIC_NAME = "Quality Elo"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("Artificial Analysis TTS")
 MIN_EXPECTED_MODELS = 80
 MAX_EXPECTED_MODELS = 200
 
@@ -56,28 +42,12 @@ MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
 }
 
 
-RETIRED_MODEL_SLUGS = frozenset({"st260629", "vibe-voice-7b"})
-
-
 @dataclass(frozen=True)
 class ArtificialAnalysisTtsEntry:
     slug: str
     name: str
     quality_elo: float
     is_open: bool
-
-
-@dataclass
-class ArtificialAnalysisTtsSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    retired: int = 0
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
 
 
 def next_payloads(html: str, source: str = "Artificial Analysis TTS") -> str:
@@ -200,125 +170,53 @@ def fetch_artificial_analysis_tts_leaderboard(
             active_client.close()
 
 
-class ArtificialAnalysisTtsSyncService:
-    def __init__(self, db: Session):
-        self.db = db
-
-    def sync(
-        self,
-        entries: list[ArtificialAnalysisTtsEntry],
-        *,
-        discovery: ArtificialAnalysisDiscovery,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> ArtificialAnalysisTtsSyncStats:
-        if {entry.slug for entry in entries} != set(MODEL_PAPER_IDENTITIES):
-            raise ValueError(
-                "Refusing to synchronize an incomplete reviewed TTS model set"
-            )
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = ArtificialAnalysisTtsSyncStats(fetched=len(entries))
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db,
-                "Artificial Analysis TTS",
-                TASK_SLUG,
-                DATASET_SLUG,
-                (METRIC_NAME,),
-            )
-            rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                )
-                .all()
-            )
-            rows_by_slug = {
-                row.source_url.removeprefix(SOURCE_URL_PREFIX): row
-                for row in rows
-                if (row.source_url or "").startswith(SOURCE_URL_PREFIX)
-                and (row.methodology or "").startswith(MANAGED_METHODOLOGY_PREFIX)
-            }
-            for row in rows:
-                slug = (row.source_url or "").removeprefix(SOURCE_URL_PREFIX)
-                if slug in RETIRED_MODEL_SLUGS and (row.methodology or "").startswith(
-                    MANAGED_METHODOLOGY_PREFIX
-                ):
-                    self.db.delete(row)
-                    stats.retired += 1
-            tagged_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            for entry in entries:
-                paper_id = discovery.papers.get(entry.slug)
-                if paper_id is None:
-                    if commit:
-                        raise RuntimeError(
-                            f"No reviewed paper resolved for {entry.slug}"
-                        )
-                    stats.missing_papers.append(entry.slug)
-                    continue
-                row = rows_by_slug.get(entry.slug)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                source_url = f"{SOURCE_URL_PREFIX}{entry.slug}"
-                row.paper_id = paper_id
-                row.model_name = entry.name
-                row.methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} Provider Voice Arena Quality "
-                    f"Elo; fetched {now.isoformat()}. Score is stored exactly as "
-                    "published by Artificial Analysis."
-                )
-                row.metrics = {METRIC_NAME: entry.quality_elo}
-                row.uses_additional_data = False
-                row.is_open = entry.is_open
-                row.best_metric = METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = source_url
-                row.external = True
-                row.updated_at = now
-                if paper_id not in tagged_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                    )
-                    tagged_paper_ids.add(paper_id)
-                stats.matched += 1
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id, dataset.id, metric_name=METRIC_NAME, commit=False
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
-
-
-async def discover_artificial_analysis_tts_papers(
-    db: Session, *, persist: bool = True
-) -> ArtificialAnalysisDiscovery:
-    return await ArtificialAnalysisPaperDiscoveryService(db).discover(
-        persist=persist, identities=MODEL_PAPER_IDENTITIES
+def legacy_slug(row: Evaluation) -> str | None:
+    source_url = row.source_url or ""
+    return (
+        source_url.removeprefix(SOURCE_URL_PREFIX)
+        if source_url.startswith(SOURCE_URL_PREFIX)
+        else None
     )
 
 
-def run_tts_discovery(db: Session, *, persist: bool = True):
-    return asyncio.run(discover_artificial_analysis_tts_papers(db, persist=persist))
+def leaderboard_entries(
+    entries: list[ArtificialAnalysisTtsEntry],
+) -> list[LeaderboardEntry]:
+    return [
+        LeaderboardEntry(
+            name=entry.name,
+            value=entry.quality_elo,
+            detail=f"Provider Voice Arena Quality Elo {entry.quality_elo:g}",
+            source_url=f"{SOURCE_URL_PREFIX}{entry.slug}",
+            upstream_id=entry.slug,
+        )
+        for entry in entries
+    ]
+
+
+def fetch_tts(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_artificial_analysis_tts_leaderboard(client))
+
+
+BOARD = LiveLeaderboard(
+    source="Artificial Analysis TTS",
+    provider="artificial-analysis-tts",
+    url=TTS_MODELS_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=METRIC_NAME,
+    identities={
+        slug: ModelIdentity(
+            slug,
+            arxiv_id=paper.arxiv_id,
+            source_url=paper.source_url,
+            is_open=paper.is_open,
+        )
+        for slug, paper in MODEL_PAPER_IDENTITIES.items()
+    },
+    min_selected=len(MODEL_PAPER_IDENTITIES),
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    legacy_key=legacy_slug,
+    protocol="Score is stored exactly as published by Artificial Analysis.",
+)

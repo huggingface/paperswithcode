@@ -396,6 +396,7 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_parsebench",
         "sync_parsebench_2",
         "sync_extractbench",
+        "sync_artificial_analysis",
     }
     for sync in boards.BOARD_SYNCS.values():
         for board in sync.boards:
@@ -642,7 +643,12 @@ def test_aa_boards_keep_models_they_stop_listing():
         for job, sync in boards.BOARD_SYNCS.items()
         for board in sync.boards
         if not board.retire_missing
-    } == {"sync_critpt", "sync_critpt_v2", "sync_terminal_bench_science"}
+    } == {
+        "sync_critpt",
+        "sync_critpt_v2",
+        "sync_terminal_bench_science",
+        "sync_artificial_analysis",
+    }
 
 
 def test_rows_carrying_another_boards_metric_only_lose_this_metric():

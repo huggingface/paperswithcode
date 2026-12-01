@@ -6,32 +6,23 @@ server-rendered evaluation page. Fetching it costs no API quota.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import math
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import Evaluation, PaperTask
-from backend.services.artificial_analysis_sync_service import (
-    ArtificialAnalysisDiscovery,
-    ArtificialAnalysisPaperDiscoveryService,
-    PaperIdentity,
-    external,
-)
+from backend.models.database import Evaluation
+from backend.services.artificial_analysis_sync_service import PaperIdentity, source
 from backend.services.artificial_analysis_tts_sync_service import next_payloads
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import (
+    LeaderboardEntry,
+    LiveLeaderboard,
+    fetch_text,
 )
-from backend.services.leaderboard_sync_catalog import resolve_leaderboard
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
 
 DECISION_INDEX_URL = (
     "https://artificialanalysis.ai/evaluations/artificial-analysis-decision-index"
@@ -40,9 +31,7 @@ TASK_SLUG = "decision-making"
 DATASET_SLUG = "artificial-analysis-decision-index"
 METRIC_NAME = "Score"
 INDEX_VERSION = "v2.1"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix(
-    "Artificial Analysis Decision Index"
-)
+USER_AGENT = "paperswithcode-artificial-analysis-sync/1.0"
 KIND_SOURCE_PREFIXES = {
     "decisionModel": "https://artificialanalysis.ai/decision-models/",
     "llm": "https://artificialanalysis.ai/models/",
@@ -54,24 +43,13 @@ _EFFORT_SUFFIX = re.compile(
 )
 
 DREX_REPORT = PaperIdentity(arxiv_id="2611.07854", is_open=True)
-CLAUDE_HAIKU_5_5 = external(
-    "https://www.anthropic.com/claude-haiku-5-5",
-    "Introducing Claude Haiku 5.5",
-    "2026-10-07",
-)
-GPT_6_LUNA = external(
-    "https://openai.com/index/introducing-gpt-6-sol-and-luna/",
-    "Introducing GPT-6 Sol and Luna",
-    "2026-09-22",
-)
+CLAUDE_HAIKU_5_5 = source("https://www.anthropic.com/claude-haiku-5-5")
+GPT_6_LUNA = source("https://openai.com/index/introducing-gpt-6-sol-and-luna/")
 MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
     "anthropic_claude-haiku-5-5": CLAUDE_HAIKU_5_5,
     "anthropic_claude-haiku-5-5-low": CLAUDE_HAIKU_5_5,
-    "google-ai-studio_gemini-decision-1": external(
-        "https://blog.google/innovation-and-ai/technology/developers-tools/"
-        "gemini-decisions-api/",
-        "Gemini Decisions API: Fast, calibrated multimodal decisions",
-        "2026-11-11",
+    "google-ai-studio_gemini-decision-1": source(
+        "https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/"
     ),
     "nace_drex-max-v1-1": PaperIdentity(arxiv_id="2611.07854"),
     "nace_drex-v2-0": DREX_REPORT,
@@ -97,21 +75,6 @@ class DecisionIndexEntry:
 class DecisionIndexLeaderboard:
     version: str
     entries: list[DecisionIndexEntry]
-
-
-@dataclass
-class DecisionIndexSyncStats:
-    fetched: int = 0
-    matched: int = 0
-    created: int = 0
-    updated: int = 0
-    retired: int = 0
-    collapsed: list[str] = field(default_factory=list)
-    auto_matched: list[str] = field(default_factory=list)
-    unreviewed: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
 
 
 def _index_version(payload: str) -> str:
@@ -192,171 +155,71 @@ def parse_decision_index_leaderboard(html: str) -> DecisionIndexLeaderboard:
 def fetch_decision_index_leaderboard(
     client: httpx.Client | None = None,
 ) -> DecisionIndexLeaderboard:
-    owned_client = client is None
-    active_client = client or httpx.Client(
-        timeout=httpx.Timeout(30, connect=5),
-        follow_redirects=True,
-        headers={"User-Agent": "paperswithcode-artificial-analysis-sync/1.0"},
-    )
-    try:
-        response = active_client.get(DECISION_INDEX_URL)
-        response.raise_for_status()
-        return parse_decision_index_leaderboard(response.text)
-    finally:
-        if owned_client:
-            active_client.close()
+    html = fetch_text(DECISION_INDEX_URL, client, user_agent=USER_AGENT)
+    return parse_decision_index_leaderboard(html)
 
 
-class DecisionIndexSyncService:
-    def __init__(self, db: Session):
-        self.db = db
+def leaderboard_entries(
+    leaderboard: DecisionIndexLeaderboard,
+) -> list[LeaderboardEntry]:
+    """Each model's best effort setting, named after that setting.
 
-    def sync(
-        self,
-        leaderboard: DecisionIndexLeaderboard,
-        *,
-        discovery: ArtificialAnalysisDiscovery,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> DecisionIndexSyncStats:
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = DecisionIndexSyncStats(fetched=len(leaderboard.entries))
-        try:
-            task, dataset = resolve_leaderboard(
-                self.db,
-                "Artificial Analysis Decision Index",
-                TASK_SLUG,
-                DATASET_SLUG,
-                (METRIC_NAME,),
-            )
-            rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id == dataset.id,
-                )
-                .all()
-            )
-            managed = {
-                row.source_url: row
-                for row in rows
-                if (row.methodology or "").startswith(MANAGED_METHODOLOGY_PREFIX)
-            }
-            bound: dict[str, tuple[int, bool]] = {}
-            for entry in leaderboard.entries:
-                if (identity := MODEL_PAPER_IDENTITIES.get(entry.slug)) is not None:
-                    paper_id = discovery.papers.get(entry.slug)
-                    if paper_id is None:
-                        if commit:
-                            raise RuntimeError(
-                                f"No reviewed paper resolved for {entry.slug}"
-                            )
-                        continue
-                    bound[entry.slug] = (paper_id, identity.is_open)
-            new_entries = [
-                e for e in leaderboard.entries if e.slug not in MODEL_PAPER_IDENTITIES
-            ]
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="artificial-analysis-decision",
-                leaderboard_name="Artificial Analysis Decision Index",
-                leaderboard_url=DECISION_INDEX_URL,
-            )
-            matched = matcher.match(
-                [LeaderboardModel(e.name, e.lab) for e in new_entries]
-            )
-            unmatched: list[LeaderboardModel] = []
-            for entry in new_entries:
-                if (match := matched.get(entry.name)) is not None:
-                    bound[entry.slug] = (match.paper_id, match.is_open)
-                    stats.auto_matched.append(entry.name)
-                elif (row := managed.get(entry.source_url)) is not None:
-                    bound[entry.slug] = (row.paper_id, bool(row.is_open))
-                else:
-                    stats.unreviewed.append(entry.name)
-                    unmatched.append(LeaderboardModel(entry.name, entry.lab))
-            matcher.report_unmatched(unmatched, now=now)
+    Settings collapse before papers are resolved, so a reviewed setting wins
+    over an unreviewed one of the same model: a reviewed row is never retired
+    in favour of a setting that may not resolve to a paper.
+    """
 
-            best: dict[tuple[int, str], DecisionIndexEntry] = {}
-            for entry in leaderboard.entries:
-                if entry.slug not in bound:
-                    continue
-                key = (bound[entry.slug][0], _EFFORT_SUFFIX.sub("", entry.name))
-                previous = best.get(key)
-                if previous is None or entry.score > previous.score:
-                    if previous is not None:
-                        stats.collapsed.append(previous.name)
-                    best[key] = entry
-                else:
-                    stats.collapsed.append(entry.name)
-            selected = {entry.source_url: entry for entry in best.values()}
+    def rank(entry: DecisionIndexEntry) -> tuple[bool, float]:
+        return entry.slug in MODEL_PAPER_IDENTITIES, entry.score
 
-            for source_url, row in managed.items():
-                if source_url not in selected:
-                    self.db.delete(row)
-                    stats.retired += 1
-            tagged_paper_ids = {
-                paper_id
-                for (paper_id,) in self.db.query(PaperTask.paper_id)
-                .filter(PaperTask.task_id == task.id)
-                .all()
-            }
-            for source_url, entry in selected.items():
-                paper_id, is_open = bound[entry.slug]
-                row = managed.get(source_url)
-                if row is None:
-                    row = Evaluation(
-                        paper_id=paper_id,
-                        task_id=task.id,
-                        dataset_id=dataset.id,
-                        model_name=entry.name,
-                    )
-                    self.db.add(row)
-                    stats.created += 1
-                else:
-                    stats.updated += 1
-                row.paper_id = paper_id
-                row.model_name = entry.name
-                row.methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} Artificial Analysis Decision "
-                    f"Index {leaderboard.version} headline score; fetched "
-                    f"{now.isoformat()}. Score is stored exactly as published."
-                )
-                row.metrics = {METRIC_NAME: entry.score}
-                row.uses_additional_data = False
-                row.is_open = is_open
-                row.best_metric = METRIC_NAME
-                row.evaluated_on = now.date()
-                row.source_url = source_url
-                row.external = True
-                row.updated_at = now
-                if paper_id not in tagged_paper_ids:
-                    self.db.add(
-                        PaperTask(paper_id=paper_id, task_id=task.id, source="auto")
-                    )
-                    tagged_paper_ids.add(paper_id)
-                stats.matched += 1
-            self.db.flush()
-            EvaluationService(self.db).recalculate_ranks(
-                task.id, dataset.id, metric_name=METRIC_NAME, commit=False
-            )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
-
-
-def run_decision_discovery(
-    db: Session, *, persist: bool = True
-) -> ArtificialAnalysisDiscovery:
-    return asyncio.run(
-        ArtificialAnalysisPaperDiscoveryService(db).discover(
-            persist=persist, identities=MODEL_PAPER_IDENTITIES
+    best: dict[str, DecisionIndexEntry] = {}
+    for entry in leaderboard.entries:
+        base = _EFFORT_SUFFIX.sub("", entry.name)
+        if base not in best or rank(entry) > rank(best[base]):
+            best[base] = entry
+    return [
+        LeaderboardEntry(
+            name=entry.name,
+            value=entry.score,
+            detail=f"Decision Index {leaderboard.version} headline score {entry.score:g}",
+            lab=entry.lab,
+            source_url=entry.source_url,
+            upstream_id=entry.slug,
+            match_name=entry.name,
         )
-    )
+        for entry in best.values()
+    ]
+
+
+def fetch_decision_index(client: httpx.Client | None = None) -> list[LeaderboardEntry]:
+    return leaderboard_entries(fetch_decision_index_leaderboard(client))
+
+
+def legacy_model_name(row: Evaluation) -> str | None:
+    """A pre-engine row is named exactly after its upstream entry."""
+    return row.model_name
+
+
+BOARD = LiveLeaderboard(
+    source="Artificial Analysis Decision Index",
+    provider="artificial-analysis-decision",
+    url=DECISION_INDEX_URL,
+    task_slug=TASK_SLUG,
+    dataset_slug=DATASET_SLUG,
+    metric=METRIC_NAME,
+    identities={
+        slug: ModelIdentity(
+            slug,
+            arxiv_id=paper.arxiv_id,
+            source_url=paper.source_url,
+            is_open=paper.is_open,
+        )
+        for slug, paper in MODEL_PAPER_IDENTITIES.items()
+    },
+    min_selected=3,
+    adopt_unmanaged=False,
+    effort_in_model_name=True,
+    keep_row_paper=True,
+    legacy_key=legacy_model_name,
+    protocol="Score is stored exactly as published.",
+)

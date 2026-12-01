@@ -45,9 +45,10 @@ def board_session(
 ) -> Session:
     """Create the boards' task, benchmarks and metrics plus one paper per key.
 
-    Lanes of one feed get consecutive dataset ids from ``DATASET_ID``. A key
-    is an arXiv id or, when it starts with ``https://``, the source URL of an
-    external paper.
+    Lanes of one feed get consecutive dataset ids from ``DATASET_ID``. The
+    first board's task gets ``TASK_ID``; a later board on another task gets
+    the next free id. A key is an arXiv id or, when it starts with
+    ``https://``, the source URL of an external paper.
     """
     boards = board if isinstance(board, tuple) else (board,)
     engine = create_engine("sqlite:///:memory:")
@@ -71,12 +72,23 @@ def board_session(
         ],
     )
     session = Session(engine)
-    session.add(Task(id=TASK_ID, name=boards[0].task_slug, slug=boards[0].task_slug))
+    task_ids: dict[str, int] = {}
+    for lane in boards:
+        if lane.task_slug not in task_ids:
+            task_ids[lane.task_slug] = TASK_ID + len(task_ids)
+            session.add(
+                Task(
+                    id=task_ids[lane.task_slug],
+                    name=lane.task_slug,
+                    slug=lane.task_slug,
+                )
+            )
     metric_ids: dict[str, int] = {}
     for offset, lane in enumerate(boards):
         dataset_id = DATASET_ID + offset
+        task_id = task_ids[lane.task_slug]
         session.add(Dataset(id=dataset_id, name=lane.source, slug=lane.dataset_slug))
-        session.add(TaskDataset(task_id=TASK_ID, dataset_id=dataset_id))
+        session.add(TaskDataset(task_id=task_id, dataset_id=dataset_id))
         for metric in lane.metrics:
             if metric not in metric_ids:
                 metric_ids[metric] = len(metric_ids) + 1
@@ -87,7 +99,7 @@ def board_session(
                 )
             session.add(
                 TaskDatasetMetric(
-                    task_id=TASK_ID, dataset_id=dataset_id, metric_id=metric_ids[metric]
+                    task_id=task_id, dataset_id=dataset_id, metric_id=metric_ids[metric]
                 )
             )
     for paper_id, key in paper_keys.items():
@@ -111,7 +123,7 @@ def legacy_row(board: LiveLeaderboard, paper_id: int, model_name: str, **fields)
     """A row as the board's bespoke pre-engine sync wrote it."""
     return Evaluation(
         paper_id=paper_id,
-        task_id=TASK_ID,
+        task_id=fields.pop("task_id", TASK_ID),
         dataset_id=fields.pop("dataset_id", DATASET_ID),
         model_name=model_name,
         **{"best_metric": board.metric, "source_url": board.url, **fields},
