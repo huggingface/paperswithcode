@@ -273,23 +273,11 @@ def test_external_pdf_from_any_public_host_is_rendered(monkeypatch, url: str):
     assert "allowed_hosts" not in calls[0]
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        SafeOutboundHttpError(415, "The outbound content type is not allowed"),
-        SafeOutboundHttpError(
-            502, "The outbound origin returned an error", origin_status_code=503
-        ),
-        SafeOutboundHttpError(502, "The outbound request failed"),
-    ],
-)
-def test_html_source_probe_failure_falls_back_to_artwork(
-    monkeypatch, error: SafeOutboundHttpError
-):
+def test_html_source_with_permanent_probe_failure_falls_back_to_artwork(monkeypatch):
     service = _external_pdf_service()
 
     async def fetch(*_args, **_kwargs):
-        raise error
+        raise SafeOutboundHttpError(415, "The outbound content type is not allowed")
 
     monkeypatch.setattr(
         "backend.services.thumbnail_service.fetch_public_resource", fetch
@@ -302,6 +290,33 @@ def test_html_source_probe_failure_falls_back_to_artwork(
     )
 
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SafeOutboundHttpError(
+            502, "The outbound origin returned an error", origin_status_code=503
+        ),
+        SafeOutboundHttpError(502, "The outbound request failed"),
+    ],
+)
+def test_html_source_transient_probe_failure_is_retried(
+    monkeypatch, error: SafeOutboundHttpError
+):
+    service = _external_pdf_service()
+
+    async def fetch(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(
+        "backend.services.thumbnail_service.fetch_public_resource", fetch
+    )
+
+    with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
+        asyncio.run(
+            service._download_external_pdf("https://allenai.org/papers/olmicro")
+        )
 
 
 def test_html_source_probe_ignores_non_pdf_bytes(monkeypatch):
@@ -378,7 +393,7 @@ def test_generic_binary_external_pdf_is_checked_by_magic_bytes(
 
 
 @pytest.mark.parametrize("origin_status_code", [403, 404, 410])
-def test_permanent_external_pdf_error_generates_metadata_fallback(
+def test_permanent_external_pdf_error_writes_no_thumbnail(
     tmp_path: Path, monkeypatch, origin_status_code: int
 ):
     service = _external_pdf_service()
@@ -402,16 +417,17 @@ def test_permanent_external_pdf_error_generates_metadata_fallback(
         "backend.services.thumbnail_service.fetch_public_resource", missing
     )
 
-    path = asyncio.run(
-        service.generate_external_thumbnail(
-            42,
-            "https://openaccess.thecvf.com/missing.pdf",
-            title="Missing report",
+    with pytest.raises(ThumbnailUnavailableError, match="no PDF or page artwork"):
+        asyncio.run(
+            service.generate_external_thumbnail(
+                42,
+                "https://openaccess.thecvf.com/missing.pdf",
+                title="Missing report",
+            )
         )
-    )
 
-    assert is_thumbnail_valid(path)
-    service._upload_to_bucket.assert_called_once_with(path, "external_42.jpg")
+    service._upload_to_bucket.assert_not_called()
+    assert not (tmp_path / "external_42.jpg").exists()
 
 
 def test_external_thumbnail_prefers_pdf_url_over_landing_page(
@@ -426,7 +442,6 @@ def test_external_thumbnail_prefers_pdf_url_over_landing_page(
     service._upload_to_bucket = MagicMock()
     service._save_thumbnail = MagicMock()
     service._convert_pdf_to_thumbnail = MagicMock(return_value="rendered")
-    service._render_external_metadata_thumbnail = MagicMock()
     fetched: list[str] = []
 
     async def fetch(url, **_kwargs):
@@ -448,7 +463,6 @@ def test_external_thumbnail_prefers_pdf_url_over_landing_page(
 
     assert fetched == ["https://papers.miccai.org/miccai-2025/paper/0001_paper.pdf"]
     service._convert_pdf_to_thumbnail.assert_called_once_with(b"%PDF-example")
-    service._render_external_metadata_thumbnail.assert_not_called()
 
 
 def _external_generation_service(tmp_path: Path):
@@ -461,7 +475,6 @@ def _external_generation_service(tmp_path: Path):
     service._upload_to_bucket = MagicMock()
     service._save_thumbnail = MagicMock()
     service._convert_pdf_to_thumbnail = MagicMock(return_value="rendered")
-    service._render_external_metadata_thumbnail = MagicMock()
     return service
 
 
@@ -489,7 +502,6 @@ def test_external_thumbnail_fetches_pdf_url_without_pdf_suffix(
     )
 
     assert fetched == ["https://openreview.net/pdf?id=abc"]
-    service._render_external_metadata_thumbnail.assert_not_called()
 
 
 def test_transient_pdf_url_error_falls_back_to_source_pdf(tmp_path: Path, monkeypatch):
@@ -540,7 +552,6 @@ def test_external_thumbnail_uses_archived_pdf_when_source_is_gone(
 
     service._read_archived_external_pdf.assert_called_once_with(42)
     service._convert_pdf_to_thumbnail.assert_called_once_with(b"%PDF-archived")
-    service._render_external_metadata_thumbnail.assert_not_called()
 
 
 def test_external_thumbnail_prefers_live_pdf_over_archive(tmp_path: Path, monkeypatch):
@@ -614,7 +625,6 @@ def test_transient_pdf_url_error_does_not_cache_metadata_card(
             )
         )
 
-    service._render_external_metadata_thumbnail.assert_not_called()
     service._upload_to_bucket.assert_not_called()
 
 
@@ -661,24 +671,6 @@ def test_transient_external_pdf_error_remains_retryable(
                 "https://openaccess.thecvf.com/temporarily-unavailable.pdf"
             )
         )
-
-
-def test_external_metadata_thumbnail_matches_card_dimensions():
-    service = ThumbnailService.__new__(ThumbnailService)
-    service.thumbnail_width = EXPECTED_THUMBNAIL_WIDTH
-
-    image = service._render_external_metadata_thumbnail(
-        "Object Detection with LightlyTrain",
-        "https://docs.lightly.ai/train/stable/object_detection.html",
-    )
-
-    assert image.size == (EXPECTED_THUMBNAIL_WIDTH, EXPECTED_THUMBNAIL_HEIGHT)
-    assert image.getbbox() == (
-        0,
-        0,
-        EXPECTED_THUMBNAIL_WIDTH,
-        EXPECTED_THUMBNAIL_HEIGHT,
-    )
 
 
 def _thumbnail_service_with_missing_pdf(tmp_path: Path, latest_version: str):

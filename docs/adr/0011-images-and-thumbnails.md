@@ -20,7 +20,7 @@ Code: `backend/services/thumbnail_service.py::EXTERNAL_PDF_CONTENT_TYPES`, `back
 
 ## External PDFs are fetched from any public host
 
-External PDF downloads have no host allowlist. Every hop, including redirects, goes through `fetch_public_resource`, which resolves only public addresses, pins DNS, caps redirects, size and time, and the body must start with `%PDF`. Open hosts such as GitHub and the Hugging Face Hub already let anyone publish a PDF, so a host list added no trust while it turned PDFs on unlisted lab sites (for example allenai.org) into title cards. A source URL without a `.pdf` suffix is probed as a PDF first; any failure of that probe falls back to page artwork, so flaky HTML pages do not become retryable thumbnail failures.
+External PDF downloads have no host allowlist. Every hop, including redirects, goes through `fetch_public_resource`, which resolves only public addresses, pins DNS, caps redirects, size and time, and the body must start with `%PDF`. Open hosts such as GitHub and the Hugging Face Hub already let anyone publish a PDF, so a host list added no trust while it turned PDFs on unlisted lab sites (for example allenai.org) into title cards. A source URL without a `.pdf` suffix is probed as a PDF first; a permanent failure of that probe (an HTML content type, a bot wall, a 404) falls back to page artwork, and a transient one raises so the paper is retried rather than judged by an incomplete check.
 
 Code: `backend/services/thumbnail_service.py::ThumbnailService._download_external_pdf`
 
@@ -64,7 +64,7 @@ Code: `backend/models/database/taxonomy.py::Task`
 
 ## Thumbnail artwork filters reject logos, covers and extreme shapes
 
-Paper thumbnails embed artwork from source pages only when it is likely to depict the paper. Images under 200x100 px (favicons, logos, Springer's 153 px proceedings covers) and images wider than 2.6:1 (banners that become an unreadable strip on a portrait card) are rejected, as are generic site images matched by path such as publisher logos (arXiv's arxiv-logo-fb.png) and Springer journal or book covers. Rejected artwork falls back to a title card, which looks better than these images.
+Paper thumbnails embed artwork from source pages only when it is likely to depict the paper. Images under 200x100 px (favicons, logos, Springer's 153 px proceedings covers) and images wider than 2.6:1 (banners that become an unreadable strip on a portrait card) are rejected, as are generic site images matched by path such as publisher logos (arXiv's arxiv-logo-fb.png) and Springer journal or book covers. Rejected artwork leaves the paper without a thumbnail (see below), which is better than showing these images.
 
 Code: `backend/services/thumbnail_artwork.py`
 
@@ -83,6 +83,12 @@ Code: `backend/services/thumbnail_service.py::MIN_THUMBNAIL_HEIGHT_TO_WIDTH_RATI
 ## Transient external PDF failures raise instead of falling back to a card
 
 When an external paper's PDF URL fails transiently and no archived copy exists, thumbnail generation raises so the job retries later. Falling back to a metadata card would cache a generic thumbnail in place of the real first page and it would not be regenerated.
+
+Code: `backend/services/thumbnail_service.py::ThumbnailService.generate_external_thumbnail`
+
+## External papers never get a generated title card
+
+An external paper with neither a PDF nor usable source-page artwork gets no thumbnail: generation raises `ThumbnailUnavailableError`, nothing is written or uploaded, and the paper card shows the frontend's placeholder. Generated title cards (title text and hostname on white, and the bioRxiv/medRxiv metadata card) looked like real thumbnails, hid the gap from audits, and stopped every job from retrying. Real artwork for these papers comes from curation (`create-thumbnail`), which can read READMEs, project pages and model cards.
 
 Code: `backend/services/thumbnail_service.py::ThumbnailService.generate_external_thumbnail`
 

@@ -19,7 +19,7 @@ from backend.services.thumbnail_artwork import (
     load_artwork_image,
 )
 from backend.services.thumbnail_service import ThumbnailService, is_thumbnail_valid
-from backend.utils.exceptions import ThumbnailGenerationError
+from backend.utils.exceptions import ThumbnailGenerationError, ThumbnailUnavailableError
 
 PAGE_URL = "https://example.com/blog/model-launch"
 
@@ -124,9 +124,6 @@ def _service(tmp_path: Path) -> ThumbnailService:
         return_value=tmp_path / "external_42.jpg"
     )
     service._upload_to_bucket = MagicMock()
-    service._render_external_metadata_thumbnail = MagicMock(
-        return_value=Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), "white")
-    )
     return service
 
 
@@ -170,7 +167,6 @@ def test_external_page_without_pdf_uses_social_artwork(tmp_path: Path, monkeypat
     with Image.open(path) as image:
         assert image.size == (CARD_WIDTH, CARD_HEIGHT)
         assert max(abs(a - b) for a, b in zip(image.getpixel((5, 5)), (12, 34, 56))) < 4
-    service._render_external_metadata_thumbnail.assert_not_called()
     service._upload_to_bucket.assert_called_once_with(path, "external_42.jpg")
 
 
@@ -197,7 +193,6 @@ def test_unusable_first_artwork_falls_through_to_next_candidate(
     _generate(service)
 
     assert fetched[-1] == "https://cdn.example.com/b.png"
-    service._render_external_metadata_thumbnail.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -208,20 +203,22 @@ def test_unusable_first_artwork_falls_through_to_next_candidate(
         _page("<title>No preview image</title>"),
     ],
 )
-def test_page_without_usable_artwork_gets_title_card(tmp_path: Path, monkeypatch, page):
+def test_page_without_usable_artwork_writes_no_thumbnail(
+    tmp_path: Path, monkeypatch, page
+):
     service = _service(tmp_path)
     _install_fetch(monkeypatch, {PAGE_URL: page})
 
-    _generate(service)
+    with pytest.raises(ThumbnailUnavailableError, match="no PDF or page artwork"):
+        _generate(service)
 
-    service._render_external_metadata_thumbnail.assert_called_once_with(
-        "Model Launch", PAGE_URL
-    )
+    service._upload_to_bucket.assert_not_called()
+    assert not (tmp_path / "external_42.jpg").exists()
 
 
 @pytest.mark.parametrize("failing", ["page", "artwork"])
 @pytest.mark.parametrize("origin_status_code", [None, 429, 503])
-def test_transient_artwork_failure_is_retried_instead_of_title_card(
+def test_transient_artwork_failure_is_retried(
     tmp_path: Path, monkeypatch, failing: str, origin_status_code: int | None
 ):
     service = _service(tmp_path)
@@ -243,5 +240,4 @@ def test_transient_artwork_failure_is_retried_instead_of_title_card(
     with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
         _generate(service)
 
-    service._render_external_metadata_thumbnail.assert_not_called()
     service._upload_to_bucket.assert_not_called()
