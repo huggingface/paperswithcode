@@ -16,7 +16,7 @@ import {
   useOpenAIUsage,
 } from "@/lib/openaiCredits";
 import { ArtifactWorkspace } from "./ArtifactWorkspace";
-import { ArtifactPanelProvider, canNavigateAwayFromArtifact } from "./useArtifactPanel";
+import { ArtifactPanelProvider } from "./useArtifactPanel";
 
 /* Page chrome around the chat conversation, shared by /chat and the paper reader. */
 
@@ -82,11 +82,7 @@ export const OpenReaderLink: React.FC<{ routeId: string; sessionId: string; page
   <Link
     className="chat-reader-action"
     to={`/pdf/${routeId}`}
-    onClick={(event) => {
-      if (!canNavigateAwayFromArtifact()) {
-        event.preventDefault();
-        return;
-      }
+    onClick={() => {
       sessionStorage.setItem(`pwc:reader:session:${routeId}`, sessionId);
       if (page) {
         sessionStorage.setItem(`pwc:reader:page:${routeId}`, String(page));

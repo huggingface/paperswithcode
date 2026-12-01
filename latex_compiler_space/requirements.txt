@@ -1,4 +1,0 @@
-fastapi==0.128.8
-pydantic==2.12.5
-cryptography==46.0.5
-uvicorn==0.40.0

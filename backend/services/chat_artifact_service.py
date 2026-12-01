@@ -31,9 +31,6 @@ from backend.config import Settings
 from backend.models.database import (
     ChatArtifact,
     ChatArtifactVersion,
-    ChatLatexPaperFigureBlob,
-    ChatLatexPaperFigureReference,
-    ChatLatexPaperVersion,
     ChatSession,
 )
 
@@ -67,11 +64,7 @@ class ArtifactError(ValueError):
 
 
 def lock_owner_artifact_quota(db: Session, owner_id: str) -> None:
-    """Serialize durable artifact quota admission for one owner.
-
-    Posterly and LaTeX paper versions use separate tables, so their normal
-    artifact locks cannot make an owner-wide limit atomic.
-    """
+    """Serialize durable artifact quota admission for one owner."""
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:owner))"),
@@ -90,41 +83,7 @@ def owner_artifact_storage_bytes(db: Session, owner_id: str) -> int:
             ChatArtifactVersion.state.in_(["uploading", "ready"]),
         )
     )
-    paper_versions = db.scalars(
-        select(ChatLatexPaperVersion)
-        .join(ChatArtifact)
-        .join(ChatSession)
-        .where(
-            ChatSession.hf_user_id == owner_id,
-            ChatLatexPaperVersion.storage_state == "ready",
-        )
-    ).all()
-    paper_text_bytes = sum(
-        int(file.get("bytes", 0))
-        for version in paper_versions
-        for file in (version.source_manifest or {}).get("files", [])
-        if file.get("blob_digest") is None
-    )
-    figure_digests = db.scalars(
-        select(ChatLatexPaperFigureReference.blob_digest)
-        .join(ChatLatexPaperVersion)
-        .join(ChatArtifact)
-        .join(ChatSession)
-        .where(ChatSession.hf_user_id == owner_id)
-        .distinct()
-    ).all()
-    figure_bytes = sum(
-        blob.byte_count
-        for digest in figure_digests
-        if (blob := db.get(ChatLatexPaperFigureBlob, digest)) is not None
-    )
-    paper_pdf_bytes = sum(
-        diagnostics.get("pdf_bytes", 0)
-        for version in paper_versions
-        if isinstance(diagnostics := version.compile_diagnostics, dict)
-        and isinstance(diagnostics.get("pdf_bytes"), int)
-    )
-    return int(poster_bytes or 0) + paper_text_bytes + figure_bytes + paper_pdf_bytes
+    return int(poster_bytes or 0)
 
 
 class PosterCanvas(BaseModel):

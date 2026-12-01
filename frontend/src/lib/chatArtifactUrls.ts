@@ -12,11 +12,9 @@ export const chatArtifactFilePath = (path: string) => path.split("/").map(encode
 /** Browser URLs for private artifact files (previews, downloads, exports). */
 export const chatArtifactUrls = {
   preview: (artifactId: string, versionId: string) => apiUrl(`/api/v1${chatArtifactVersionPath(artifactId, versionId)}/preview`),
-  file: (artifactId: string, versionId: string, kind: "source" | "download" | "figures", path: string) => (
+  file: (artifactId: string, versionId: string, kind: "source" | "download", path: string) => (
     apiUrl(`/api/v1${chatArtifactVersionPath(artifactId, versionId)}/${kind}/${chatArtifactFilePath(path)}`)
   ),
-  pdfExport: (artifactId: string) => apiUrl(`/api/v1${chatArtifactPath(artifactId)}/export/pdf`),
-  sourceZip: (artifactId: string, versionId: string) => apiUrl(`/api/v1${chatArtifactVersionPath(artifactId, versionId)}/export/source.zip`),
   sharedRoot: (shareId: string, capability: string) => (
     apiUrl(`/api/v1/chat/shares/${segment(shareId)}/artifacts/${segment(capability)}`)
   ),

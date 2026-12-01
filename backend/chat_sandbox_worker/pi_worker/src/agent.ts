@@ -62,8 +62,6 @@ export interface RunTurn {
   web_search_enabled: boolean;
   reader_mode: boolean;
   poster_mode: boolean;
-  paper_artifacts_enabled: boolean;
-  paper_descriptor?: Record<string, unknown>;
   user_files_enabled?: boolean;
   reasoning_effort: "low" | "medium" | "high" | "max";
   hf_username: string;
@@ -159,10 +157,6 @@ export class PiWorker {
       posterlyMaximumResultBytes: Number(process.env.PWC_CHAT_POSTERLY_TOOL_RESULT_MAX_BYTES ?? 196608),
       posterlyMaximumTurnOutputBytes: Number(process.env.PWC_CHAT_POSTERLY_TURN_TOOL_OUTPUT_MAX_BYTES ?? 1048576),
       posterlyTimeoutSeconds: Number(process.env.PWC_CHAT_POSTERLY_TIMEOUT_SECONDS ?? 600),
-      paperMaximumCalls: Number(process.env.PWC_CHAT_LATEX_PAPER_MAX_TOOL_CALLS ?? 30),
-      paperMaximumRounds: Number(process.env.PWC_CHAT_LATEX_PAPER_MAX_TOOL_ROUNDS ?? 12),
-      paperMaximumDirectSearches: Number(process.env.PWC_CHAT_LATEX_PAPER_MAX_DIRECT_SEARCH_CALLS ?? 8),
-      paperTimeoutSeconds: Number(process.env.PWC_CHAT_LATEX_PAPER_TIMEOUT_SECONDS ?? 600),
     });
   }
 
@@ -376,9 +370,7 @@ export class PiWorker {
       webSearchEnabled: run.web_search_enabled,
       readerMode: run.reader_mode,
       posterlyEnabled: run.poster_mode,
-      paperArtifactsEnabled: run.paper_artifacts_enabled,
       catalogToolsEnabled: Boolean(this.gateway && this.remoteTools),
-      ...(run.paper_descriptor === undefined ? {} : { paperDescriptor: run.paper_descriptor }),
       ...(taskCatalog === undefined ? {} : { taskCatalog }),
       source: this.promptAsset!,
     });
@@ -395,7 +387,6 @@ export class PiWorker {
       webSearchEnabled: run.web_search_enabled,
       readerMode: run.reader_mode,
       posterMode: run.poster_mode,
-      paperArtifactsEnabled: run.paper_artifacts_enabled,
       hfUsername: run.hf_username,
       promptProfile: "compact-pi-v1",
       catalogToolsEnabled: Boolean(this.gateway && this.remoteTools),
@@ -484,9 +475,9 @@ export class PiWorker {
       modelRuntime: provider.runtime,
       model: provider.model,
       thinkingLevel: thinkingLevel(run.reasoning_effort),
-      // MCP research turns have no sandbox tools; poster and paper authoring keep them.
+      // MCP research turns have no sandbox tools; poster turns keep them.
       tools: [
-        ...(this.gateway && this.remoteTools && pwcMcpEnabled() && !run.poster_mode && run.paper_artifacts_enabled !== true ? [] : ["read", "bash"]),
+        ...(this.gateway && this.remoteTools && pwcMcpEnabled() && !run.poster_mode ? [] : ["read", "bash"]),
         ...(run.web_search_enabled ? [WEB_SEARCH_TOOL] : []),
         ...(this.gateway && this.remoteTools ? (pwcMcpEnabled() ? PWC_MCP_TOOL_NAMES : CATALOG_TOOL_NAMES) : []),
         ...(this.excalidrawAvailable ? [...EXCALIDRAW_MODEL_TOOLS] : []),
@@ -554,9 +545,7 @@ export class PiWorker {
     this.providerFailedOver = false;
     const turnTimeoutSeconds = run.poster_mode
       ? Number(process.env.PWC_CHAT_POSTERLY_TIMEOUT_SECONDS ?? 600)
-      : run.paper_artifacts_enabled
-        ? Number(process.env.PWC_CHAT_LATEX_PAPER_TIMEOUT_SECONDS ?? 600)
-        : Number(process.env.PWC_CHAT_AGENT_TIMEOUT_SECONDS ?? 180);
+      : Number(process.env.PWC_CHAT_AGENT_TIMEOUT_SECONDS ?? 180);
     this.compaction.reset(turnTimeoutSeconds * 1000, () => {
       this.session?.abortCompaction();
       void this.session?.abort();

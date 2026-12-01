@@ -40,15 +40,9 @@ export const chatAvailabilityQuery = () => queryOptions({
   retry: false,
 });
 
-/** Query keys for private chat artifacts, shared by the poster and paper panels. */
+/** Query keys for private chat artifacts. */
 export const chatArtifactKeys = {
   posterVersions: (artifactId: string | undefined) => ["chatArtifact", artifactId, "posterVersions"] as const,
-  latexPaper: (artifactId: string | undefined) => ["chatArtifact", artifactId, "latexPaper"] as const,
-  history: (artifactId: string | undefined, cursor?: string | null) => (
-    cursor === undefined
-      ? ["chatArtifact", artifactId, "history"] as const
-      : ["chatArtifact", artifactId, "history", cursor] as const
-  ),
   manifest: (artifactId: string | undefined, versionId?: string) => (
     versionId === undefined
       ? ["chatArtifact", artifactId, "manifest"] as const
@@ -56,10 +50,5 @@ export const chatArtifactKeys = {
   ),
   source: (artifactId: string | undefined, versionId: string | undefined, path: string | null) => (
     ["chatArtifact", artifactId, "source", versionId, path] as const
-  ),
-  sourceFiles: (artifactId: string | undefined, versionId?: string) => (
-    versionId === undefined
-      ? ["chatArtifact", artifactId, "sourceFiles"] as const
-      : ["chatArtifact", artifactId, "sourceFiles", versionId] as const
   ),
 };

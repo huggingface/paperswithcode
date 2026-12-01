@@ -121,10 +121,7 @@ class ExternalPiChatTurnRunner:
         channel_factory: ChannelFactory | None = None,
         provider_fallback: ExternalProviderFallback | None = None,
     ) -> None:
-        require_ordinary_research_mode(
-            poster_mode=admission.poster_mode,
-            paper_artifacts_enabled=admission.paper_artifacts_enabled,
-        )
+        require_ordinary_research_mode(poster_mode=admission.poster_mode)
         self.settings = settings
         self.admission = admission
         self.prompt = prompt
@@ -633,7 +630,6 @@ class ExternalPiChatTurnRunner:
             ),
             "reader_mode": self.admission.reader_mode,
             "poster_mode": self.admission.poster_mode,
-            "paper_artifacts_enabled": self.admission.paper_artifacts_enabled,
             "user_files_enabled": (
                 self.settings.chat_file_uploads_enabled
                 and self.admission.model_route == self.settings.chat_openai_luna_route
@@ -645,8 +641,6 @@ class ExternalPiChatTurnRunner:
             "capability": self.capability.token,
             "gateway_url": self.settings.chat_gateway_url,
         }
-        if self.admission.paper_descriptor is not None:
-            frame["paper_descriptor"] = self.admission.paper_descriptor
         if prebound_agent_session_id is not None:
             frame["agent_session_id"] = str(prebound_agent_session_id)
         if self.provider_fallback is not None:

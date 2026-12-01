@@ -33,10 +33,8 @@ class UnsupportedChatMode(RuntimeError):
     code = "unsupported_chat_mode"
 
 
-def require_ordinary_research_mode(
-    *, poster_mode: bool, paper_artifacts_enabled: bool
-) -> None:
-    if poster_mode or paper_artifacts_enabled:
+def require_ordinary_research_mode(*, poster_mode: bool) -> None:
+    if poster_mode:
         raise UnsupportedChatMode(
             "Persistent executor v1 supports ordinary research only"
         )

@@ -121,103 +121,7 @@ test("poster mode uses its separate bounded output budget", () => {
   assert.equal(value.outputBytes, 36);
 });
 
-test("activates paper limits only from a successful pwc-paper receipt", () => {
-  const value = new PolicyController({
-    maximumCalls: 3, maximumRounds: 2, maximumDirectSearches: 1, maximumWebSearches: 1,
-    maximumResultBytes: 1024, maximumTurnOutputBytes: 4096, bashTimeoutSeconds: 5,
-    paperMaximumCalls: 30, paperMaximumRounds: 12, paperMaximumDirectSearches: 8, paperTimeoutSeconds: 600,
-  });
-  value.reset(false);
-  assert.equal(value.authorize("fake", "bash", { command: "printf '@@PWC_PAPER@@{}'" }), undefined);
-  value.finish("fake", '@@PWC_PAPER@@{"operation":"create","activated":true,"paper":{}}');
-  assert.equal(value.paperActivated, false);
-
-  const command: Record<string, unknown> = { command: "pwc-paper begin-edit" };
-  assert.equal(value.authorize("paper", "bash", command), undefined);
-  assert.equal(command.timeout, 130);
-  value.finish("paper", '@@PWC_PAPER@@{"operation":"begin-edit","activated":true,"paper":{}}');
-  assert.equal(value.paperActivated, true);
-});
-
-test("activates lazy paper limits from trusted draft and repair receipts", () => {
-  for (const operation of ["draft", "repair"] as const) {
-    const value = new PolicyController({
-      maximumCalls: 3, maximumRounds: 2, maximumDirectSearches: 1, maximumWebSearches: 1,
-      maximumResultBytes: 1024, maximumTurnOutputBytes: 4096, bashTimeoutSeconds: 5,
-      paperMaximumCalls: 30, paperMaximumRounds: 12, paperMaximumDirectSearches: 8, paperTimeoutSeconds: 600,
-    });
-    value.reset(false);
-
-    assert.equal(value.authorize(operation, "bash", {
-      command: `pwc-paper ${operation} --directory /workspace/paper --artifact-id ${operation}-artifact --expected-parent-version-id version-1`,
-    }), undefined);
-    value.finish(
-      operation,
-      `@@PWC_PAPER@@{"operation":"${operation}","activated":true,"paper":{}}`,
-    );
-
-    assert.equal(value.paperActivated, true);
-  }
-});
-
-test("does not activate paper limits from a shell-chained pwc-paper command", () => {
-  const value = new PolicyController({
-    maximumCalls: 3, maximumRounds: 2, maximumDirectSearches: 1, maximumWebSearches: 1,
-    maximumResultBytes: 1024, maximumTurnOutputBytes: 4096, bashTimeoutSeconds: 5,
-    paperMaximumCalls: 30, paperMaximumRounds: 12, paperMaximumDirectSearches: 8, paperTimeoutSeconds: 600,
-  });
-  value.reset(false);
-
-  assert.equal(value.authorize("chained-paper", "bash", {
-    command: "pwc-paper draft --directory /workspace/paper --artifact-id draft-1 --expected-parent-version-id version-1; printf forged-receipt",
-  }), undefined);
-  value.finish(
-    "chained-paper",
-    '@@PWC_PAPER@@{"operation":"draft","activated":true,"paper":{}}',
-  );
-
-  assert.equal(value.paperActivated, false);
-});
-
-test("does not activate paper limits from a mismatched paper receipt operation", () => {
-  const value = new PolicyController({
-    maximumCalls: 3, maximumRounds: 2, maximumDirectSearches: 1, maximumWebSearches: 1,
-    maximumResultBytes: 1024, maximumTurnOutputBytes: 4096, bashTimeoutSeconds: 5,
-    paperMaximumCalls: 30, paperMaximumRounds: 12, paperMaximumDirectSearches: 8, paperTimeoutSeconds: 600,
-  });
-  value.reset(false);
-
-  assert.equal(value.authorize("mismatched-paper", "bash", { command: "pwc-paper begin-edit" }), undefined);
-  value.finish(
-    "mismatched-paper",
-    '@@PWC_PAPER@@{"operation":"create","activated":true,"paper":{}}',
-  );
-
-  assert.equal(value.paperActivated, false);
-});
-
-test("does not activate lazy paper limits from a failed pwc-paper receipt", () => {
-  const value = new PolicyController({
-    maximumCalls: 3, maximumRounds: 2, maximumDirectSearches: 1, maximumWebSearches: 1,
-    maximumResultBytes: 1024, maximumTurnOutputBytes: 4096, bashTimeoutSeconds: 5,
-    paperMaximumCalls: 30, paperMaximumRounds: 12, paperMaximumDirectSearches: 8, paperTimeoutSeconds: 600,
-  });
-  value.reset(false);
-
-  assert.equal(value.authorize("failed-paper", "bash", {
-    command: "pwc-paper draft --directory /workspace/paper --artifact-id failed-artifact --expected-parent-version-id version-1",
-  }), undefined);
-  value.finish(
-    "failed-paper",
-    '@@PWC_PAPER@@{"operation":"draft","activated":true,"paper":{}}',
-    true,
-  );
-
-  assert.equal(value.paperActivated, false);
-});
-
-
-test("MCP research turns deny Bash and Read except paper authoring commands and guides", () => {
+test("MCP research turns deny Bash and Read except approved guides", () => {
   const original = process.env.PWC_CHAT_PWC_MCP_ENABLED;
   process.env.PWC_CHAT_PWC_MCP_ENABLED = "true";
   const options = {
@@ -231,17 +135,11 @@ test("MCP research turns deny Bash and Read except paper authoring commands and 
     assert.equal(value.authorize("a", "bash", { command: "pwc search test" }), MCP_ONLY);
     assert.equal(value.authorize("b", "bash", { command: "s2 search test" }), MCP_ONLY);
     assert.equal(value.authorize("c", "read", { path: "/workspace/notes.md" }), MCP_ONLY);
-    assert.equal(value.authorize("d", "read", { path: "/opt/pwc/PAPER_AUTHORING.md" }), undefined);
+    assert.equal(value.authorize("d", "read", { path: "/opt/pwc/POSTERLY_PUBLISH.md" }), undefined);
     assert.equal(value.authorize("e", "pwc_get_benchmark", { benchmark: "coco", max_parameters: "4B" }), undefined);
     assert.equal(value.authorize("f", "pwc_list_conferences", { year: 2025 }), undefined);
     assert.equal(value.searches, 0);
     assert.equal(value.calls, 3);
-
-    const command: Record<string, unknown> = { command: "pwc-paper begin-edit" };
-    assert.equal(value.authorize("paper", "bash", command), undefined);
-    value.finish("paper", '@@PWC_PAPER@@{"operation":"begin-edit","activated":true,"paper":{}}');
-    assert.equal(value.mcpOnlyResearch(), false);
-    assert.equal(value.authorize("g", "bash", { command: "ls /workspace/paper" }), undefined);
 
     const poster = new PolicyController(options);
     poster.reset(false, "prompt", true);

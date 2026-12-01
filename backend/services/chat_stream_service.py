@@ -33,7 +33,6 @@ from backend.database.connection import db_manager
 from backend.models.database import (
     ChatArtifact,
     ChatArtifactVersion,
-    ChatSession,
     ChatTurnJob,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
@@ -115,7 +114,6 @@ from backend.services.chat_turn_event_service import (
     from_legacy_event,
 )
 from backend.services.chat_turn_runner import ChatTurnRunner, create_chat_turn_runner
-from backend.services.latex_paper_service import LatexPaperService
 from backend.services.openrouter_user_budget_service import OpenRouterUserBudgetService
 from backend.services.postgres_sdk_session_store import PostgresSDKSessionStore
 from backend.utils.urls import parse_arxiv_url
@@ -845,52 +843,6 @@ def _trusted_artifact_ready(
         }
 
 
-def _trusted_paper_artifact(
-    event: dict[str, Any],
-    owner: ChatOwner,
-    admission: TurnAdmission,
-    settings: Settings,
-) -> dict[str, Any] | None:
-    if event.get("operation") not in {
-        "create",
-        "begin-edit",
-        "draft",
-        "repair",
-    } or not isinstance(event.get("activated"), bool):
-        return None
-    try:
-        artifact_id = uuid.UUID(str((event.get("descriptor") or {})["artifact_id"]))
-    except (KeyError, TypeError, ValueError):
-        return None
-    with db_manager.session_local() as db:
-        artifact = db.scalar(
-            select(ChatArtifact)
-            .join(ChatSession)
-            .where(
-                ChatArtifact.id == artifact_id,
-                ChatArtifact.session_id == admission.session_id,
-                ChatArtifact.kind == "latex_paper",
-                ChatSession.hf_user_id == owner.hf_user_id,
-            )
-        )
-        if artifact is None:
-            return None
-        descriptor = LatexPaperService(db, settings).get_descriptor(
-            owner.hf_user_id, admission.session_id
-        )
-        if descriptor is None or descriptor.artifact_id != artifact.id:
-            return None
-        expected = descriptor.model_dump(mode="json")
-        if event.get("descriptor") != expected:
-            return None
-        return {
-            "type": "paper_artifact",
-            "operation": event["operation"],
-            "activated": event["activated"],
-            "descriptor": expected,
-        }
-
-
 def _public_poster_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any]:
     if kind == "tool_call":
         args, redacted = _safe_poster_tool_args(
@@ -929,67 +881,6 @@ def _public_poster_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any
             ],
         }
     return event
-
-
-_PRIVATE_PAPER_TOOL_NAMES = frozenset(
-    {
-        "Bash",
-        "Read",
-        "Grep",
-        "Glob",
-        "Ls",
-        "Write",
-        "Edit",
-        "WebFetch",
-        "search_web",
-    }
-)
-
-
-def _private_paper_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any]:
-    """Project paper-authoring tool activity without retaining source text."""
-
-    tool_id = str(event.get("id") or "")
-    tool_name = str(event.get("name") or "private-paper-tool")
-    if tool_name not in _PRIVATE_PAPER_TOOL_NAMES:
-        tool_name = "private-paper-tool"
-    base = {"type": kind, "id": tool_id, "name": tool_name, "redacted": True}
-    if kind == "tool_call":
-        return {**base, "args": {}}
-    if kind == "tool_call_start":
-        raw_content_index = event.get("content_index")
-        content_index = raw_content_index if isinstance(raw_content_index, int) else 0
-        return {**base, "content_index": max(0, content_index)}
-    if kind == "tool_call_arguments_delta":
-        return {
-            **base,
-            "delta": "{}",
-            "partial_args": {},
-            "snapshot": True,
-        }
-    if kind == "tool_call_arguments_done":
-        return {**base, "args": {}}
-    if kind == "tool_result":
-        status = str(event.get("status") or "success")
-        if status not in {"success", "error"}:
-            status = "error"
-        raw_took_ms = event.get("took_ms")
-        took_ms = raw_took_ms if isinstance(raw_took_ms, int) else 0
-        return {
-            **base,
-            "status": status,
-            "took_ms": max(0, took_ms),
-            "content": [
-                {
-                    "type": "text",
-                    "text": "Private paper tool output omitted.",
-                    "truncated": True,
-                }
-            ],
-            "metadata": {"exit_code": None, "output_truncated": True},
-            "results": [],
-        }
-    return base
 
 
 _SECRET_ASSIGNMENT = re.compile(
@@ -1593,7 +1484,6 @@ class ChatStreamOrchestrator:
         self.pending_latency_phases: list[_LatencyPhase] = []
         self.interruption_reason: str | None = None
         self.trace: ChatTurnTrace | NullChatTurnTrace = NullChatTurnTrace()
-        self.private_paper_tool_ids: set[str] = set()
         self.tool_timing = _ToolTimingFallback(
             enabled=getattr(admission, "agent_harness", "claude") == "pi"
         )
@@ -1726,7 +1616,6 @@ class ChatStreamOrchestrator:
             execution_backend=self.admission.execution_backend,
             is_replacement=self.admission.is_replacement,
             reasoning_effort=getattr(self.admission, "reasoning_effort", "high"),
-            content_free=getattr(self.admission, "paper_artifacts_enabled", False),
         ) as trace:
             self.trace = trace
             try:
@@ -2424,37 +2313,6 @@ class ChatStreamOrchestrator:
                 }
             else:
                 payload = trusted
-        if kind == "paper_artifact":
-            trusted_paper = _trusted_paper_artifact(
-                payload, self.owner, self.admission, self.settings
-            )
-            if trusted_paper is None:
-                logger.warning(
-                    "chat paper receipt rejected request_id=%s turn_id=%s",
-                    self.request_id,
-                    self.admission.turn_id,
-                )
-                return None
-            payload = trusted_paper
-        paper_tool_event = kind in {
-            "tool_call",
-            "tool_call_start",
-            "tool_call_arguments_delta",
-            "tool_call_arguments_done",
-            "tool_result",
-        }
-        tool_id = str(payload.get("id") or "")
-        if (
-            getattr(self.admission, "paper_artifacts_enabled", False)
-            and paper_tool_event
-            and (
-                str(payload.get("name") or "") in _PRIVATE_PAPER_TOOL_NAMES
-                or tool_id in self.private_paper_tool_ids
-            )
-        ):
-            if kind != "tool_result":
-                self.private_paper_tool_ids.add(tool_id)
-            payload = _private_paper_tool_event(kind, payload)
         if getattr(self.admission, "poster_mode", False) and kind in {
             "tool_call",
             "tool_call_start",
@@ -2496,7 +2354,6 @@ class ChatStreamOrchestrator:
             self.trace.start_tool(payload)
         elif kind == "tool_result":
             self.trace.finish_tool(payload)
-            self.private_paper_tool_ids.discard(tool_id)
         return kind, payload
 
     async def _handle_projection_event(self, event: ChatTurnEvent) -> _HandledTurnEvent:

@@ -8,7 +8,6 @@ from backend.services import chat_session_service as module
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatSessionService,
-    ChatServiceError,
 )
 from backend.services.chat_turn_mode import resolve_turn_mode
 from backend.tests.chat.admission_harness import (
@@ -23,14 +22,11 @@ pytestmark = pytest.mark.usefixtures("admitting_coordinator")
 @pytest.mark.parametrize("reader", [False, True])
 @pytest.mark.parametrize("poster", [False, True])
 @pytest.mark.parametrize("artifacts", [False, True])
-@pytest.mark.parametrize("latex", [False, True])
-def test_capabilities_and_lease_share_effective_mode(reader, poster, artifacts, latex):
+def test_capabilities_and_lease_share_effective_mode(reader, poster, artifacts):
     settings = get_settings().model_copy(
         update={
             "chat_artifacts_enabled": artifacts,
             "chat_posterly_enabled": True,
-            "chat_latex_paper_enabled": latex,
-            "chat_latex_compiler_jobs_enabled": True,
         }
     )
     mode = resolve_turn_mode(
@@ -38,10 +34,7 @@ def test_capabilities_and_lease_share_effective_mode(reader, poster, artifacts, 
     )
     assert mode.reader_mode is reader
     assert mode.poster_mode is (artifacts and poster)
-    assert mode.paper_artifacts_enabled is (artifacts and latex and not reader)
-    assert mode.ordinary_research is not (
-        mode.poster_mode or mode.paper_artifacts_enabled
-    )
+    assert mode.ordinary_research is not mode.poster_mode
     assert mode.lease_seconds == 30 + (
         settings.chat_posterly_timeout_seconds
         if artifacts and poster
@@ -50,14 +43,11 @@ def test_capabilities_and_lease_share_effective_mode(reader, poster, artifacts, 
 
 
 @pytest.mark.parametrize("new_session", [False, True])
-@pytest.mark.parametrize(
-    "reader,latex", [(True, True), (True, False), (False, False), (False, True)]
-)
+@pytest.mark.parametrize("reader", [True, False])
 def test_external_admission_and_transport_use_requested_identity(
     monkeypatch,
     new_session,
     reader,
-    latex,
 ):
     settings = get_settings().model_copy(
         update={
@@ -65,8 +55,6 @@ def test_external_admission_and_transport_use_requested_identity(
             "chat_default_agent_harness": "pi",
             "chat_executor_remote_transport_enabled": True,
             "chat_artifacts_enabled": True,
-            "chat_latex_paper_enabled": latex,
-            "chat_latex_compiler_jobs_enabled": True,
         }
     )
     paper_id = 42 if reader else None
@@ -83,7 +71,7 @@ def test_external_admission_and_transport_use_requested_identity(
             )
 
         def reserve_external_capacity(self, preflight, **kwargs):
-            calls.append((kwargs["poster_mode"], kwargs["paper_artifacts_enabled"]))
+            calls.append(kwargs["poster_mode"])
             return preflight
 
         def admit(self, *args, **kwargs):
@@ -109,18 +97,6 @@ def test_external_admission_and_transport_use_requested_identity(
 
     service.create_session = create
     service.fetchable_url_seed = lambda *args, **kwargs: []
-    if latex and not reader:
-        with pytest.raises(ChatServiceError) as error:
-            service.begin_turn(
-                ChatOwner("owner-1", "owner"),
-                session_id=None if new_session else session.id,
-                client_message_id="request",
-                text="Explain this paper",
-            )
-        assert error.value.code == "unsupported_chat_mode"
-        assert calls == []
-        assert db.added == []
-        return
     before = datetime.now(UTC)
     admission = service.begin_turn(
         ChatOwner("owner-1", "owner"),
@@ -129,9 +105,8 @@ def test_external_admission_and_transport_use_requested_identity(
         text="Explain this paper",
         primary_paper_id=paper_id,
     )
-    assert calls == [(False, False), "transport"]
+    assert calls == [False, "transport"]
     assert admission.reader_mode is reader
-    assert admission.paper_artifacts_enabled is False
     assert admission.executor_transport == "persistent"
     assert admission.executor_reservation_revision == 7
     assert (
@@ -150,8 +125,6 @@ def test_replay_mode_uses_persisted_request_and_bound_paper(reader, poster):
         update={
             "chat_artifacts_enabled": True,
             "chat_posterly_enabled": True,
-            "chat_latex_paper_enabled": True,
-            "chat_latex_compiler_jobs_enabled": True,
             "chat_executor_remote_transport_enabled": False,
         }
     )
@@ -186,7 +159,6 @@ def test_replay_mode_uses_persisted_request_and_bound_paper(reader, poster):
     )
     assert admission.reader_mode is reader
     assert admission.poster_mode is poster
-    assert admission.paper_artifacts_enabled is not reader
     assert admission.image_version == "image-7"
     assert admission.pwc_cli_version == "cli-3"
     assert admission.system_prompt_sha256 == "prompt-sha"

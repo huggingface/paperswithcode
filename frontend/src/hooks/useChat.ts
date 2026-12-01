@@ -64,7 +64,6 @@ interface UseChatOptions {
   onTitle: (title: string, sessionId: string | null) => void;
   onSettled: (sessionId: string | null) => void;
   onProviderTerminal?: () => void;
-  onPaperArtifact?: (event: Extract<ChatEvent, { type: "paper_artifact" }>, sessionId: string | null) => void;
   loadSession?: (sessionId: string) => Promise<ChatSessionDetail>;
   onInterrupted: (draft: ChatDraft) => void;
   primaryPaperRouteId?: string;
@@ -367,7 +366,6 @@ export function useChat(options: UseChatOptions) {
         for await (const event of smoothed?.events ?? source) {
           if (controller.signal.aborted || !turn.isCurrent(controller)) break;
           const traits = EVENT_TRAITS[event.type];
-          if (event.type === "paper_artifact") optionsRef.current.onPaperArtifact?.(event, turn.sessionId);
           if (event.type === "stream_start") recordStreamStart(controller, event.request_id);
           if (traits.workspaceStatus === "arm") armWorkspaceStatus(controller, epoch);
           if (traits.workspaceStatus === "clear") clearWorkspaceStatus(controller);

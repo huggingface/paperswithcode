@@ -53,8 +53,6 @@ PROMPT_INPUTS = (
     Path("backend/chat_sandbox_worker/__init__.py"),
     Path("backend/chat_sandbox_worker/render_pi_prompt_asset.py"),
     Path("backend/chat_sandbox_worker/prompt.py"),
-    Path("backend/chat_sandbox_worker/PAPER_AUTHORING_PROMPT.md"),
-    Path("backend/chat_sandbox_worker/PAPER_AUTHORING.md"),
     Path("backend/chat_sandbox_worker/PWC_CLI_SKILL.md"),
     Path("backend/chat_sandbox_worker/PWC_MCP_SKILL.md"),
     Path("backend/chat_sandbox_worker/HF_CLI_SKILL.md"),

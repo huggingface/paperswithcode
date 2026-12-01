@@ -64,9 +64,9 @@ Code: `backend/services/deployment_lifecycle.py::DeploymentLifecycle.request`
 
 ## Cleanup failures after a fixed outcome are logged, not raised
 
-Workspace release, invalidation and eviction snapshots, and LaTeX storage cleanup run after the primary outcome is fixed: a tool call already succeeded, a turn already failed with a typed error, or a database commit already happened. Raising a cleanup error there would turn a successful tool call into a duplicate-prone retry, skip sandbox termination after a failed snapshot, or fail a request whose commit already landed. These boundaries therefore keep catching every exception, but each one logs a warning with the turn or session id, the failure class and the traceback. The busy fence, the dirty-workspace flag and the durable cleanup queue keep the system correct until reconciliation. A transient LaTeX compiler poll failure keeps the job queued and logs a `latex_compiler_event` instead of recording a compile failure; the caught set is the compiler transport's own error surface (`httpx.HTTPError`, `EnvelopeError`, `RuntimeError`, `ValueError`).
+Workspace release and invalidation and eviction snapshots run after the primary outcome is fixed: a tool call already succeeded, a turn already failed with a typed error, or a database commit already happened. Raising a cleanup error there would turn a successful tool call into a duplicate-prone retry, skip sandbox termination after a failed snapshot, or fail a request whose commit already landed. These boundaries therefore keep catching every exception, but each one logs a warning with the turn or session id, the failure class and the traceback. The busy fence, the dirty-workspace flag and the durable cleanup queue keep the system correct until reconciliation.
 
-Code: `backend/services/chat_external_executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox_lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`, `backend/services/latex_paper_service.py::LatexPaperService.refresh_compile`, `backend/services/latex_paper_service.py::LatexPaperService._schedule_storage_prefix_cleanup`
+Code: `backend/services/chat_external_executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox_lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`
 
 ## Cold batch admissions are durable before any sample starts
 
@@ -97,12 +97,6 @@ Code: `backend/loadtests/persistent_executor_cold.py::PRIOR_ALLOCATION_MICROUSD`
 The sandbox provider enforces a four-minute maximum lifetime. The separate cold-start qualification cohort reserves all of it (240 s) rather than the 120 s used by the warm durable cohort, so cold starts are not cut short.
 
 Code: `backend/services/durable_external_qualification_contract.py::COLD_QUALIFICATION_SANDBOX_LIFETIME_SECONDS`
-
-## Compiler qualification must read terminal results to release the VM
-
-The LaTeX compiler transport only releases a disposable sandbox VM after the terminal job result has been read and validated. The qualification script therefore calls compiler.result() on every terminal state but never prints the content, since it may hold untrusted output; skipping the read leaks VMs.
-
-Code: `backend/scripts/qualify_latex_compiler_sandbox.py::run_case`
 
 ## Compute intervals keep their own resource shape
 
@@ -232,24 +226,6 @@ A heartbeat can authenticate only after the bound identity accepted the registra
 
 Code: `backend/services/chat_executor_bootstrap.py::ExecutorBootstrapStateMachine.issue_reconnect_token`
 
-## LaTeX compiler Sandbox image defaults to blank
-
-A per-job HF Sandbox is the only transport for LaTeX compilation. The image setting defaults to an empty string so staging cannot accidentally create a VM; an explicit reviewed image must be configured before any Sandbox is launched.
-
-Code: `backend/chat_configuration/settings.py::ChatArtifactSettings`
-
-## LaTeX compiler signing key stays in the backend; Sandboxes get only the public key
-
-The private signing key for LaTeX compiler jobs lives only in the PwC backend environment. Each disposable HF Sandbox receives the matching public key solely through its per-job environment, so a compromised Sandbox cannot mint job tokens.
-
-Code: `backend/chat_configuration/settings.py::ChatArtifactSettings`
-
-## LaTeX sandbox preflight proves network isolation before accepting manuscripts
-
-Each compiler sandbox first runs latex_compiler_space.preflight, which starts an unprivileged user and network namespace and refuses to proceed if any default route exists. Only after it passes are manuscript bytes submitted, so untrusted LaTeX can never reach the network.
-
-Code: `backend/services/latex_compiler_service.py::HuggingFaceSandboxLatexCompilerTransport._create_session`
-
 ## Landing commit yields once to surface pending cancellation
 
 After the synchronous landing commit, _resolve_landing awaits asyncio.sleep(0) so a cancellation requested during the commit is delivered there and classified as an ambiguous landing, instead of surfacing later in unrelated code.
@@ -319,12 +295,6 @@ OpenAI concurrency equals the external Pi tier, but the ten-minute call allowanc
 The tier table is defined once in `backend/chat_configuration/capacity_tiers.py` and imported by both the runtime profile and `deploy/configure_host_env.py`, so the deploy tooling and runtime validation cannot drift.
 
 Code: `backend/chat_configuration/capacity_tiers.py::CHAT_CAPACITY_TIER_OPENAI_RATE_LIMIT_CALLS`, `backend/services/runtime_policies/chat_runtime_profile.py::_EXTERNAL_PI_CAPACITY_POLICIES`, `deploy/configure_host_env.py::chat_capacity_tier_values`
-
-## Paper-enabled turns get process headroom for the LaTeX extension
-
-The worker starts under normal turn limits and extends only after an authenticated paper command. The process-level timeout for paper-enabled turns is therefore raised to the LaTeX paper timeout so the worker survives long enough to receive that extension.
-
-Code: `backend/services/chat_sandbox_turn_coordinator.py::ChatSandboxTurnCoordinator._run_once`
 
 ## Persistent workspace claims are single-use
 

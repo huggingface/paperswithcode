@@ -94,22 +94,6 @@ def test_turn_span_tree_usage_status_and_content(client):
     assert entry["run"].startswith("staging-chat-")
 
 
-def test_content_free_turn_preserves_policy(client):
-    with turn(content_free=True) as trace:
-        trace.start_title("title-model")
-        trace.start_tool(
-            {"id": "t", "name": "Read", "args": {"secret": "hidden-input"}}
-        )
-        trace.finish_tool({"id": "t", "content": "hidden-output", "status": "error"})
-        trace.finish("hidden-answer", "error", terminal_code="worker_error")
-    data = payload(client)["metrics"]["trace"]
-    encoded = json.dumps(data)
-    assert data["messages"] == []
-    assert all("input" not in s and "output" not in s for s in data["spans"])
-    assert "private prompt" not in encoded and "hidden-" not in encoded
-    assert data["spans"][0]["status"] == "error"
-
-
 def test_exception_and_unfinished_tool_export_once(client):
     with pytest.raises(RuntimeError, match="worker failure"):
         with turn() as trace:

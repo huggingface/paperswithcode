@@ -82,11 +82,11 @@ test("MCP research turns are sandbox-free and mention every registered tool", ()
   assert.match(rendered, /# Turn metadata\n<turn_metadata>/u);
 });
 
-test("poster and paper authoring turns keep the sandbox CLIs beside the MCP tools", () => {
+test("poster turns keep the sandbox CLIs beside the MCP tools", () => {
   const rendered = renderMcpResearchPrompt(source, skill, { sandboxTools: true });
   assert.doesNotMatch(rendered, /<cli_usage>|# pwc CLI skill|`pwc\s/u);
   assert.match(rendered, /The available tools for this turn are Bash, Read, search_web, and pwc_search_papers/u);
-  assert.match(rendered, /Bash and Read serve only poster or paper authoring work/u);
+  assert.match(rendered, /Bash and Read serve only poster work/u);
   assert.match(rendered, /# s2 CLI skill\nUse s2 refs for references/u);
   assert.match(rendered, /Anonymous only. Never authenticate/u);
   assert.match(rendered, /searched `pwc_list_papers`, and `s2 search`/u);
@@ -109,10 +109,8 @@ test("only enabled MCP catalog turns replace the legacy workflow", async () => {
     assert.doesNotMatch(enabled, /<cli_usage>|# pwc CLI skill|# s2 CLI skill/u);
     assert.match(enabled, /Bash and Read are not available/u);
     const poster = await renderPrompt({ ...options, catalogToolsEnabled: true, posterlyEnabled: true });
-    assert.match(poster, /Bash and Read serve only poster or paper authoring work/u);
+    assert.match(poster, /Bash and Read serve only poster work/u);
     assert.match(poster, /# s2 CLI skill/u);
-    const paper = await renderPrompt({ ...options, catalogToolsEnabled: true, paperArtifactsEnabled: true, paperGuide: "guide" });
-    assert.match(paper, /Bash and Read serve only poster or paper authoring work/u);
     const unavailable = await renderPrompt({ ...options, catalogToolsEnabled: false });
     assert.match(unavailable, /<cli_usage>/u);
   });

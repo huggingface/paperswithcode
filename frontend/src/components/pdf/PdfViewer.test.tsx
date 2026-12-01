@@ -37,13 +37,18 @@ vi.mock("@/lib/pdf", () => ({
 }));
 
 vi.mock("./PdfToolbar", () => ({
-  PdfToolbar: ({ searchOpen, onZoomIn, onToggleSearch, onCloseSearch }: {
+  PdfToolbar: ({ page, pages, onPage, searchOpen, onZoomIn, onToggleSearch, onCloseSearch }: {
+    page: number;
+    pages: number;
+    onPage: (page: number) => void;
     searchOpen: boolean;
     onZoomIn: () => void;
     onToggleSearch: () => void;
     onCloseSearch: () => void;
   }) => <div>
     PDF toolbar
+    <span>Page {page} of {pages}</span>
+    <button type="button" onClick={() => onPage(page + 1)}>Next page</button>
     <button type="button" onClick={onZoomIn}>Zoom in</button>
     <button type="button" onClick={onToggleSearch}>Search</button>
     {searchOpen && <button type="button" onClick={onCloseSearch}>Close search</button>}
@@ -221,7 +226,7 @@ describe("PdfViewer resize rendering", () => {
     const scrollIntoView = vi.fn();
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
     const onPageChange = vi.fn();
-    const view = render(<PdfViewer url="/sample.pdf" paperKey="test" paperTitle="Test" paperHref="/" chrome="canvas" onPageChange={onPageChange} />);
+    const view = render(<PdfViewer url="/sample.pdf" paperKey="test" paperTitle="Test" paperHref="/" onPageChange={onPageChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Load long PDF" }));
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -602,27 +607,8 @@ describe("PdfViewer resize rendering", () => {
     expect(screen.getByRole("region", { name: "Paper PDF" }).querySelectorAll("[data-page]")).toHaveLength(13);
   });
 
-  it("provides application-owned canvas controls for a private paper preview", async () => {
+  it("fetches reader PDFs without credentials and only the byte ranges it needs", () => {
     render(<PdfViewer
-      url="/api/v1/chat/artifacts/paper-1/versions/version-1/preview"
-      paperKey="paper-1:version-1"
-      paperTitle="Careful Draft"
-      paperHref="/chat"
-      chrome="canvas"
-    />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Load PDF" }));
-
-    expect(screen.getByRole("region", { name: "Careful Draft PDF preview" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Fit to width" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
-      "href", "/api/v1/chat/artifacts/paper-1/versions/version-1/preview",
-    );
-    expect(screen.getByText("Page 1 of 1")).toBeVisible();
-  });
-
-  it("keeps PDF credentials scoped to private canvas previews", () => {
-    const reader = render(<PdfViewer
       url="https://arxiv.org/pdf/1706.03762"
       paperKey="1706.03762"
       paperTitle="Attention Is All You Need"
@@ -632,19 +618,5 @@ describe("PdfViewer resize rendering", () => {
     expect(reactPdf.documentOptions).not.toHaveLength(0);
     expect(reactPdf.documentOptions.every((options) => options === reactPdf.documentOptions[0])).toBe(true);
     expect(reactPdf.documentOptions[0]).toEqual({ disableStream: true, disableAutoFetch: true });
-
-    reader.unmount();
-    reactPdf.documentOptions.length = 0;
-    render(<PdfViewer
-      url="/api/v1/chat/artifacts/paper-1/versions/version-1/preview"
-      paperKey="paper-1:version-1"
-      paperTitle="Careful Draft"
-      paperHref="/chat"
-      chrome="canvas"
-    />);
-    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    expect(reactPdf.documentOptions).not.toHaveLength(0);
-    expect(reactPdf.documentOptions.every((options) => options === reactPdf.documentOptions[0])).toBe(true);
-    expect(reactPdf.documentOptions[0]).toEqual({ withCredentials: true });
   });
 });

@@ -221,18 +221,6 @@ def sandbox_environment(
         "PWC_CHAT_POSTERLY_TURN_TOOL_OUTPUT_MAX_BYTES": str(
             settings.chat_posterly_turn_tool_output_max_bytes
         ),
-        "PWC_CHAT_LATEX_PAPER_TIMEOUT_SECONDS": str(
-            settings.chat_latex_paper_timeout_seconds
-        ),
-        "PWC_CHAT_LATEX_PAPER_MAX_TOOL_ROUNDS": str(
-            settings.chat_latex_paper_max_tool_rounds
-        ),
-        "PWC_CHAT_LATEX_PAPER_MAX_TOOL_CALLS": str(
-            settings.chat_latex_paper_max_tool_calls
-        ),
-        "PWC_CHAT_LATEX_PAPER_MAX_DIRECT_SEARCH_CALLS": str(
-            settings.chat_latex_paper_max_direct_search_calls
-        ),
         "PWC_CHAT_BASH_TIMEOUT_SECONDS": str(settings.chat_bash_timeout_seconds),
         "PWC_CHAT_AGENT_TIMEOUT_SECONDS": str(settings.chat_agent_timeout_seconds),
         "PWC_CHAT_SANDBOX_PIDS_MAX": str(settings.chat_sandbox_pids_max),

@@ -17,9 +17,6 @@ export type {
   ChatSessionDetail,
   ChatShareDetail,
   ChatShareSummary,
-  LatexPaperArtifactDescriptor,
-  LatexPaperHistoryPage,
-  LatexPaperVersionDescriptor,
 } from "@/lib/api/chat.types";
 
 // Persisted route ID; it now serves GPT-6 Luna.

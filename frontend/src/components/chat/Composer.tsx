@@ -26,7 +26,6 @@ interface ComposerProps {
   describedBy?: string;
   paperMentionsEnabled?: boolean;
   paperSelectionEnabled?: boolean;
-  paperArtifactsEnabled?: boolean;
   /** Present only on surfaces that accept uploads (/chat and the reader). */
   fileUploads?: ComposerFileUploads;
 }
@@ -55,7 +54,6 @@ const Composer: React.FC<ComposerProps> = ({
   disabled = false, describedBy,
   paperMentionsEnabled = false,
   paperSelectionEnabled = true,
-  paperArtifactsEnabled = false,
   fileUploads,
 }) => {
   const [localDraft, setLocalDraft] = useState<ChatDraft>(EMPTY_DRAFT);
@@ -120,8 +118,7 @@ const Composer: React.FC<ComposerProps> = ({
       sendAfterDictation.current = false;
     },
   });
-  const slashCommandOpen = paperArtifactsEnabled && value.text === "/";
-  const { completion, trackCaret } = useChatCompletion(value, mentions.open || slashCommandOpen);
+  const { completion, trackCaret } = useChatCompletion(value, mentions.open);
 
   useEffect(() => {
     const el = ref.current;
@@ -240,7 +237,7 @@ const Composer: React.FC<ComposerProps> = ({
           }}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
           onBlur={(event) => {
-            if (!event.relatedTarget?.closest?.(".chat-paper-picker, .chat-slash-command")) window.setTimeout(mentions.close, 0);
+            if (!event.relatedTarget?.closest?.(".chat-paper-picker")) window.setTimeout(mentions.close, 0);
           }}
           onKeyDown={(event) => {
             if (dictation.active) {
@@ -264,9 +261,9 @@ const Composer: React.FC<ComposerProps> = ({
             }
           }}
           role="combobox"
-          aria-expanded={mentions.open || slashCommandOpen}
-          aria-controls={mentions.open ? mentions.pickerId : slashCommandOpen ? "chat-write-paper-command" : undefined}
-          aria-activedescendant={mentions.open && mentions.results.length ? `${mentions.optionIdPrefix}-${mentions.activeIndex}` : slashCommandOpen ? "chat-write-paper-command" : undefined}
+          aria-expanded={mentions.open}
+          aria-controls={mentions.open ? mentions.pickerId : undefined}
+          aria-activedescendant={mentions.open && mentions.results.length ? `${mentions.optionIdPrefix}-${mentions.activeIndex}` : undefined}
           aria-autocomplete="list"
           aria-describedby={[describedBy, mentions.message ? "chat-paper-mention-message" : null].filter(Boolean).join(" ") || undefined}
         />
@@ -281,21 +278,6 @@ const Composer: React.FC<ComposerProps> = ({
           id={mentions.pickerId}
           optionIdPrefix={mentions.optionIdPrefix}
         />
-        {slashCommandOpen && (
-          <button
-            type="button"
-            id="chat-write-paper-command"
-            className="chat-slash-command"
-            role="option"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              change({ ...value, text: "/write-paper " });
-              ref.current?.focus();
-            }}
-          >
-            <code>/write-paper</code><span>Draft a paper from this research chat</span>
-          </button>
-        )}
       </div>
       {mentions.message && <div id="chat-paper-mention-message" className="chat-paper-mention-message" role="alert">{mentions.message}</div>}
       {dictation.error && <div className="chat-paper-mention-message" role="alert">{dictation.error}</div>}

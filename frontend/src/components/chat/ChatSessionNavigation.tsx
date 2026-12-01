@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { PanelIcon, PlusIcon, TrashIcon } from "./icons";
-import { canNavigateAwayFromArtifact } from "./useArtifactPanel";
 import { McpShowcase } from "@/components/McpShowcase";
 import { type ChatSession, groupSessions } from "@/lib/chatSessions";
 
@@ -129,7 +128,7 @@ export function ChatSessionNavigation({
     setSelectedIds((previous) => new Set([...previous, ...range]));
   };
   const deleteSelected = async () => {
-    if (deleting || !canNavigateAwayFromArtifact()) return;
+    if (deleting) return;
     setDeleting(true);
     try {
       if (await onDeleteMany(selectedSessionIds)) setSelectedIds(new Set());
@@ -174,7 +173,7 @@ export function ChatSessionNavigation({
       style={{ "--chat-sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
       <div className="chat-sidebar-top">
-        <button type="button" className="chat-new-chat" onClick={() => { if (canNavigateAwayFromArtifact()) onNew(); }}><PlusIcon /> New chat</button>
+        <button type="button" className="chat-new-chat" onClick={() => onNew()}><PlusIcon /> New chat</button>
         <button type="button" className="icon-btn" onClick={onClose} title="Collapse sidebar" aria-label="Collapse sidebar"><PanelIcon /></button>
       </div>
       {selecting && <div className="chat-sessions-bulk" role="toolbar" aria-label="Selected chats">
@@ -202,12 +201,12 @@ export function ChatSessionNavigation({
             onClick={(event) => {
               if (event.shiftKey) selectRange(session.id);
               else if (selecting) toggleSelected(session.id);
-              else if (canNavigateAwayFromArtifact()) onNavigate(session.id);
+              else onNavigate(session.id);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.shiftKey) selectRange(session.id);
               else if (event.key === "Enter" && selecting) toggleSelected(session.id);
-              else if (event.key === "Enter" && canNavigateAwayFromArtifact()) onNavigate(session.id);
+              else if (event.key === "Enter") onNavigate(session.id);
               if (event.key === "F2") beginRename(session);
               if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
                 event.preventDefault();
@@ -254,7 +253,7 @@ export function ChatSessionNavigation({
                 event.stopPropagation();
                 // On a selected chat, the trash acts on the whole selection.
                 if (selectedIds.has(session.id)) void deleteSelected();
-                else if (canNavigateAwayFromArtifact()) onDelete(session.id);
+                else onDelete(session.id);
               }}
             ><TrashIcon /></button>
           </div>)}
@@ -268,7 +267,7 @@ export function ChatSessionNavigation({
           {showAllSessions ? "Show less" : `Show ${hiddenSessionCount} older ${hiddenSessionCount === 1 ? "chat" : "chats"}`}
         </button>}
       </nav>
-      <McpShowcase className="chat-sidebar-tools" canNavigate={canNavigateAwayFromArtifact} />
+      <McpShowcase className="chat-sidebar-tools" />
       <div
         className="chat-sidebar-resize-handle"
         role="separator"

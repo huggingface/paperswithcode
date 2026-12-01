@@ -232,52 +232,6 @@ def test_closing_completed_stream_preserves_successful_trace(monkeypatch):
     assert trace.finishes[-1] == ("", "success", {})
 
 
-def test_paper_turn_enables_content_free_tracing(monkeypatch):
-    admission = TurnAdmission(
-        session_id=uuid.uuid4(),
-        turn_id=uuid.uuid4(),
-        user_message_id=uuid.uuid4(),
-        selected_model="test-model",
-        model_route="test-route",
-        sdk_session_id=None,
-        sdk_project_key=None,
-        paper_artifacts_enabled=True,
-    )
-    trace_arguments = {}
-
-    @contextmanager
-    def trace_turn(**kwargs):
-        trace_arguments.update(kwargs)
-        yield chat_stream_service.NullChatTurnTrace()
-
-    monkeypatch.setattr(chat_stream_service, "trace_chat_turn", trace_turn)
-    monkeypatch.setattr(chat_stream_service, "_persist_trace_id", lambda *_args: None)
-    orchestrator = ChatStreamOrchestrator(
-        settings=get_settings().model_copy(update={"environment": "development"}),
-        owner=ChatOwner(hf_user_id="test-user", hf_username="tester"),
-        admission=admission,
-        prompt="MANUSCRIPT-CANARY",
-        request_id=str(uuid.uuid4()),
-        title_token=None,
-        is_disconnected=lambda: asyncio.sleep(0, result=False),
-        release_admission=lambda: asyncio.sleep(0),
-    )
-
-    async def no_events():
-        if False:
-            yield None
-
-    monkeypatch.setattr(orchestrator, "_events", no_events)
-
-    async def consume():
-        async for _frame in orchestrator.events():
-            pass
-
-    asyncio.run(consume())
-
-    assert trace_arguments["content_free"] is True
-
-
 def test_trace_id_persistence_does_not_block_event_loop(monkeypatch):
     admission = TurnAdmission(
         session_id=uuid.uuid4(),

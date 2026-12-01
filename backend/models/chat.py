@@ -477,227 +477,6 @@ class AppDisplayBlock(BaseModel):
         return value
 
 
-class LatexPaperFile(BaseModel):
-    """One bounded file entry in an immutable LaTeX paper source manifest."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    path: str = Field(min_length=1, max_length=300)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    bytes: int = Field(ge=0, le=8 * 1024 * 1024)
-    media_type: Literal[
-        "text/x-tex",
-        "application/x-bibtex",
-        "image/png",
-        "image/jpeg",
-        "application/pdf",
-    ]
-    blob_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-
-    @field_validator("path")
-    @classmethod
-    def validate_path(cls, value: str) -> str:
-        normalized = value.replace("\\", "/")
-        if (
-            normalized != value
-            or normalized.startswith("/")
-            or "//" in normalized
-            or any(part in {"", ".", ".."} for part in normalized.split("/"))
-        ):
-            raise ValueError("Paper file path must be a normalized relative path")
-        return value
-
-    @model_validator(mode="after")
-    def validate_blob_reference(self) -> "LatexPaperFile":
-        is_figure = self.media_type in {"image/png", "image/jpeg", "application/pdf"}
-        if is_figure != (self.blob_digest is not None):
-            raise ValueError("Only figures may have a content-addressed blob reference")
-        return self
-
-
-class LatexPaperDisplayMetadata(BaseModel):
-    """Small, safe summary that can be projected without source bytes."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    summary: str | None = Field(default=None, max_length=500)
-    unresolved_todo_count: int = Field(default=0, ge=0, le=10_000)
-    warning_count: int = Field(default=0, ge=0, le=10_000)
-
-
-class LatexPaperVersionProvenance(BaseModel):
-    """Bounded authorship and change context for an immutable paper version."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    action: Literal["human_save", "ai_draft", "ai_repair", "restore"]
-    model_identity: str | None = Field(default=None, max_length=300)
-    change_summary: str | None = Field(default=None, max_length=500)
-    changed_files: list[
-        Annotated[str, StringConstraints(min_length=1, max_length=300)]
-    ] = Field(default_factory=list, max_length=100)
-    reference_changes: list[
-        Annotated[str, StringConstraints(min_length=1, max_length=500)]
-    ] = Field(default_factory=list, max_length=50)
-    restored_from_version_id: uuid.UUID | None = None
-
-    @model_validator(mode="after")
-    def validate_actor_details(self) -> "LatexPaperVersionProvenance":
-        if self.action in {"ai_draft", "ai_repair"} and not self.model_identity:
-            raise ValueError("AI paper versions require a model identity")
-        if self.action in {"human_save", "restore"} and self.model_identity:
-            raise ValueError("Human and restore versions cannot claim an AI model")
-        if self.action != "restore" and self.restored_from_version_id is not None:
-            raise ValueError("Only restore versions can name a restored source")
-        for path in self.changed_files:
-            if (
-                path.startswith("/")
-                or "\\" in path
-                or any(part in {"", ".", ".."} for part in path.split("/"))
-            ):
-                raise ValueError(
-                    "Changed paper file paths must be normalized and relative"
-                )
-        return self
-
-
-class LatexPaperManifest(BaseModel):
-    """Kind-specific immutable source manifest for a private LaTeX paper."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    schema_version: Literal[1] = 1
-    kind: Literal["latex_paper"] = "latex_paper"
-    title: str = Field(min_length=1, max_length=300)
-    root_document: str = Field(min_length=1, max_length=300)
-    files: list[LatexPaperFile] = Field(min_length=1, max_length=100)
-    display_metadata: LatexPaperDisplayMetadata = Field(
-        default_factory=LatexPaperDisplayMetadata
-    )
-
-    @model_validator(mode="after")
-    def validate_files(self) -> "LatexPaperManifest":
-        paths = [file.path for file in self.files]
-        if len(paths) != len(set(paths)):
-            raise ValueError("Paper manifest contains duplicate file paths")
-        root = next(
-            (file for file in self.files if file.path == self.root_document), None
-        )
-        if (
-            root is None
-            or root.media_type != "text/x-tex"
-            or not root.path.endswith(".tex")
-        ):
-            raise ValueError("Paper root document must be a declared TeX file")
-        return self
-
-
-class LatexPaperVersionDescriptor(BaseModel):
-    """Bounded API descriptor for one immutable paper source version."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    version_id: uuid.UUID
-    version: int = Field(ge=1, le=10_000)
-    source_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    compile_status: Literal["queued", "compiling", "succeeded", "failed"]
-    created_at: datetime | None = None
-    actor_type: Literal["ai", "human", "restore"] = "human"
-    parent_version_id: uuid.UUID | None = None
-    preview_head_version_id: uuid.UUID | None = None
-    compile_diagnostics: list["LatexPaperDiagnostic"] = Field(
-        default_factory=list, max_length=20
-    )
-    repair_attempts_remaining: int = Field(default=3, ge=0, le=3)
-    repair_exhausted: bool = False
-    generation_provenance: dict | None = None
-    display_metadata: LatexPaperDisplayMetadata = Field(
-        default_factory=LatexPaperDisplayMetadata
-    )
-    provenance: LatexPaperVersionProvenance = Field(
-        default_factory=lambda: LatexPaperVersionProvenance(action="human_save")
-    )
-
-    @model_validator(mode="after")
-    def validate_preview_head(self) -> "LatexPaperVersionDescriptor":
-        if (
-            self.preview_head_version_id == self.version_id
-            and self.compile_status != "succeeded"
-        ):
-            raise ValueError(
-                "An uncompiled source version cannot point at itself as preview"
-            )
-        return self
-
-
-class LatexPaperDiagnostic(BaseModel):
-    """Normalized, bounded compiler feedback safe to show in the paper canvas."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    severity: Literal["error", "warning"]
-    phase: str | None = Field(default=None, max_length=64)
-    file: str | None = Field(default=None, max_length=300)
-    line: int | None = Field(default=None, ge=1, le=1_000_000)
-    message: str = Field(min_length=1, max_length=1000)
-
-
-class LatexPaperArtifactDescriptor(BaseModel):
-    """Private paper descriptor with intentionally independent source and preview heads."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    artifact_id: uuid.UUID
-    title: str = Field(min_length=1, max_length=300)
-    source_head: LatexPaperVersionDescriptor | None = None
-    preview_head: LatexPaperVersionDescriptor | None = None
-    editing_enabled: bool = False
-
-
-class LatexPaperSourceEdit(BaseModel):
-    """One editable UTF-8 source file from an explicit human save."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    path: str = Field(min_length=1, max_length=300)
-    content: str = Field(max_length=2 * 1024 * 1024)
-
-
-class LatexPaperSaveCompileRequest(BaseModel):
-    """The complete browser working copy guarded by its checked-out parent."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    expected_parent_version_id: uuid.UUID
-    files: list[LatexPaperSourceEdit] = Field(min_length=1, max_length=100)
-
-    @model_validator(mode="after")
-    def validate_unique_paths(self) -> "LatexPaperSaveCompileRequest":
-        if len({file.path for file in self.files}) != len(self.files):
-            raise ValueError("Paper save contains duplicate file paths")
-        return self
-
-
-class LatexPaperRestoreRequest(BaseModel):
-    """Restore a historical source snapshot as an immutable child of the head."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    source_version_id: uuid.UUID
-    expected_parent_version_id: uuid.UUID
-
-
-class LatexPaperHistoryPage(BaseModel):
-    """A bounded, newest-first page of paper version audit metadata."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    items: list[LatexPaperVersionDescriptor] = Field(
-        default_factory=list, max_length=50
-    )
-    next_cursor: str | None = Field(default=None, max_length=16)
-
-
 class ArtifactDisplayBlock(BaseModel):
     """Bounded Posterly descriptor; artifact bytes always live out of band."""
 
@@ -890,7 +669,6 @@ class ChatSessionSummary(BaseModel):
 class ChatSessionDetail(ChatSessionSummary):
     messages: list[ChatMessageResponse]
     transcript_status: str
-    latex_paper: LatexPaperArtifactDescriptor | None = None
 
 
 class ChatUploadedFileDescriptor(BaseModel):
@@ -968,7 +746,6 @@ class ChatAvailabilityResponse(BaseModel):
     paper_reader_chat_enabled: bool = False
     paper_reader_selection_enabled: bool = False
     paper_reader_citations_enabled: bool = False
-    paper_artifacts_enabled: bool = False
     file_uploads_enabled: bool = False
 
 
@@ -1313,15 +1090,6 @@ class ArtifactErrorEvent(_StrictEvent):
     message: str = Field(min_length=1, max_length=500)
 
 
-class PaperArtifactEvent(_StrictEvent):
-    """Private-paper lifecycle marker emitted after a trusted worker receipt."""
-
-    type: Literal["paper_artifact"]
-    operation: Literal["create", "begin-edit", "draft", "repair"]
-    activated: bool
-    descriptor: LatexPaperArtifactDescriptor
-
-
 ChatEvent = Annotated[
     Union[
         StreamStartEvent,
@@ -1338,7 +1106,6 @@ ChatEvent = Annotated[
         ArtifactStartEvent,
         ArtifactReadyEvent,
         ArtifactErrorEvent,
-        PaperArtifactEvent,
         SandboxStartEvent,
         SandboxReadyEvent,
         WorkspaceReadyEvent,

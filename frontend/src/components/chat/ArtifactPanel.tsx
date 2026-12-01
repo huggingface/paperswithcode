@@ -7,7 +7,6 @@ import { chatApi } from "@/lib/api/chat";
 import { chatArtifactUrls } from "@/lib/chatArtifactUrls";
 import type { ArtifactBlock } from "@/lib/chat";
 import { chatArtifactKeys } from "@/lib/chatSessionQueries";
-import { LatexPaperPanel } from "./LatexPaperPanel";
 import { useArtifactPanel } from "./useArtifactPanel";
 
 const POSTERLY_SOURCE = "https://github.com/Chenruishuo/posterly/tree/b9f42e5578a49a27525a68f85376bb3bb25af86f";
@@ -67,7 +66,7 @@ function useNarrowDialog(): boolean {
   return narrow;
 }
 
-const PosterArtifactPanel: React.FC<{ forceDialog?: boolean; readerFallback?: boolean }> = ({
+export const ArtifactPanel: React.FC<{ forceDialog?: boolean; readerFallback?: boolean }> = ({
   forceDialog = false,
   readerFallback = false,
 }) => {
@@ -224,14 +223,4 @@ const PosterArtifactPanel: React.FC<{ forceDialog?: boolean; readerFallback?: bo
       </div>
     </footer>
   </section>;
-};
-
-export const ArtifactPanel: React.FC<{ forceDialog?: boolean; readerFallback?: boolean }> = (props) => {
-  const { state } = useArtifactPanel();
-  const selected = state.selected;
-  // Paper artifacts are always created from a descriptor, so they carry an ID.
-  if (selected?.artifact_kind === "latex_paper" && selected.artifact_id) {
-    return <LatexPaperPanel artifactId={selected.artifact_id} title={selected.title} {...props} />;
-  }
-  return <PosterArtifactPanel {...props} />;
 };

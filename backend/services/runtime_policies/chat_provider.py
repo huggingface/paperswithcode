@@ -33,16 +33,9 @@ def validate_chat_scope_guardrail_configuration(settings: Settings) -> None:
         raise RuntimeError("scope guardrail requires dedicated server credentials")
     if settings.chat_scope_guardrail_hf_token == settings.hf_token:
         raise RuntimeError("scope guardrail must not reuse the main HF credential")
-    private_paper_mode = (
-        settings.chat_latex_paper_enabled
-        or settings.chat_latex_compiler_jobs_enabled
-        or settings.chat_latex_compiler_qualification_mode
-    )
     if settings.environment == "staging" and (
         not settings.chat_artifacts_enabled
-        or (
-            not private_paper_mode and not settings.chat_artifact_shared_preview_enabled
-        )
+        or not settings.chat_artifact_shared_preview_enabled
         or settings.chat_artifact_storage_backend != "hf_bucket"
         or not settings.chat_artifact_hf_bucket_id
     ):
