@@ -30,6 +30,7 @@ from backend.utils.entity_images import load_entity_image
 from backend.utils.exceptions import PaperNotFoundError, DatabaseError
 from backend.utils.urls import get_method_source_url
 from backend.utils.slug_utils import slugify
+from backend.services.paper_filters import PaperFilters
 from backend.services.share_lift import rank_by_share_lift
 from backend.services.catalog_errors import (
     CatalogConflictError,
@@ -903,11 +904,13 @@ class MethodService:
                 order_by=order_by,
                 order_dir=order_dir,
                 ordering=SCOPED_ORDERING,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                start_date=start_date,
-                end_date=end_date,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    has_code=has_code,
+                    has_hf_artifacts=has_hf_artifacts,
+                    start_date=start_date,
+                    end_date=end_date,
+                ),
                 include_resources=include_resources,
                 repository_limit=repository_limit,
             )

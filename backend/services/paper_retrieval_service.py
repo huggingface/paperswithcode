@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from typing import Callable, List, Optional
 
@@ -33,11 +34,7 @@ from backend.services.embedding_retrieval_service import (
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_implementation_service import (
-    HF_ARTIFACTS_EXIST_SQL,
-    family_repository_exists_clause,
-    hf_artifacts_exist_clause,
-)
+from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,
     get_query_embedding_client,
@@ -128,6 +125,14 @@ class PaperRetrievalService:
         cleaned_query = query.strip()
         if not cleaned_query:
             return []
+        filters = PaperFilters(
+            start_date=start_date,
+            end_date=end_date,
+            has_code=has_code,
+            has_official_implementation=has_official_implementation,
+            has_hf_artifacts=has_hf_artifacts,
+            source=source,
+        )
 
         try:
             selected_mode = (mode or self.settings.paper_search_mode).lower()
@@ -137,34 +142,19 @@ class PaperRetrievalService:
                 results = self._search_papers_fts(
                     cleaned_query,
                     retrieval_limit,
-                    start_date=start_date,
-                    end_date=end_date,
-                    has_official_implementation=has_official_implementation,
-                    has_code=has_code,
-                    has_hf_artifacts=has_hf_artifacts,
-                    source=source,
+                    filters=filters,
                 )
             elif selected_mode == "semantic":
                 results = self._search_papers_semantic(
                     cleaned_query,
                     retrieval_limit,
-                    start_date=start_date,
-                    end_date=end_date,
-                    has_official_implementation=has_official_implementation,
-                    has_code=has_code,
-                    has_hf_artifacts=has_hf_artifacts,
-                    source=source,
+                    filters=filters,
                 )
             elif selected_mode == "hybrid":
                 results = self._search_papers_hybrid(
                     cleaned_query,
                     retrieval_limit,
-                    start_date=start_date,
-                    end_date=end_date,
-                    has_official_implementation=has_official_implementation,
-                    has_code=has_code,
-                    has_hf_artifacts=has_hf_artifacts,
-                    source=source,
+                    filters=filters,
                 )
             else:
                 raise ValueError(f"Unsupported paper search mode: {selected_mode}")
@@ -173,12 +163,7 @@ class PaperRetrievalService:
                 cleaned_query,
                 results,
                 limit,
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
             if start_date is not None:
                 results = [
@@ -427,104 +412,28 @@ class PaperRetrievalService:
         match_kind = ("exact", "spacing", "prefix", "typo")[best_quality[0]]
         return matches[0], match_kind
 
-    @staticmethod
-    def _paper_in_date_range(
-        paper: DBPaper,
-        start_date: date | None,
-        end_date: date | None,
-    ) -> bool:
-        if start_date is None and end_date is None:
-            return True
-        published = paper.date_published
-        return (
-            published is not None
-            and (start_date is None or published >= start_date)
-            and (end_date is None or published <= end_date)
-        )
-
-    @staticmethod
-    def _filter_query_by_date_range(query, start_date, end_date):
-        if start_date is not None:
-            query = query.filter(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            query = query.filter(DBPaper.date_published <= end_date)
-        return query
-
-    @staticmethod
-    def _filter_query_by_official_implementation(query, required: bool):
-        if required:
-            return query.filter(family_repository_exists_clause(official_only=True))
-        return query
-
-    @staticmethod
-    def _filter_query_by_search_artifacts(
-        query, has_code: bool, has_hf_artifacts: bool, source: str | None = None
-    ):
-        if has_code:
-            query = query.filter(family_repository_exists_clause())
-        if has_hf_artifacts:
-            query = query.filter(hf_artifacts_exist_clause())
-        if source is not None:
-            query = query.filter(DBPaper.source == source)
-        return query
-
-    def _paper_has_official_implementation(self, paper: DBPaper) -> bool:
-        return (
-            self.db.query(DBPaper.id)
-            .filter(
-                DBPaper.id == paper.id,
-                family_repository_exists_clause(official_only=True),
-            )
-            .first()
-            is not None
-        )
-
     def _method_source_paper(
         self,
         method_row,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> tuple[DBPaper | None, str]:
         """Resolve a method's source paper or a citation-ranked fallback."""
         if method_row.source_paper_id is not None:
             source_paper = self.db.get(DBPaper, method_row.source_paper_id)
             if (
                 source_paper is not None
-                and source_paper.is_latest_version
-                and self._paper_in_date_range(source_paper, start_date, end_date)
-                and (
-                    not has_official_implementation
-                    or self._paper_has_official_implementation(source_paper)
-                )
-                and self._filter_query_by_search_artifacts(
-                    self.db.query(DBPaper.id).filter(DBPaper.id == source_paper.id),
-                    has_code,
-                    has_hf_artifacts,
-                    source,
+                and filters.apply(
+                    self.db.query(DBPaper.id).filter(DBPaper.id == source_paper.id)
                 ).first()
                 is not None
             ):
                 return source_paper, "source_paper"
             if source_paper is not None and source_paper.arxiv_id:
-                latest_query = self.db.query(DBPaper).filter(
-                    DBPaper.arxiv_id == source_paper.arxiv_id,
-                    DBPaper.is_latest_version,
-                )
                 latest = (
-                    self._filter_query_by_search_artifacts(
-                        self._filter_query_by_official_implementation(
-                            self._filter_query_by_date_range(
-                                latest_query, start_date, end_date
-                            ),
-                            has_official_implementation,
-                        ),
-                        has_code,
-                        has_hf_artifacts,
-                        source,
+                    filters.apply(
+                        self.db.query(DBPaper).filter(
+                            DBPaper.arxiv_id == source_paper.arxiv_id
+                        )
                     )
                     .order_by(DBPaper.version.desc(), DBPaper.id.desc())
                     .first()
@@ -532,25 +441,11 @@ class PaperRetrievalService:
                 if latest is not None:
                     return latest, "source_paper_latest_version"
 
-        fallback_query = (
-            self.db.query(DBPaper)
-            .join(PaperMethod, PaperMethod.paper_id == DBPaper.id)
-            .filter(
-                PaperMethod.method_id == method_row.id,
-                DBPaper.is_latest_version,
-            )
-        )
         fallback = (
-            self._filter_query_by_search_artifacts(
-                self._filter_query_by_official_implementation(
-                    self._filter_query_by_date_range(
-                        fallback_query, start_date, end_date
-                    ),
-                    has_official_implementation,
-                ),
-                has_code,
-                has_hf_artifacts,
-                source,
+            filters.apply(
+                self.db.query(DBPaper)
+                .join(PaperMethod, PaperMethod.paper_id == DBPaper.id)
+                .filter(PaperMethod.method_id == method_row.id)
             )
             .order_by(
                 DBPaper.citation_count.desc().nullslast(),
@@ -565,28 +460,14 @@ class PaperRetrievalService:
         self,
         method_id: int,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> list[DBPaper]:
         """Return popular papers that use a resolved method."""
-        query = (
-            self.db.query(DBPaper)
-            .join(PaperMethod, PaperMethod.paper_id == DBPaper.id)
-            .filter(PaperMethod.method_id == method_id, DBPaper.is_latest_version)
-        )
         return (
-            self._filter_query_by_search_artifacts(
-                self._filter_query_by_official_implementation(
-                    self._filter_query_by_date_range(query, start_date, end_date),
-                    has_official_implementation,
-                ),
-                has_code,
-                has_hf_artifacts,
-                source,
+            filters.apply(
+                self.db.query(DBPaper)
+                .join(PaperMethod, PaperMethod.paper_id == DBPaper.id)
+                .filter(PaperMethod.method_id == method_id)
             )
             .order_by(
                 DBPaper.citation_count.desc().nullslast(),
@@ -601,12 +482,7 @@ class PaperRetrievalService:
         self,
         query: str,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> list[tuple[DBPaper, float]]:
         """Use trigram KNN to retrieve short incomplete or misspelled titles."""
         normalized = self._normalize_entity_search_text(query)
@@ -627,35 +503,7 @@ class PaperRetrievalService:
                            p.citation_count,
                            word_similarity(:query, lower(p.title)) AS similarity
                     FROM papers p
-                    WHERE p.is_latest_version
-                      AND (:start_date IS NULL OR p.date_published >= CAST(:start_date AS date))
-                      AND (:end_date IS NULL OR p.date_published <= CAST(:end_date AS date))
-                      AND (
-                        :has_official_implementation = FALSE
-                        OR EXISTS (
-                            SELECT 1
-                            FROM papers family
-                            JOIN paper_repositories pr ON pr.paper_id = family.id
-                            WHERE pr.is_official = TRUE
-                              AND (
-                                (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                                OR (p.arxiv_id IS NULL AND family.id = p.id)
-                              )
-                        )
-                      )
-                      AND (
-                        :has_code = FALSE
-                        OR EXISTS (
-                            SELECT 1 FROM papers family
-                            JOIN paper_repositories pr ON pr.paper_id = family.id
-                            WHERE (
-                                (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
-                                OR (p.arxiv_id IS NULL AND family.id = p.id)
-                            )
-                        )
-                      )
-                      AND (:has_hf_artifacts = FALSE OR {HF_ARTIFACTS_EXIST_SQL})
-                      AND (CAST(:source AS text) IS NULL OR p.source = :source)
+                    WHERE {PAPER_FILTERS_SQL}
                     ORDER BY CAST(:query AS text) <<-> lower(p.title)
                     LIMIT :candidate_limit
                 )
@@ -666,12 +514,7 @@ class PaperRetrievalService:
                 {
                     "query": normalized,
                     "candidate_limit": max(100, limit * 4),
-                    "start_date": start_date,
-                    "end_date": end_date,
-                    "has_official_implementation": has_official_implementation,
-                    "has_code": has_code,
-                    "has_hf_artifacts": has_hf_artifacts,
-                    "source": source,
+                    **filters.sql_params(),
                 },
             )
             .mappings()
@@ -785,12 +628,7 @@ class PaperRetrievalService:
         query: str,
         results: list[DBPaper],
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> list[DBPaper]:
         """Enrich short navigational searches with taxonomy and title signals.
 
@@ -822,33 +660,18 @@ class PaperRetrievalService:
         if method is not None:
             canonical, evidence = self._method_source_paper(
                 method,
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
             method_candidates = self._method_paper_candidates(
                 method.id,
                 max(20, limit),
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
 
         fuzzy_candidates = self._fuzzy_title_candidates(
             query,
             max(20, limit),
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-            has_code=has_code,
-            has_hf_artifacts=has_hf_artifacts,
-            source=source,
+            filters=filters,
         )
         fuzzy_papers = [paper for paper, _score in fuzzy_candidates]
         fuzzy_top = (
@@ -908,12 +731,7 @@ class PaperRetrievalService:
         self,
         query: str,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> List[DBPaper]:
         """Weighted PostgreSQL FTS with deterministic identity overrides."""
         normalized_title = " ".join(query.lower().split())
@@ -931,19 +749,7 @@ class PaperRetrievalService:
         title_match = self._normalized_title_expression() == normalized_title
         lexical_rank = func.ts_rank_cd(DBPaper.search_vector, ts_query, 32)
 
-        date_filters = []
-        if start_date is not None:
-            date_filters.append(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            date_filters.append(DBPaper.date_published <= end_date)
-        if has_official_implementation:
-            date_filters.append(family_repository_exists_clause(official_only=True))
-        if has_code:
-            date_filters.append(family_repository_exists_clause())
-        if has_hf_artifacts:
-            date_filters.append(hf_artifacts_exist_clause())
-        if source is not None:
-            date_filters.append(DBPaper.source == source)
+        paper_filters = filters.clauses()
 
         identity_candidates = select(
             DBPaper.id.label("paper_id"),
@@ -952,9 +758,8 @@ class PaperRetrievalService:
             case((arxiv_match, 0), else_=1).label("identity_tier"),
             lexical_rank.label("lexical_rank"),
         ).where(
-            DBPaper.is_latest_version,
             or_(arxiv_match, title_match),
-            *date_filters,
+            *paper_filters,
         )
         lexical_candidates = select(
             DBPaper.id.label("paper_id"),
@@ -963,9 +768,8 @@ class PaperRetrievalService:
             func.cast(2, DBPaper.id.type).label("identity_tier"),
             lexical_rank.label("lexical_rank"),
         ).where(
-            DBPaper.is_latest_version,
             DBPaper.search_vector.op("@@")(ts_query),
-            *date_filters,
+            *paper_filters,
         )
         normalized_author = func.lower(
             func.regexp_replace(func.btrim(DBAuthor.name), r"\s+", " ", "g")
@@ -983,9 +787,8 @@ class PaperRetrievalService:
             .join(DBAuthor, DBAuthor.id == PaperAuthor.author_id)
             .join(DBPaper, DBPaper.id == PaperAuthor.paper_id)
             .where(
-                DBPaper.is_latest_version,
                 func.to_tsvector("simple", DBAuthor.name).op("@@")(author_ts_query),
-                *date_filters,
+                *paper_filters,
             )
         )
         candidates = identity_candidates.union_all(
@@ -1033,7 +836,7 @@ class PaperRetrievalService:
         )
         if papers or normalized_arxiv_id:
             return papers
-        return self._trigram_title_fallback(normalized_title, limit, date_filters)
+        return self._trigram_title_fallback(normalized_title, limit, paper_filters)
 
     def _trigram_title_fallback(
         self, normalized_query: str, limit: int, filters: list
@@ -1044,7 +847,7 @@ class PaperRetrievalService:
         similarity = func.similarity(normalized_query, title)
         nearest = (
             select(DBPaper.id.label("paper_id"), similarity.label("similarity"))
-            .where(DBPaper.is_latest_version, *filters)
+            .where(*filters)
             .order_by(title.op("<->")(normalized_query))
             .limit(limit)
             .subquery()
@@ -1065,24 +868,14 @@ class PaperRetrievalService:
         self,
         query: str,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> List[DBPaper]:
         """Fuse weighted FTS and pgvector ranks, falling back immediately to FTS."""
         candidate_limit = max(50, limit)
         lexical = self._search_papers_fts(
             query,
             candidate_limit,
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-            has_code=has_code,
-            has_hf_artifacts=has_hf_artifacts,
-            source=source,
+            filters=filters,
         )
         lexical_candidates = [
             RankedCandidate(int(paper.id), rank)
@@ -1094,12 +887,7 @@ class PaperRetrievalService:
             generation, semantic_candidates = self._semantic_candidates(
                 query,
                 candidate_limit,
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
         except Exception as error:
             self.applied_mode = "keyword"
@@ -1137,12 +925,11 @@ class PaperRetrievalService:
                 fused_positions[paper_id],
             ),
         )[:limit]
-        papers_query = self.db.query(DBPaper).filter(DBPaper.id.in_(ordered_ids))
-        if start_date is not None:
-            papers_query = papers_query.filter(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            papers_query = papers_query.filter(DBPaper.date_published <= end_date)
-        papers = papers_query.all()
+        papers = (
+            filters.date_range()
+            .apply(self.db.query(DBPaper).filter(DBPaper.id.in_(ordered_ids)))
+            .all()
+        )
         by_id = {int(paper.id): paper for paper in papers}
         elapsed_ms = (datetime.now(timezone.utc) - started).total_seconds() * 1000
         search_logger.info(
@@ -1163,12 +950,7 @@ class PaperRetrievalService:
         self,
         query: str,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> tuple[ActiveGeneration, list[RankedCandidate]]:
         if self.settings.query_embedder != "hf_endpoint":
             raise QueryEmbeddingUnavailable("query_embedder_disabled")
@@ -1187,24 +969,14 @@ class PaperRetrievalService:
             generation,
             client,
             limit,
-            start_date=start_date,
-            end_date=end_date,
-            has_official_implementation=has_official_implementation,
-            has_code=has_code,
-            has_hf_artifacts=has_hf_artifacts,
-            source=source,
+            filters=filters,
         )
 
     def _search_papers_semantic(
         self,
         query: str,
         limit: int,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        has_official_implementation: bool = False,
-        has_code: bool = False,
-        has_hf_artifacts: bool = False,
-        source: str | None = None,
+        filters: PaperFilters = PaperFilters(),
     ) -> List[DBPaper]:
         """Dense query-to-paper retrieval with exact-identity and keyword fallback."""
         fingerprint = hashlib.sha256(query.casefold().encode()).hexdigest()[:16]
@@ -1213,12 +985,7 @@ class PaperRetrievalService:
             generation, candidates = self._semantic_candidates(
                 query,
                 max(50, limit),
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
         except Exception as error:
             self.applied_mode = "keyword"
@@ -1230,33 +997,18 @@ class PaperRetrievalService:
             return self._search_papers_fts(
                 query,
                 limit,
-                start_date=start_date,
-                end_date=end_date,
-                has_official_implementation=has_official_implementation,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                source=source,
+                filters=filters,
             )
 
         normalized_title = " ".join(query.lower().split())
         normalized_arxiv = self._normalize_arxiv_search_query(query)
-        identity_query = self.db.query(DBPaper).filter(
-            DBPaper.is_latest_version,
-            or_(
-                self._normalized_title_expression() == normalized_title,
-                DBPaper.arxiv_id == normalized_arxiv if normalized_arxiv else False,
-            ),
-        )
-        if start_date is not None:
-            identity_query = identity_query.filter(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            identity_query = identity_query.filter(DBPaper.date_published <= end_date)
-        if has_official_implementation:
-            identity_query = identity_query.filter(
-                family_repository_exists_clause(official_only=True)
+        identity_query = filters.apply(
+            self.db.query(DBPaper).filter(
+                or_(
+                    self._normalized_title_expression() == normalized_title,
+                    DBPaper.arxiv_id == normalized_arxiv if normalized_arxiv else False,
+                )
             )
-        identity_query = self._filter_query_by_search_artifacts(
-            identity_query, has_code, has_hf_artifacts, source
         )
         identity_rows = identity_query.order_by(DBPaper.id).all()
         ordered_ids = [int(paper.id) for paper in identity_rows]
@@ -1266,19 +1018,11 @@ class PaperRetrievalService:
             if candidate.paper_id not in ordered_ids
         )
         ordered_ids = ordered_ids[:limit]
-        papers_query = self.db.query(DBPaper).filter(DBPaper.id.in_(ordered_ids))
-        if start_date is not None:
-            papers_query = papers_query.filter(DBPaper.date_published >= start_date)
-        if end_date is not None:
-            papers_query = papers_query.filter(DBPaper.date_published <= end_date)
-        if has_official_implementation:
-            papers_query = papers_query.filter(
-                family_repository_exists_clause(official_only=True)
-            )
-        papers_query = self._filter_query_by_search_artifacts(
-            papers_query, has_code, has_hf_artifacts, source
+        papers = (
+            replace(filters, latest_only=False)
+            .apply(self.db.query(DBPaper).filter(DBPaper.id.in_(ordered_ids)))
+            .all()
         )
-        papers = papers_query.all()
         by_id = {int(paper.id): paper for paper in papers}
         elapsed_ms = (datetime.now(timezone.utc) - started).total_seconds() * 1000
         search_logger.info(

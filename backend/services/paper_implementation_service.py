@@ -35,6 +35,20 @@ def family_repository_exists_clause(
     )
 
 
+def family_repository_exists_sql(*, official_only: bool = False) -> str:
+    """Raw-SQL twin of ``family_repository_exists_clause`` for a paper aliased ``p``."""
+    official = "AND family_pr.is_official = TRUE" if official_only else ""
+    return f"""EXISTS (
+        SELECT 1
+        FROM papers family
+        JOIN paper_repositories family_pr ON family_pr.paper_id = family.id
+        WHERE (
+            (p.arxiv_id IS NOT NULL AND family.arxiv_id = p.arxiv_id)
+            OR (p.arxiv_id IS NULL AND family.id = p.id)
+        ) {official}
+    )"""
+
+
 HF_ARTIFACTS_EXIST_SQL = """(
     EXISTS (SELECT 1 FROM paper_hf_artifacts pha WHERE pha.paper_id = p.id)
     OR cardinality(p.hf_models) > 0
