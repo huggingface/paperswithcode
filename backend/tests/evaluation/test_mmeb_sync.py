@@ -208,7 +208,7 @@ def _linked_entries() -> list[MmebEntry]:
 
 
 def _sync(session, parsed: list[MmebEntry], version: str = "v2", *, commit=True):
-    board = replace(BOARDS[version], resolve=resolver(parsed))
+    board = replace(BOARDS[version], resolve=resolver(parsed, version))
     return LiveLeaderboardSyncService(session, board).sync(
         leaderboard_entries(parsed, version), commit=commit
     )
@@ -474,7 +474,7 @@ def test_coverage_guard_refuses_too_few_resolved_rows():
         *(_hub(f"Unlinked {index}", f"lab/unlinked-{index}") for index in range(40)),
     ]
 
-    with pytest.raises(RuntimeError, match="would publish 4 rows"):
+    with pytest.raises(RuntimeError, match="resolved only 4 linked rows"):
         _sync(session, parsed)
 
     assert not _managed(session, "v2")

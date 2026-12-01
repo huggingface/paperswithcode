@@ -404,7 +404,7 @@ def test_coverage_guard_refuses_too_few_resolved_rows():
     session = _session()
     parsed = [*_fillers()[:9], *(_entry(f"no-paper-{i}") for i in range(90))]
 
-    with pytest.raises(RuntimeError, match="would publish 9 rows"):
+    with pytest.raises(RuntimeError, match="resolved only 9 arXiv-backed rows"):
         _sync(session, parsed)
 
     assert session.query(Evaluation).count() == 0
@@ -480,7 +480,7 @@ def test_a_model_whose_cited_paper_changes_moves_its_row():
             for entry in entries
         }
 
-    board = replace(mmteb_sync_service.BOARD, resolve=resolve, min_published=0)
+    board = replace(mmteb_sync_service.BOARD, resolve=resolve)
     entries = [LeaderboardEntry("alpha", 70.0, "rank 1")]
     LiveLeaderboardSyncService(session, board).sync(entries)
     row_id = session.query(Evaluation).one().id
@@ -490,3 +490,42 @@ def test_a_model_whose_cited_paper_changes_moves_its_row():
 
     row = session.query(Evaluation).one()
     assert (row.id, row.paper_id, stats.moved) == (row_id, 2, ["alpha"])
+
+
+def test_a_stale_copy_is_retired_when_the_new_paper_already_has_the_row():
+    """When the entry's new paper already holds a managed row for it, that
+    row publishes the entry and the copy on the old paper is retired."""
+    session = board_session(
+        mmteb_sync_service.BOARD, {1: "2601.00001", 2: "2601.00002"}
+    )
+    papers = {"alpha": 1}
+
+    def resolve(_db, entries):
+        return {
+            entry.key: MatchedModel(papers[entry.key], entry.name, True)
+            for entry in entries
+        }
+
+    board = replace(mmteb_sync_service.BOARD, resolve=resolve)
+    entries = [LeaderboardEntry("alpha", 70.0, "rank 1")]
+    LiveLeaderboardSyncService(session, board).sync(entries)
+    old = session.query(Evaluation).one()
+    session.add(
+        Evaluation(
+            paper_id=2,
+            task_id=old.task_id,
+            dataset_id=old.dataset_id,
+            model_name="alpha",
+            methodology=old.methodology,
+            metrics={"MMTEB Score": 60.0},
+            best_metric="MMTEB Score",
+        )
+    )
+    session.commit()
+    papers["alpha"] = 2
+
+    stats = LiveLeaderboardSyncService(session, board).sync(entries)
+
+    row = session.query(Evaluation).one()
+    assert (row.paper_id, row.metrics) == (2, {"MMTEB Score": 70.0})
+    assert stats.deleted == ["alpha"]

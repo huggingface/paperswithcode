@@ -133,13 +133,13 @@ class LiveLeaderboard:
     older process wrote: one is adopted when the board scores at least as
     well and otherwise kept, suppressing the entry.
 
-    ``min_published`` and ``min_kept_fraction`` refuse a run that would
-    publish fewer rows than the floor, or fewer than that fraction of the
-    board's managed rows, for boards whose papers are resolved per entry
-    rather than from a reviewed map.
+    ``min_kept_fraction`` refuses a run that would publish fewer than that
+    fraction of the board's managed rows, for boards whose papers are
+    resolved per entry rather than from a reviewed map.
 
     A managed row whose entry now resolves to another paper moves with it,
-    keeping its id, rather than leaving a stale copy on the old paper.
+    keeping its id; any other managed row left for an entry the run
+    published is a stale copy and is retired.
 
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
@@ -171,7 +171,6 @@ class LiveLeaderboard:
     row_per_paper: bool = False
     yield_to_unmanaged: bool = False
     legacy_prefixes: tuple[str, ...] = ()
-    min_published: int = 0
     min_kept_fraction: float = 0.0
 
     @property
@@ -460,9 +459,9 @@ class LiveLeaderboardSyncService:
                     managed_by_label.setdefault((row.paper_id, label), row)
                 elif not (row.methodology or "").startswith(board.managed_prefix):
                     unmanaged_by_model.setdefault((row.paper_id, row.model_name), row)
-            managed_rows_by_label = {
-                label: row for (_, label), row in managed_by_label.items()
-            }
+            managed_rows_by_label: dict[str, Evaluation] = {}
+            for (_, label), row in managed_by_label.items():
+                managed_rows_by_label.setdefault(label, row)
             selected = []
             for entry in reviewed:
                 identity = board.identities[entry.key]
@@ -554,9 +553,7 @@ class LiveLeaderboardSyncService:
                 .all()
             }
             managed_count = len({id(row) for row in managed_by_label.values()})
-            if len(best) < board.min_published or (
-                len(best) < board.min_kept_fraction * managed_count
-            ):
+            if len(best) < board.min_kept_fraction * managed_count:
                 raise RuntimeError(
                     f"{board.source} would publish {len(best)} rows against "
                     f"{managed_count} managed rows; refusing to update the board"
@@ -588,6 +585,7 @@ class LiveLeaderboardSyncService:
                     strongest_unmanaged[row.paper_id] = value
             now = datetime.now(UTC)
             published: set[int] = set()
+            published_labels: set[str] = set()
             for (
                 paper_id,
                 model_name,
@@ -627,6 +625,9 @@ class LiveLeaderboardSyncService:
                 if row is None and not board.row_per_paper:
                     moved = managed_rows_by_label.get(entry.label)
                     if moved is not None and id(moved) not in published:
+                        old_key = (moved.paper_id, moved.model_name, moved.harness)
+                        if rows_by_identity.get(old_key) is moved:
+                            del rows_by_identity[old_key]
                         row = moved
                         row.paper_id = paper_id
                         row.model_name = model_name
@@ -707,6 +708,7 @@ class LiveLeaderboardSyncService:
                     )
                     linked_paper_ids.add(paper_id)
                 published.add(id(row))
+                published_labels.add(entry.label)
                 stats.matched += 1
 
             reranked = set(board.metrics)
@@ -715,10 +717,11 @@ class LiveLeaderboardSyncService:
             )
             for row in rows:
                 label = self._row_label(row, labels_by_key)
+                stale = label in published_labels
                 if (
                     id(row) in published
                     or label is None
-                    or label in kept_labels
+                    or (label in kept_labels and not stale)
                     or row in self.db.deleted
                 ):
                     continue
@@ -727,8 +730,10 @@ class LiveLeaderboardSyncService:
                     if row.harness
                     else row.model_name
                 )
-                retire = board.retire_missing or (
-                    board.retire_row is not None and board.retire_row(row)
+                retire = (
+                    stale
+                    or board.retire_missing
+                    or (board.retire_row is not None and board.retire_row(row))
                 )
                 if not retire or self._managed_notes(row):
                     stats.missing_upstream.append(name)

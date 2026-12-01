@@ -310,6 +310,11 @@ def resolver(parsed: list[MmtebEntry]):
     def resolve(db: Session, entries: list[LeaderboardEntry]) -> dict:
         models = [by_name[entry.key] for entry in entries]
         papers, ambiguous = _arxiv_papers(db, models)
+        if len(papers) < MIN_RESOLVED_ENTRIES["overall"]:
+            raise RuntimeError(
+                f"MMTEB resolved only {len(papers)} arXiv-backed rows; refusing "
+                "to replace the managed leaderboard"
+            )
         matched: dict[str, MatchedModel] = {}
         for model in models:
             if (paper := papers.get(model.model_name)) is None:
@@ -359,7 +364,6 @@ BOARD = LiveLeaderboard(
     min_selected=0,
     adopt_unmanaged=False,
     effort_in_model_name=True,
-    min_published=MIN_RESOLVED_ENTRIES["overall"],
     min_kept_fraction=0.5,
     legacy_key=legacy_model_name,
     protocol=f"{BENCHMARK_NAME} meanTask × 100 from the official MTEB API.",

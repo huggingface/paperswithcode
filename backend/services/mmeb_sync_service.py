@@ -350,10 +350,11 @@ def _paper_candidates(db: Session, entry: MmebEntry) -> list[Paper]:
     return db.query(Paper).filter(Paper.id.in_(ids)).all()
 
 
-def resolver(parsed: list[MmebEntry]):
+def resolver(parsed: list[MmebEntry], version: str):
     """Resolve entries through the one paper their model link points to; an
     entry with no linked paper goes to the catalog matcher, whose misses
-    become release-radar signals, and an ambiguous one is left unpublished."""
+    become release-radar signals, and an ambiguous one is left unpublished.
+    A run that links fewer than the version's floor is refused."""
     by_name = {entry.model_name: entry for entry in parsed}
 
     def resolve(db: Session, entries: list[LeaderboardEntry]) -> dict:
@@ -375,6 +376,11 @@ def resolver(parsed: list[MmebEntry]):
             )
             if model.hf_model_url and model.hf_model_url not in (paper.hf_models or []):
                 paper.hf_models = [*(paper.hf_models or []), model.hf_model_url]
+        if len(matched) < MIN_RESOLVED_ENTRIES[version]:
+            raise RuntimeError(
+                f"MMEB {version} resolved only {len(matched)} linked rows; "
+                "refusing to replace the managed leaderboard"
+            )
         matcher = LeaderboardModelMatcher(
             db,
             provider="mmeb",
@@ -411,7 +417,6 @@ BOARDS: dict[str, LiveLeaderboard] = {
         min_selected=0,
         adopt_unmanaged=False,
         effort_in_model_name=True,
-        min_published=MIN_RESOLVED_ENTRIES[version],
         min_kept_fraction=0.5,
         legacy_key=legacy_model_name,
         protocol=f"Official {source_label} aggregate from the MMEB leaderboard Space.",
@@ -445,7 +450,7 @@ def feed(version: str):
         client: httpx.Client | None = None,
     ) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
         parsed = fetch_mmeb_leaderboard(version=version, client=client)
-        board = replace(BOARDS[version], resolve=resolver(parsed))
+        board = replace(BOARDS[version], resolve=resolver(parsed, version))
         return [(board, leaderboard_entries(parsed, version))]
 
     return fetch
