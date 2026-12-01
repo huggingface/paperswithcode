@@ -64,21 +64,14 @@ def test_duplicate_ids_are_rejected():
         validate_cron_jobs((job, job))
 
 
-def test_manual_and_github_schedules_with_generic_evaluators_are_valid():
+def test_manual_schedule_with_generic_evaluator_is_valid():
     manual = get_cron_job("extract_urls")
     assert manual.scheduler == "manual"
     assert manual.output_evaluator == "generic"
     assert not manual.schedule_policies
-    github = replace(
-        manual,
-        id="github-example",
-        scheduler="github_actions",
-        workflow_file="example.yml",
-        schedule_policies=(SchedulePolicy.daily(1, 30),),
-    )
-    validate_cron_jobs((manual, github))
-    assert github.evidence_contract.semantic_source == "unavailable"
-    with pytest.raises(ValueError, match="require a workflow"):
-        validate_cron_jobs((replace(github, workflow_file=None),))
+    validate_cron_jobs((manual,))
+    assert manual.evidence_contract.semantic_source == "unavailable"
+    with pytest.raises(ValueError, match="unknown scheduler"):
+        validate_cron_jobs((replace(manual, scheduler="github_actions"),))
     with pytest.raises(ValueError, match="cannot own systemd units"):
         validate_cron_jobs((replace(manual, systemd_timer="unexpected.timer"),))

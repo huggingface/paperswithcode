@@ -42,7 +42,6 @@ class CronJobStatus(BaseModel):
     work_metrics: Dict[str, Any] = Field(default_factory=dict)
     work_summary: Optional[str] = None
     db_metrics: Dict[str, Any] = Field(default_factory=dict)
-    workflow_status: Optional[Dict[str, Any]] = None
     systemd_status: Optional[Dict[str, Any]] = None
     execution_health: Dict[str, Any]
     output_health: Dict[str, Any]
@@ -52,7 +51,6 @@ class CronJobStatus(BaseModel):
     diagnostic_groups: Dict[str, List[str]] = Field(default_factory=dict)
     health_findings: List[Dict[str, Any]] = Field(default_factory=list)
     operator_url: Optional[str] = None
-    run_url: Optional[str] = None
 
 
 class CronJobsResponse(BaseModel):

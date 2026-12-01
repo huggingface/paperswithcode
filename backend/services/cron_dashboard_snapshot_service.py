@@ -40,9 +40,7 @@ class CronDashboardSnapshotService:
         self.snapshot_path = self.snapshot_dir / "status-v1.json"
         self.lock_path = self.snapshot_dir / "status-v1.lock"
         self.autonomous_snapshot_path = self.snapshot_dir / "autonomous-health-v1.json"
-        self.builder = builder or (
-            lambda previous: build_cron_dashboard(previous_dashboard=previous)
-        )
+        self.builder = builder or (lambda _previous: build_cron_dashboard())
         self.now = now or (lambda: datetime.now(UTC))
         self.ttl_seconds = ttl_seconds
 

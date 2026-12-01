@@ -27,7 +27,6 @@ def context(db=None, work=None, **overrides):
     values = dict(
         work=work or {},
         db=db or {},
-        workflow={},
         systemd={
             "service_result": "success",
             "exec_main_status": 0,

@@ -165,11 +165,7 @@ def test_unit_calendars_cover_every_registry_schedule_policy():
 
 def test_discovery_includes_all_scheduled_duties():
     duties = discover_scheduled_duties()
-    scheduled = {
-        job.id
-        for job in list_cron_jobs()
-        if job.scheduler in {"github_actions", "systemd"}
-    }
+    scheduled = {job.id for job in list_cron_jobs() if job.scheduler == "systemd"}
     assert scheduled <= duties | {"extract_urls"}
     missing = {
         job.id
