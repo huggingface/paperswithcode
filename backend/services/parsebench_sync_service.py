@@ -491,7 +491,7 @@ class ParseBenchBoard:
             min_selected=self.min_reviewed,
             effort_in_model_name=True,
             legacy_key=legacy_provider,
-            protocol=f"Overall is {self.overall_note}.",
+            protocol=f"{self.overall_note}.",
         )
 
 
@@ -505,7 +505,7 @@ PARSEBENCH = ParseBenchBoard(
     excluded=EXCLUDED_PROVIDERS,
     model_categories=(MODEL_CATEGORY_PREFIX,),
     overall_note=(
-        "overall is the mean of the five ParseBench dimension scores from the "
+        "Overall is the mean of the five ParseBench dimension scores from the "
         "official leaderboard.csv"
     ),
     matcher_provider="parsebench",
@@ -523,7 +523,7 @@ PARSEBENCH_2 = ParseBenchBoard(
     excluded=PARSEBENCH_2_EXCLUDED_PROVIDERS,
     model_categories=("Vision Models", "Open Weight"),
     overall_note=(
-        "overall is the mean of the six ParseBench-2 dimension scores from the "
+        "Overall is the mean of the six ParseBench-2 dimension scores from the "
         "official leaderboard-v2.csv"
     ),
     matcher_provider="parsebench-2",

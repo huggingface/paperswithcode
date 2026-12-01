@@ -310,6 +310,10 @@ def test_both_boards_are_registered_engine_boards():
         assert leaderboard.metrics == board.metric_names
         assert set(leaderboard.excluded) == set(board.excluded)
         assert len(leaderboard.identities) >= leaderboard.min_selected
+    assert pb.PARSEBENCH.leaderboard.protocol == (
+        "Overall is the mean of the five ParseBench dimension scores from the "
+        "official leaderboard.csv."
+    )
 
 
 def test_nemotron_parse_rows_follow_the_merged_arxiv_paper():
