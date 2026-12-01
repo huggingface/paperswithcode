@@ -18,15 +18,11 @@ Some object stores label images as generic binary, so artwork downloads accept o
 
 Code: `backend/services/thumbnail_service.py::EXTERNAL_PDF_CONTENT_TYPES`, `backend/services/thumbnail_service.py::EXTERNAL_ARTWORK_CONTENT_TYPES`
 
-## External fetch allowlist includes redirect-target CDNs
+## External PDFs are fetched from any public host
 
-External PDF and artwork downloads follow redirects only to allowlisted hosts. huggingface.co/.../resolve/... redirects LFS and Xet files to HF CDN hosts, and github.com/<owner>/<repo>/raw/... redirects Git LFS files to media.githubusercontent.com, so those CDNs are allowlisted alongside the origin sites. Pruning them as unrecognised would break fetches from the Hub and GitHub LFS.
+External PDF downloads have no host allowlist. Every hop, including redirects, goes through `fetch_public_resource`, which resolves only public addresses, pins DNS, caps redirects, size and time, and the body must start with `%PDF`. Open hosts such as GitHub and the Hugging Face Hub already let anyone publish a PDF, so a host list added no trust while it turned PDFs on unlisted lab sites (for example allenai.org) into title cards. A source URL without a `.pdf` suffix is probed as a PDF first; any failure of that probe falls back to page artwork, so flaky HTML pages do not become retryable thumbnail failures.
 
-github.com/<owner>/<repo>/raw/... redirects Git LFS files to media.githubusercontent.com, so that host is allowlisted for external downloads; removing it breaks LFS-hosted PDFs and artwork.
-
-media.eventhosts.cc hosts ECCV conference PDFs referenced by papers.conference_url_pdf and is allowlisted for external PDF downloads; it would otherwise look like an unrelated host to prune.
-
-Code: `backend/services/thumbnail_service.py::EXTERNAL_PDF_HOSTS`
+Code: `backend/services/thumbnail_service.py::ThumbnailService._download_external_pdf`
 
 ## Generated thumbnails are chmod 0644
 

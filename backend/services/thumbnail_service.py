@@ -48,49 +48,6 @@ EXPECTED_THUMBNAIL_WIDTH = 400
 CACHE_STATS_TTL_SECONDS = 300.0
 _cache_stats_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 EXPECTED_THUMBNAIL_FORMAT = "JPEG"
-EXTERNAL_THUMBNAIL_DIRECT_HOSTS = frozenset(
-    {
-        "aclanthology.org",
-        "aixiv.science",
-        "arxiv.org",
-        "biorxiv.org",
-        "cvf-openaccess.thecvf.com",
-        "dl.acm.org",
-        "ecmlpkdd-storage.s3.eu-central-1.amazonaws.com",
-        "github.com",
-        "huggingface.co",
-        "cas-bridge.xethub.hf.co",
-        "cdn-lfs.hf.co",
-        "cdn-lfs-eu-1.hf.co",
-        "cdn-lfs-us-1.hf.co",
-        "us.aws.cdn.hf.co",
-        "ieeexplore.ieee.org",
-        "media.githubusercontent.com",
-        "media.eventhosts.cc",
-        "medrxiv.org",
-        "microsoft.ai",
-        "nature.com",
-        "neurips.cc",
-        "openai.com",
-        "openaccess.thecvf.com",
-        "openreview.net",
-        "papers.miccai.org",
-        "papers.nips.cc",
-        "proceedings.mlr.press",
-        "proceedings.neurips.cc",
-        "ras.papercept.net",
-        "raw.githubusercontent.com",
-        "www.biorxiv.org",
-        "www.cv-foundation.org",
-        "www.ecva.net",
-        "www.github.com",
-        "www.isca-archive.org",
-        "www.medrxiv.org",
-        "www.nature.com",
-        "www.openai.com",
-        "zenodo.org",
-    }
-)
 EXTERNAL_PDF_CONTENT_TYPES = frozenset(
     {"application/pdf", "application/octet-stream", "binary/octet-stream"}
 )
@@ -705,24 +662,25 @@ class ThumbnailService:
         self, source_url: str, known_pdf: bool = False
     ) -> Optional[bytes]:
         """
-        Download an external PDF when the source URL is directly PDF-like.
+        Download an external PDF from any public host.
 
-        `known_pdf` skips the `.pdf` suffix check for URLs recorded as PDFs
-        (e.g. OpenReview `/pdf?id=` links); the content type and `%PDF`
-        checks still apply.
+        URLs recorded as PDFs (`known_pdf`, e.g. OpenReview `/pdf?id=` links)
+        or ending in `.pdf` are expected to serve one, so a transient failure
+        stays retryable. Any other URL is probed: it counts as a PDF only when
+        it serves `%PDF` bytes, and any failure falls back to page artwork.
         """
         pdf_url = self._normalize_external_pdf_url(source_url)
-        if not known_pdf and not self._looks_like_pdf_url(pdf_url):
-            return None
+        expects_pdf = known_pdf or self._looks_like_pdf_url(pdf_url)
         try:
             result = await fetch_public_resource(
                 pdf_url,
                 allowed_content_types=EXTERNAL_PDF_CONTENT_TYPES,
                 max_bytes=self.max_pdf_size,
                 timeout_seconds=self.pdf_timeout,
-                allowed_hosts=EXTERNAL_THUMBNAIL_DIRECT_HOSTS,
             )
         except SafeOutboundHttpError as exc:
+            if not expects_pdf:
+                return None
             if (
                 exc.status_code in PERMANENT_EXTERNAL_PDF_SAFE_STATUSES
                 or exc.origin_status_code in PERMANENT_EXTERNAL_PDF_ORIGIN_STATUSES

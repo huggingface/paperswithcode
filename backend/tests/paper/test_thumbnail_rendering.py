@@ -239,8 +239,61 @@ def test_normalize_external_pdf_url_converts_github_blob_to_raw():
     )
 
 
-def test_external_html_source_skips_pdf_download():
+def _external_pdf_service() -> ThumbnailService:
     service = ThumbnailService.__new__(ThumbnailService)
+    service.max_pdf_size = 1_000_000
+    service.pdf_timeout = 10
+    service._read_archived_external_pdf = MagicMock(return_value=None)
+    return service
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://media.eventhosts.cc/report.pdf",
+        "https://allenai.org/papers/olmicro",
+        "https://lab.example.org/papers/release",
+    ],
+)
+def test_external_pdf_from_any_public_host_is_rendered(monkeypatch, url: str):
+    service = _external_pdf_service()
+    calls = []
+
+    async def fetch(fetched_url, **kwargs):
+        calls.append(kwargs)
+        return SafeFetchResult(fetched_url, 200, "application/pdf", b"%PDF-example")
+
+    monkeypatch.setattr(
+        "backend.services.thumbnail_service.fetch_public_resource", fetch
+    )
+
+    result = asyncio.run(service._download_external_pdf(url))
+
+    assert result == b"%PDF-example"
+    assert "allowed_hosts" not in calls[0]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SafeOutboundHttpError(415, "The outbound content type is not allowed"),
+        SafeOutboundHttpError(
+            502, "The outbound origin returned an error", origin_status_code=503
+        ),
+        SafeOutboundHttpError(502, "The outbound request failed"),
+    ],
+)
+def test_html_source_probe_failure_falls_back_to_artwork(
+    monkeypatch, error: SafeOutboundHttpError
+):
+    service = _external_pdf_service()
+
+    async def fetch(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(
+        "backend.services.thumbnail_service.fetch_public_resource", fetch
+    )
 
     result = asyncio.run(
         service._download_external_pdf(
@@ -251,39 +304,21 @@ def test_external_html_source_skips_pdf_download():
     assert result is None
 
 
-def _external_pdf_service() -> ThumbnailService:
-    service = ThumbnailService.__new__(ThumbnailService)
-    service.max_pdf_size = 1_000_000
-    service.pdf_timeout = 10
-    service._read_archived_external_pdf = MagicMock(return_value=None)
-    return service
-
-
-@pytest.mark.parametrize(
-    "host",
-    [
-        "aixiv.science",
-        "ecmlpkdd-storage.s3.eu-central-1.amazonaws.com",
-        "media.eventhosts.cc",
-        "microsoft.ai",
-        "www.cv-foundation.org",
-    ],
-)
-def test_approved_external_pdf_host_can_be_rendered(monkeypatch, host: str):
+def test_html_source_probe_ignores_non_pdf_bytes(monkeypatch):
     service = _external_pdf_service()
 
-    async def fetch(url, **kwargs):
-        if host not in kwargs["allowed_hosts"]:
-            raise SafeOutboundHttpError(403, "The outbound hostname is not approved")
-        return SafeFetchResult(url, 200, "application/pdf", b"%PDF-example")
+    async def fetch(url, **_kwargs):
+        return SafeFetchResult(url, 200, "application/octet-stream", b"<html>")
 
     monkeypatch.setattr(
         "backend.services.thumbnail_service.fetch_public_resource", fetch
     )
 
-    result = asyncio.run(service._download_external_pdf(f"https://{host}/report.pdf"))
+    result = asyncio.run(
+        service._download_external_pdf("https://lab.example.org/papers/release")
+    )
 
-    assert result == b"%PDF-example"
+    assert result is None
 
 
 def test_huggingface_pdf_follows_cdn_redirect(monkeypatch):
