@@ -700,3 +700,58 @@ def test_generate_thumbnail_keeps_stale_arxiv_version_as_failure(tmp_path: Path)
 
     with pytest.raises(ThumbnailGenerationError, match="version mismatch"):
         asyncio.run(service.generate_thumbnail("2509.18216", "v1"))
+
+
+def test_transient_source_probe_still_uses_archived_pdf(tmp_path: Path, monkeypatch):
+    service = _external_pdf_service()
+    service.get_external_filename = lambda _paper_id: "external_42.jpg"
+    service.get_existing_custom_thumbnail_path = MagicMock(return_value=None)
+    service._get_active_cache_path = MagicMock(
+        return_value=tmp_path / "external_42.jpg"
+    )
+    service._upload_to_bucket = MagicMock()
+    service._save_thumbnail = MagicMock()
+    service._convert_pdf_to_thumbnail = MagicMock(return_value="rendered")
+    service._read_archived_external_pdf = MagicMock(return_value=b"%PDF-archived")
+
+    async def unavailable(*_args, **_kwargs):
+        raise SafeOutboundHttpError(
+            502, "The outbound origin returned an error", origin_status_code=503
+        )
+
+    monkeypatch.setattr(
+        "backend.services.thumbnail_service.fetch_public_resource", unavailable
+    )
+
+    asyncio.run(
+        service.generate_external_thumbnail(42, "https://allenai.org/papers/olmicro")
+    )
+
+    service._convert_pdf_to_thumbnail.assert_called_once_with(b"%PDF-archived")
+    service._upload_to_bucket.assert_called_once()
+
+
+def test_transient_source_probe_without_archive_is_retried(tmp_path: Path, monkeypatch):
+    service = _external_pdf_service()
+    service.get_external_filename = lambda _paper_id: "external_42.jpg"
+    service.get_existing_custom_thumbnail_path = MagicMock(return_value=None)
+    service._get_active_cache_path = MagicMock(
+        return_value=tmp_path / "external_42.jpg"
+    )
+    service._upload_to_bucket = MagicMock()
+
+    async def unavailable(*_args, **_kwargs):
+        raise SafeOutboundHttpError(502, "The outbound request failed")
+
+    monkeypatch.setattr(
+        "backend.services.thumbnail_service.fetch_public_resource", unavailable
+    )
+
+    with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
+        asyncio.run(
+            service.generate_external_thumbnail(
+                42, "https://allenai.org/papers/olmicro"
+            )
+        )
+
+    service._upload_to_bucket.assert_not_called()

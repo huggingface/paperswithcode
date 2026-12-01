@@ -806,18 +806,21 @@ class ThumbnailService:
                 aws_access_key_id=settings.biorxiv_aws_access_key_id,
                 aws_secret_access_key=settings.biorxiv_aws_secret_access_key,
             )
-        pdf_url_error = None
+        download_error = None
         if pdf_content is None and pdf_url:
             try:
                 pdf_content = await self._download_external_pdf(pdf_url, known_pdf=True)
             except ThumbnailGenerationError as exc:
-                pdf_url_error = exc
+                download_error = exc
         if pdf_content is None:
-            pdf_content = await self._download_external_pdf(source_url)
+            try:
+                pdf_content = await self._download_external_pdf(source_url)
+            except ThumbnailGenerationError as exc:
+                download_error = download_error or exc
         if pdf_content is None:
             pdf_content = self._read_archived_external_pdf(paper_id)
-        if pdf_content is None and pdf_url_error is not None:
-            raise pdf_url_error
+        if pdf_content is None and download_error is not None:
+            raise download_error
         if pdf_content is not None:
             thumbnail = self._convert_pdf_to_thumbnail(pdf_content)
         else:
