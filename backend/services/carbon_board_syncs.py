@@ -20,6 +20,9 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 
+from backend.services import artificial_analysis_decision_sync_service as aa_decision
+from backend.services import artificial_analysis_board as aa
+from backend.services import artificial_analysis_tts_sync_service as aa_tts
 from backend.services import coarena_sync_service as coarena
 from backend.services import deepswe_sync_service as deepswe
 from backend.services import extractbench_sync_service as extractbench
@@ -590,6 +593,11 @@ CRITPT_SELF_REPORTED = {
 }
 
 
+Feed = Callable[
+    [httpx.Client | None], list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]
+]
+
+
 @dataclass(frozen=True)
 class BoardSync:
     """A board and its fetcher; ``skip_statuses`` are upstream HTTP errors
@@ -607,6 +615,10 @@ class BoardSync:
         self, client: httpx.Client | None = None
     ) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
         return [(self.board, self.fetch(client))]
+
+    @property
+    def feeds(self) -> tuple[Feed, ...]:
+        return (self.published,)
 
 
 @dataclass(frozen=True)
@@ -629,6 +641,25 @@ class LaneSync:
             )
         return [(board, lanes[board.dataset_slug]) for board in self.boards]
 
+    @property
+    def feeds(self) -> tuple[Feed, ...]:
+        return (self.published,)
+
+
+@dataclass(frozen=True)
+class FeedSync:
+    """Several upstream feeds that one job publishes in order.
+
+    Each feed fetches once and returns the boards it publishes on this run,
+    which may carry run-specific settings (an index version, the models the
+    feed lists without a score) or leave out a board the feed withdrew.
+    ``boards`` lists every board the feeds can return.
+    """
+
+    boards: tuple[LiveLeaderboard, ...]
+    feeds: tuple[Feed, ...]
+    skip_statuses: frozenset[int] = frozenset()
+
 
 def _fetching(
     url: str,
@@ -638,7 +669,7 @@ def _fetching(
     return lambda client=None: parse(fetch_text(url, client, user_agent=user_agent))
 
 
-BOARD_SYNCS: dict[str, BoardSync | LaneSync] = {
+BOARD_SYNCS: dict[str, BoardSync | LaneSync | FeedSync] = {
     "sync_vals_index": BoardSync(
         LiveLeaderboard(
             source="Vals AI Vals Index",
@@ -861,6 +892,21 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync] = {
         ),
     ),
     "sync_extractbench": BoardSync(extractbench.BOARD, extractbench.fetch_extractbench),
+    "sync_artificial_analysis": FeedSync(
+        boards=(
+            *(
+                aa.index_board(index, aa.ArtificialAnalysisLeaderboard("", []))
+                for index in aa.INDEXES
+            ),
+            aa_tts.BOARD,
+            aa_decision.BOARD,
+        ),
+        feeds=(
+            aa.fetch_indexes,
+            BoardSync(aa_tts.BOARD, aa_tts.fetch_tts).published,
+            BoardSync(aa_decision.BOARD, aa_decision.fetch_decision_index).published,
+        ),
+    ),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,

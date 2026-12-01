@@ -1,45 +1,36 @@
-"""Contract and idempotency tests for the Artificial Analysis Decision Index sync."""
+"""Parser and engine tests for the Artificial Analysis Decision Index board."""
 
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
 
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Base,
-    Dataset,
-    Evaluation,
-    Metric,
-    Paper,
-    PaperTask,
-    Task,
-    TaskDatasetMetric,
-)
+from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
 from backend.services import artificial_analysis_decision_sync_service as decision
-from backend.services import artificial_analysis_sync_service as aa
-from backend.services.leaderboard_model_matching_service import MatchedModel
+from backend.services.artificial_analysis_sync_service import PaperIdentity
+from backend.services.carbon_board_syncs import BOARD_SYNCS
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
+)
+from backend.tests.evaluation.model_evidence import add_release_evidence
 
-
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+PREFIX = managed_methodology_prefix("Artificial Analysis Decision Index")
+LEGACY_METHODOLOGY = (
+    f"{PREFIX} Artificial Analysis Decision Index v2.1 headline score; fetched "
+    "2026-11-12T12:35:00+00:00. Score is stored exactly as published."
+)
+SITE = "https://artificialanalysis.ai/"
 
 
 REVIEWED = {
-    "lab_model-a": aa.PaperIdentity(arxiv_id="2611.00001", is_open=True),
-    "lab_chat-model": aa.PaperIdentity(arxiv_id="2611.00002"),
-    "lab_chat-model-low": aa.PaperIdentity(arxiv_id="2611.00002"),
+    "lab_model-a": PaperIdentity(arxiv_id="2611.00001", is_open=True),
+    "lab_chat-model": PaperIdentity(arxiv_id="2611.00002"),
+    "lab_chat-model-low": PaperIdentity(arxiv_id="2611.00002"),
 }
 
 
@@ -152,154 +143,145 @@ def test_parse_refuses_invalid_scores():
         decision.parse_decision_index_leaderboard(_page(contestants))
 
 
-class _FakeMatcher:
-    matches: dict[str, MatchedModel] = {}
-    reported: list[str] = []
-
-    def __init__(self, *_args, **_kwargs):
-        pass
-
-    def match(self, models):
-        return {m.name: self.matches[m.name] for m in models if m.name in self.matches}
-
-    def report_unmatched(self, models, *, now=None):
-        type(self).reported = [m.name for m in models]
-        return type(self).reported
-
-
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            PaperTask.__table__,
-        ],
-    )
-    session = Session(engine, autoflush=False)
-    task = Task(id=31, name="Decision Making", slug=decision.TASK_SLUG)
-    dataset = Dataset(id=3_354, name="AA Decision Index", slug=decision.DATASET_SLUG)
-    metric = Metric(id=5, name=decision.METRIC_NAME, direction="higher_is_better")
-    papers = [
-        Paper(
-            id=paper_id,
-            title=f"Paper {paper_id}",
-            source="arxiv",
-            arxiv_id=f"2611.0000{paper_id}",
-            version="v1",
-            is_latest_version=True,
+BOARD = replace(
+    decision.BOARD,
+    identities={
+        slug: ModelIdentity(
+            slug,
+            arxiv_id=paper.arxiv_id,
+            source_url=paper.source_url,
+            is_open=paper.is_open,
         )
-        for paper_id in (1, 2, 3)
-    ]
-    session.add_all([task, dataset, metric, *papers])
-    session.add(
-        TaskDatasetMetric(task_id=task.id, dataset_id=dataset.id, metric_id=metric.id)
+        for slug, paper in REVIEWED.items()
+    },
+    min_selected=2,
+)
+
+
+def _session():
+    session = board_session(
+        decision.BOARD, {1: "2611.00001", 2: "2611.00002", 3: "2611.00003"}
     )
+    session.get(Paper, 3).title = "Other 1"
+    add_release_evidence(session, 3)
     session.commit()
     return session
 
 
-def test_sync_binds_collapses_retires_and_reports(monkeypatch):
+def _sync(session, contestants=None, *, commit=True):
+    entries = decision.leaderboard_entries(
+        decision.parse_decision_index_leaderboard(_page(contestants or _contestants()))
+    )
+    return LiveLeaderboardSyncService(session, BOARD).sync(entries, commit=commit)
+
+
+def _legacy(paper_id: int, model_name: str, path: str, methodology=LEGACY_METHODOLOGY):
+    return legacy_row(
+        BOARD,
+        paper_id,
+        model_name,
+        metrics={decision.METRIC_NAME: 1.0},
+        source_url=f"{SITE}{path}",
+        methodology=methodology,
+    )
+
+
+def test_effort_variants_collapse_to_each_models_best():
+    leaderboard = decision.parse_decision_index_leaderboard(_page(_contestants()))
+
+    entries = {entry.key: entry for entry in decision.leaderboard_entries(leaderboard)}
+
+    assert "lab_chat-model-low" not in entries
+    chat = entries["lab_chat-model"]
+    assert (chat.name, chat.value, chat.lab) == (
+        "Chat Model (Max)",
+        76.0,
+        "Example Lab",
+    )
+    assert chat.source_url == f"{SITE}models/chat-model"
+    assert chat.detail == "Decision Index v2.1 headline score 76"
+    assert len(entries) == 12
+
+
+def test_a_reviewed_setting_outranks_a_higher_unreviewed_one():
+    contestants = _contestants() + [
+        _contestant("lab_chat-model-xhigh", "Chat Model (xhigh)", 99.0, kind="llm")
+    ]
+    leaderboard = decision.parse_decision_index_leaderboard(_page(contestants))
+
+    entries = {entry.key: entry for entry in decision.leaderboard_entries(leaderboard)}
+
+    assert "lab_chat-model-xhigh" not in entries
+    assert entries["lab_chat-model"].name == "Chat Model (Max)"
+
+
+def test_board_binds_matches_collapses_retires_and_reports():
     session = _session()
-    monkeypatch.setattr(decision, "LeaderboardModelMatcher", _FakeMatcher)
-    _FakeMatcher.matches = {"Other 1": MatchedModel(3, "Other 1", True)}
-    prefix = "https://artificialanalysis.ai/"
+    model_a = _legacy(1, "Model A", "decision-models/model-a")
     session.add_all(
         [
-            Evaluation(
-                paper_id=1,
-                task_id=31,
-                dataset_id=3_354,
-                model_name="Withdrawn",
-                metrics={"Score": 1.0},
-                best_metric="Score",
-                source_url=f"{prefix}decision-models/withdrawn",
-                methodology=decision.MANAGED_METHODOLOGY_PREFIX,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=31,
-                dataset_id=3_354,
-                model_name="Manual result",
-                metrics={"Score": 2.0},
-                best_metric="Score",
-            ),
+            model_a,
+            _legacy(2, "Chat Model (Low)", "models/chat-model-low"),
+            _legacy(1, "Withdrawn", "decision-models/withdrawn"),
+            _legacy(1, "Manual result", "decision-models/manual", None),
         ]
     )
     session.commit()
-    leaderboard = decision.parse_decision_index_leaderboard(_page(_contestants()))
-    discovery = aa.ArtificialAnalysisDiscovery(
-        papers={"lab_model-a": 1, "lab_chat-model": 2, "lab_chat-model-low": 2}
-    )
-    now = datetime(2026, 11, 12, 12, 35, tzinfo=UTC)
+    model_a_id = model_a.id
 
-    first = decision.DecisionIndexSyncService(session).sync(
-        leaderboard, discovery=discovery, fetched_at=now
-    )
-    second = decision.DecisionIndexSyncService(session).sync(
-        leaderboard, discovery=discovery, fetched_at=now
-    )
+    first = _sync(session)
+    second = _sync(session)
 
-    assert (first.created, first.updated, first.retired) == (3, 0, 1)
-    assert (second.created, second.updated, second.retired) == (0, 3, 0)
-    assert first.collapsed == ["Chat Model (Low)"]
+    assert (first.created, first.changed) == (2, 1)
+    assert first.deleted == ["Chat Model (Low)", "Withdrawn"]
     assert first.auto_matched == ["Other 1"]
-    assert "Other 0" in _FakeMatcher.reported
-    assert "Other 1" not in _FakeMatcher.reported
-    rows = {
-        row.model_name: row
-        for row in session.query(Evaluation).filter(Evaluation.dataset_id == 3_354)
-    }
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
+    rows = rows_by_name(session)
     assert set(rows) == {"Model A", "Chat Model (Max)", "Other 1", "Manual result"}
-    assert rows["Model A"].metrics == {"Score": 72.5}
-    assert rows["Model A"].is_open is True
-    assert rows["Chat Model (Max)"].is_open is False
-    assert rows["Chat Model (Max)"].source_url == f"{prefix}models/chat-model"
+    assert rows["Model A"].id == model_a_id
+    assert rows["Model A"].metrics == {decision.METRIC_NAME: 72.5}
+    assert "Decision Index v2.1 headline score 72.5" in rows["Model A"].methodology
+    chat = rows["Chat Model (Max)"]
+    assert (chat.paper_id, chat.is_open) == (2, False)
+    assert chat.source_url == f"{SITE}models/chat-model"
     assert rows["Other 1"].paper_id == 3
-    assert "Decision Index v2.1 headline score" in rows["Model A"].methodology
     assert rows["Manual result"].methodology is None
+    signals = {signal.model_name for signal in session.query(ModelReleaseSignal)}
+    assert "Other 0" in signals
+    assert "Other 1" not in signals
     assert {tag.paper_id for tag in session.query(PaperTask)} == {1, 2, 3}
 
 
-def test_sync_requires_reviewed_papers_when_committing(monkeypatch):
+def test_unmatched_contestant_keeps_its_rows_paper():
     session = _session()
-    monkeypatch.setattr(decision, "LeaderboardModelMatcher", _FakeMatcher)
-    _FakeMatcher.matches = {}
-    leaderboard = decision.parse_decision_index_leaderboard(_page(_contestants()))
+    _sync(session)
+    session.get(Paper, 3).title = "An unrelated paper"
+    session.commit()
 
-    with pytest.raises(RuntimeError, match="lab_model-a"):
-        decision.DecisionIndexSyncService(session).sync(
-            leaderboard, discovery=aa.ArtificialAnalysisDiscovery()
-        )
-    dry = decision.DecisionIndexSyncService(session).sync(
-        leaderboard, discovery=aa.ArtificialAnalysisDiscovery(), commit=False
-    )
-    assert dry.matched == 0
+    stats = _sync(session)
+
+    assert stats.kept_paper == ["Other 1"]
+    assert stats.deleted == []
+    assert "Other 1" not in stats.unreviewed
+    row = session.query(Evaluation).filter(Evaluation.model_name == "Other 1").one()
+    assert row.paper_id == 3
+    signals = {signal.model_name for signal in session.query(ModelReleaseSignal)}
+    assert "Other 1" not in signals
+
+
+def test_dry_run_rolls_back():
+    session = _session()
+
+    stats = _sync(session, commit=False)
+
+    assert stats.created == 3
     assert session.query(Evaluation).count() == 0
 
 
-def test_sync_keeps_an_earlier_binding_when_rematch_misses(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(decision, "LeaderboardModelMatcher", _FakeMatcher)
-    _FakeMatcher.matches = {"Other 1": MatchedModel(3, "Other 1", True)}
-    leaderboard = decision.parse_decision_index_leaderboard(_page(_contestants()))
-    discovery = aa.ArtificialAnalysisDiscovery(
-        papers={"lab_model-a": 1, "lab_chat-model": 2, "lab_chat-model-low": 2}
+def test_board_is_registered_with_the_reviewed_map():
+    assert decision.BOARD in BOARD_SYNCS["sync_artificial_analysis"].boards
+    assert decision.BOARD.identities["nace_drex-v2-0"].arxiv_id == "2611.07854"
+    assert (decision.BOARD.keep_row_paper, decision.BOARD.adopt_unmanaged) == (
+        True,
+        False,
     )
-    decision.DecisionIndexSyncService(session).sync(leaderboard, discovery=discovery)
-    _FakeMatcher.matches = {}
-
-    stats = decision.DecisionIndexSyncService(session).sync(
-        leaderboard, discovery=discovery
-    )
-
-    assert stats.retired == 0
-    assert "Other 1" not in stats.unreviewed
-    assert "Other 1" not in _FakeMatcher.reported
-    row = session.query(Evaluation).filter(Evaluation.model_name == "Other 1").one()
-    assert (row.paper_id, row.is_open) == (3, True)
