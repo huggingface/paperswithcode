@@ -87,9 +87,21 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/carbon_board_syncs.py",
         "backend/services/live_leaderboard_sync.py",
     ),
-    "sync_parsebench": ("backend/services/parsebench_sync_service.py",),
-    "sync_parsebench_2": ("backend/services/parsebench_sync_service.py",),
-    "sync_extractbench": ("backend/services/extractbench_sync_service.py",),
+    "sync_parsebench": (
+        "backend/services/parsebench_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
+    "sync_parsebench_2": (
+        "backend/services/parsebench_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
+    "sync_extractbench": (
+        "backend/services/extractbench_sync_service.py",
+        "backend/services/carbon_board_syncs.py",
+        "backend/services/live_leaderboard_sync.py",
+    ),
     "sync_physics_iq_verified": (
         "backend/services/physics_iq_verified_sync_service.py",
     ),

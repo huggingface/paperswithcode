@@ -160,13 +160,13 @@ Code: `backend/services/carbon_board_syncs.py::EXPLOITGYM_PROTOCOLS`
 
 ## ExtractBench OSS category marks open-weight models
 
-ExtractBench lists open-weight models under the 'OSS' category. The sync treats a row as open when its category is 'OSS' or when the matched paper is already marked open, so open-weight status is not lost when the catalog paper lacks it.
+ExtractBench lists open-weight models under the 'OSS' category. An auto-matched row is open when its category is 'OSS' (`LeaderboardEntry.is_open`) or when the matched paper is already marked open, so open-weight status is not lost when the catalog paper lacks it. ParseBench does the same for rows that list a Hub model id.
 
-Code: `backend/services/extractbench_sync_service.py::ExtractBenchSyncService.sync`
+Code: `backend/services/extractbench_sync_service.py::leaderboard_entries`, `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## ExtractBench auto-matches only single-model categories
 
-Only ExtractBench rows in the 'Commercial VLM' and 'OSS' categories are single models that may be matched automatically to catalog papers. Other categories are extraction products, coding-agent harnesses and LlamaExtract tiers; they are published only through a reviewed provider identity or listed as reviewed exclusions.
+Only ExtractBench rows in the 'Commercial VLM' and 'OSS' categories are single models that may be matched automatically to catalog papers. Other categories are extraction products, coding-agent harnesses and LlamaExtract tiers; they are published only through a reviewed provider identity or listed as reviewed exclusions. Unreviewed rows outside the model categories are dropped before the engine sees them, so products never reach the release radar.
 
 Code: `backend/services/extractbench_sync_service.py`
 
@@ -514,6 +514,12 @@ Both the ParseBench README top-10 table and parsebench.ai are rendered from lead
 
 Code: `backend/services/parsebench_sync_service.py::PARSEBENCH_CSV_URL`
 
+## ParseBench and ExtractBench run on the shared engine
+
+ParseBench, ParseBench-2 and ExtractBench publish through the live leaderboard engine, with the overall score as the primary metric and the dimension scores (grounding F1s on ExtractBench) as secondary metrics. Rows are keyed and named by the upstream provider label. Pre-engine rows are adopted by the `provider=` marker in their methodology. The scheduled jobs no longer import missing reviewed papers: a reviewed provider whose paper is missing is reported until a reviewer adds it. On 2026-12-01 the Nemotron 3.5 Parse model card had been merged into the arXiv report that it cites (2511.20478), so both boards bind it there under the catalog name Nemotron 3.5 Parse.
+
+Code: `backend/services/parsebench_sync_service.py::ParseBenchBoard.leaderboard`, `backend/services/extractbench_sync_service.py::BOARD`
+
 ## ParseBench-2 is synced as a separate benchmark
 
 ParseBench-2 has its own CSV, six dimensions and different provider label conventions (e.g. "Claude Opus 5.5" rather than "Anthropic Opus 5.5"). It is synced as its own dataset with its own reviewed identity map rather than as a lane of ParseBench, and its v2 CSV has no HF_Model_ID column, so Hub checkpoints for open-weight rows are recorded in the reviewed map.
@@ -760,7 +766,7 @@ Code: `backend/services/leaderboard_model_matching_service.py::LeaderboardModelM
 
 New single-model rows on a live leaderboard are matched to an indexed paper by LeaderboardModelMatcher. Rows with no match are not dropped or guessed; they become release-radar signals so the paper can be indexed, and the row is published on a later sync run once it matches.
 
-Code: `backend/services/extractbench_sync_service.py::ExtractBenchSyncService.sync`
+Code: `backend/services/leaderboard_model_matching_service.py::LeaderboardModelMatcher`, `backend/services/live_leaderboard_sync.py::LiveLeaderboardSyncService.sync`
 
 ## Upstream slug renames carry bindings only for managed rows
 
