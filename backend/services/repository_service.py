@@ -652,7 +652,7 @@ class RepositoryService:
             self.db.commit()
             return updated_count
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Error updating repository stars: {str(e)}") from e
 
@@ -683,7 +683,7 @@ class RepositoryService:
             self.db.commit()
             return updated_count
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Error marking repositories as processed: {str(e)}"
@@ -757,7 +757,7 @@ class RepositoryService:
                     logger.info(
                         f"Batch {i // batch_size + 1}: Updated {batch_updated}/{len(batch)} repositories"
                     )
-                except Exception as e:
+                except SQLAlchemyError as e:
                     self.db.rollback()
                     logger.error(f"Error committing batch: {str(e)}")
                     stats["failed"] += batch_updated
@@ -768,7 +768,7 @@ class RepositoryService:
             )
             return stats
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Error populating owner/name fields: {str(e)}") from e
 

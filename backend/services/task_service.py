@@ -1085,7 +1085,7 @@ class TaskService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to add keywords to task: {str(e)}") from e
 
@@ -1131,7 +1131,7 @@ class TaskService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to remove keywords from task: {str(e)}") from e
 
@@ -1169,7 +1169,7 @@ class TaskService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to replace keywords for task: {str(e)}") from e
 
