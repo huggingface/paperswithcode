@@ -15,6 +15,9 @@ Priority modes (selected via --priority):
 - `trending`: candidates ranked like the homepage trending feed
   (`PWC_TRENDING_RANKING_MODE`: the composite GitHub + Hugging Face + X
   `papers.trending_score`, or official-repository star velocity) alone.
+  The homepage's default view, papers published in the past week, comes
+  first, then the all-time ranking. External papers without a thumbnail
+  are included and rendered like `external-missing`.
 - `task-top`: top --per-task papers per task tag across the three sort tabs
   (trending, newest, most cited). Used by the daily task-page preload cron.
 - `method-top`: top --per-method papers per method tag across the three sort
@@ -52,7 +55,7 @@ import gc
 import json
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, List, NamedTuple, Optional, Tuple
 
@@ -62,6 +65,7 @@ from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import Paper as DBPaper
 from backend.services.paper_service import PaperService
+from backend.services.paper_trending_rank_service import trending_week_window
 from backend.services.thumbnail_service import (
     EXPECTED_THUMBNAIL_WIDTH,
     ThumbnailService,
@@ -269,23 +273,43 @@ class ThumbnailPreloadJob(CronJobBase):
             if self.trending_max_age_days is None
             else datetime.now().date() - timedelta(days=self.trending_max_age_days)
         )
-        paper_ids = PaperService(session).trending_paper_ids(
+        paper_service = PaperService(session)
+        week_start, week_end = trending_week_window(datetime.now(timezone.utc).date())
+        week_ids = paper_service.trending_paper_ids(
+            effective_limit, published_after=week_start, published_before=week_end
+        )
+        all_time_ids = paper_service.trending_paper_ids(
             effective_limit, published_after=published_after
         )
+        paper_ids = list(dict.fromkeys(week_ids + all_time_ids))
         papers = {
             row.id: row
             for row in session.query(
-                DBPaper.id, DBPaper.arxiv_id, DBPaper.version
-            ).filter(
-                DBPaper.id.in_(paper_ids),
-                DBPaper.arxiv_id.isnot(None),
-                DBPaper.arxiv_id != "",
-            )
+                DBPaper.id,
+                DBPaper.arxiv_id,
+                DBPaper.version,
+                DBPaper.source_url,
+                DBPaper.thumbnail_url,
+                DBPaper.title,
+                DBPaper.conference_url_pdf,
+            ).filter(DBPaper.id.in_(paper_ids))
         }
         for paper_id in paper_ids:
-            if paper_id in papers:
-                row = papers[paper_id]
+            row = papers.get(paper_id)
+            if row is None:
+                continue
+            if row.arxiv_id:
                 yield Candidate(row.id, row.arxiv_id, row.version or "v1")
+            elif row.source_url and not row.thumbnail_url:
+                yield Candidate(
+                    paper_id=row.id,
+                    arxiv_id=None,
+                    version="external",
+                    source_url=row.source_url,
+                    thumbnail_url=row.thumbnail_url,
+                    title=row.title,
+                    pdf_url=row.conference_url_pdf,
+                )
 
     def _iter_citation_top(
         self, session, limit_override: Optional[int] = None
@@ -571,7 +595,8 @@ class ThumbnailPreloadJob(CronJobBase):
             filtered = [
                 candidate
                 for candidate in raw
-                if not self._local_thumbnail_is_valid(
+                if not candidate.arxiv_id
+                or not self._local_thumbnail_is_valid(
                     self._candidate_thumbnail_filename(candidate)
                 )
             ]

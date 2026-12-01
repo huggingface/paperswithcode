@@ -385,8 +385,8 @@ def test_process_paper_passes_title_and_pdf_url_for_external_papers(tmp_path: Pa
     assert captured["pdf_url"] == "https://www.isca-archive.org/x/paper.pdf"
 
 
-def test_iter_trending_follows_homepage_order_and_keeps_arxiv_papers(monkeypatch):
-    from datetime import date, timedelta
+def test_iter_trending_ranks_this_week_first_then_all_time(monkeypatch):
+    from datetime import date, datetime, timedelta, timezone
 
     from sqlalchemy import create_engine
     from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -412,8 +412,10 @@ def test_iter_trending_follows_homepage_order_and_keeps_arxiv_papers(monkeypatch
     def fake_trending_paper_ids(
         self, limit, published_after=None, published_before=None
     ):
-        calls.append((limit, published_after))
-        return [3, 1, 2]
+        calls.append((limit, published_after, published_before))
+        if published_before is not None:
+            return [4, 2, 1]
+        return [3, 1, 5]
 
     monkeypatch.setattr(PaperService, "trending_paper_ids", fake_trending_paper_ids)
 
@@ -432,6 +434,7 @@ def test_iter_trending_follows_homepage_order_and_keeps_arxiv_papers(monkeypatch
                     id=2,
                     source="external",
                     source_url="https://example.com/release",
+                    conference_url_pdf="https://example.com/release.pdf",
                     is_latest_version=True,
                     title="External release",
                 ),
@@ -443,18 +446,65 @@ def test_iter_trending_follows_homepage_order_and_keeps_arxiv_papers(monkeypatch
                     is_latest_version=True,
                     title="GitHub trending paper",
                 ),
+                Paper(
+                    id=4,
+                    arxiv_id="2611.00004",
+                    source="arxiv",
+                    version="v1",
+                    is_latest_version=True,
+                    title="New paper trending this week",
+                ),
+                Paper(
+                    id=5,
+                    source="external",
+                    source_url="https://example.com/other",
+                    thumbnail_url="/api/thumbnails/custom/external_5_abc.jpg",
+                    is_latest_version=True,
+                    title="External release with a thumbnail",
+                ),
             ]
         )
         session.commit()
 
         job = _make_job(priority="trending")
         job.trending_max_age_days = None
-        unlimited = list(job._iter_trending(session, limit_override=10))
+        candidates = list(job._iter_trending(session, limit_override=10))
         job.trending_max_age_days = 30
         list(job._iter_trending(session, limit_override=5))
 
-    assert [(c.paper_id, c.arxiv_id, c.version) for c in unlimited] == [
-        (3, "2512.00003", "v1"),
+    today = datetime.now(timezone.utc).date()
+    assert [(c.paper_id, c.arxiv_id, c.version) for c in candidates] == [
+        (4, "2611.00004", "v1"),
+        (2, None, "external"),
         (1, "2611.00001", "v2"),
+        (3, "2512.00003", "v1"),
     ]
-    assert calls == [(10, None), (5, date.today() - timedelta(days=30))]
+    external = candidates[1]
+    assert external.source_url == "https://example.com/release"
+    assert external.title == "External release"
+    assert external.pdf_url == "https://example.com/release.pdf"
+    assert calls == [
+        (10, today - timedelta(days=6), today),
+        (10, None, None),
+        (5, today - timedelta(days=6), today),
+        (5, date.today() - timedelta(days=30), None),
+    ]
+
+
+def test_missing_only_filter_keeps_external_trending_papers(tmp_path: Path):
+    from scripts.daily.preload_thumbnails import Candidate
+
+    (tmp_path / "external_2.jpg").write_bytes(b"not a jpeg")
+    job = _make_job(priority="trending", cache_dir=tmp_path)
+    job._local_thumbnail_is_valid = lambda filename: True  # type: ignore[method-assign]
+    external = Candidate(
+        paper_id=2,
+        arxiv_id=None,
+        version="external",
+        source_url="https://example.com/release",
+    )
+    job._iter_trending = lambda session, limit_override=None: iter(
+        [Candidate(1, "2611.00001", "v1"), external]
+    )
+
+    assert job._collect_candidates(MagicMock()) == [external]
