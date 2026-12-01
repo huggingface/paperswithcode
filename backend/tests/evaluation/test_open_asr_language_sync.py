@@ -18,7 +18,13 @@ from backend.services.open_asr_sync_service import (
 )
 from backend.tests.evaluation.live_board_db import DATASET_ID, legacy_row
 from backend.tests.evaluation.model_evidence import add_release_evidence
-from backend.tests.evaluation.test_open_asr_sync import HEAD, _legacy, _session, _sync
+from backend.tests.evaluation.test_open_asr_sync import (
+    DISTIL,
+    HEAD,
+    _legacy,
+    _session,
+    _sync,
+)
 
 HINDI = "🇮🇳 Hindi"
 HINDI_SLUG = "open-asr-leaderboard-hindi"
@@ -152,7 +158,7 @@ def _language_session():
 
 def _sync_language(session, slug: str, entries: list[OpenAsrEntry]):
     board, published = _run_board(
-        LANGUAGE_BOARDS_BY_SLUG[slug], entries, language_resolver
+        LANGUAGE_BOARDS_BY_SLUG[slug], entries, language_resolver, reviewed=False
     )
     return LiveLeaderboardSyncService(session, board).sync(published)
 
@@ -304,3 +310,38 @@ def test_languages_are_independent():
         session.query(Evaluation).filter(Evaluation.dataset_id == DATASET_ID).count()
         == 2
     )
+
+
+def test_reviewed_models_take_the_english_rows_metadata():
+    """A reviewed model's English row, not the reviewed map alone, supplies a
+    new language row's parameter count and open-weight flag."""
+    session = _session({}, LANGUAGE_BOARDS_BY_SLUG[HINDI_SLUG])
+    session.add(
+        _legacy(
+            1,
+            DISTIL,
+            model_name="distil-large-v3.5",
+            is_open=True,
+            hf_model_url=f"https://huggingface.co/{DISTIL}",
+            num_parameters=756_000_000,
+        )
+    )
+    session.commit()
+
+    _sync_language(session, HINDI_SLUG, [OpenAsrEntry(DISTIL, 1, 12.0, None, False)])
+
+    row = session.query(Evaluation).filter(Evaluation.dataset_id == HINDI_ID).one()
+    assert (row.paper_id, row.is_open, row.num_parameters) == (1, True, 756_000_000)
+    assert row.hf_model_url == f"https://huggingface.co/{DISTIL}"
+
+
+def test_a_reviewed_model_missing_from_english_binds_its_arxiv_paper():
+    session = _session({}, LANGUAGE_BOARDS_BY_SLUG[HINDI_SLUG])
+
+    stats = _sync_language(
+        session, HINDI_SLUG, [OpenAsrEntry(DISTIL, 1, 12.0, None, True)]
+    )
+
+    assert stats.auto_matched == ["distil-large-v3.5"]
+    row = session.query(Evaluation).filter(Evaluation.dataset_id == HINDI_ID).one()
+    assert row.paper_id == 1

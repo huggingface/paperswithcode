@@ -193,9 +193,19 @@ def english_resolver(hf_api_factory: Callable[[], HfApi]):
 
 
 def language_resolver(db: Session, entries: list[LeaderboardEntry]) -> dict:
-    """Reuse the English board's paper for a model, else match it by name;
-    the English board raises the release-radar signals."""
+    """Reuse the English board's paper and metadata for a model, else its
+    reviewed arXiv paper, else match it by name; the English board raises the
+    release-radar signals."""
     english = _board_rows(db, DATASET_SLUG)
+    reviewed = {
+        arxiv_id: paper_id
+        for paper_id, arxiv_id in db.query(Paper.id, Paper.arxiv_id)
+        .filter(
+            Paper.arxiv_id.in_(set(MODEL_PAPER_ARXIV_IDS.values())),
+            Paper.is_latest_version,
+        )
+        .all()
+    }
     matched: dict[str, MatchedModel] = {}
     unknown: dict[str, LeaderboardEntry] = {}
     for entry in entries:
@@ -206,6 +216,12 @@ def language_resolver(db: Session, entries: list[LeaderboardEntry]) -> dict:
                 bool(row.is_open),
                 row.hf_model_url,
                 row.num_parameters,
+            )
+        elif (
+            paper_id := reviewed.get(_reviewed_arxiv_id(entry.key) or "")
+        ) is not None:
+            matched[entry.key] = MatchedModel(
+                paper_id, entry.name, entry.is_open, entry.hf_model_url
             )
         else:
             unknown[entry.key] = entry
@@ -256,16 +272,22 @@ LANGUAGE_BOARDS_BY_SLUG = {
 
 
 def _run_board(
-    board: LiveLeaderboard, entries: list[OpenAsrEntry], resolve
+    board: LiveLeaderboard,
+    entries: list[OpenAsrEntry],
+    resolve,
+    *,
+    reviewed: bool = True,
 ) -> tuple[LiveLeaderboard, list[LeaderboardEntry]]:
     """The board for one fetch: runtime variants collapse to each
     checkpoint's lowest WER, and rows are keyed by the Hub id, so a new best
-    runtime keeps the row; pre-engine rows are read through the same key."""
+    runtime keeps the row; pre-engine rows are read through the same key.
+    Language boards leave reviewed papers to their resolver, which prefers
+    the English row's metadata."""
     kept, _ = best_runtime_variants(entries)
     names = display_model_names(kept)
     canonical = _canonical(kept)
     identities = {}
-    for entry in kept:
+    for entry in kept if reviewed else ():
         if (arxiv_id := _reviewed_arxiv_id(entry.model_id)) is not None:
             identities[hub_model_id(entry.model_id)] = ModelIdentity(
                 names[entry.model_id], arxiv_id=arxiv_id, is_open=entry.is_open
@@ -311,6 +333,8 @@ def fetch_languages(
     """Fetched after the English board commits, whose papers these reuse."""
     leaderboards = fetch_open_asr_language_leaderboards()
     return [
-        _run_board(LANGUAGE_BOARDS_BY_SLUG[slug], entries, language_resolver)
+        _run_board(
+            LANGUAGE_BOARDS_BY_SLUG[slug], entries, language_resolver, reviewed=False
+        )
         for slug, entries in leaderboards.items()
     ]
