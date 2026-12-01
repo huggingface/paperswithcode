@@ -270,17 +270,13 @@ class PaperService:
                 raise
             raise DatabaseError(f"Error fetching paper {arxiv_id}: {str(e)}")
 
-    def get_papers(self, query: PaperListQuery | None = None, **options: Any) -> Papers:
+    def get_papers(self, query: PaperListQuery) -> Papers:
         """Return one page of papers matching ``query``.
-
-        Keyword options build the query for callers not yet passing one.
 
         Raises:
             ValueError: for an unsupported ``order_by`` or both ``framework``
                 and ``repository``.
         """
-        if query is None:
-            query = PaperListQuery(**options)
         try:
             start_date = query.start_date
             end_date = query.end_date

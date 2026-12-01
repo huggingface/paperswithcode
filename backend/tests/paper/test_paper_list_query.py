@@ -117,28 +117,3 @@ def test_unknown_fields_are_rejected_before_other_checks(client):
     )
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "invalid_fields"
-
-
-def test_get_papers_still_accepts_keyword_options(monkeypatch):
-    from backend.services.paper_service import PaperService
-
-    seen = []
-    monkeypatch.setattr(
-        PaperService,
-        "_resolve_paper_feed_scope",
-        lambda self, **_kwargs: seen.append(self) or (None, None),
-    )
-    monkeypatch.setattr(
-        PaperService,
-        "_get_trending_papers",
-        lambda self, **kwargs: seen.append(kwargs) or _empty_papers(),
-    )
-    PaperService(None).get_papers(page=2, page_size=5, order_by="trending")
-    assert seen[-1]["page"] == 2
-    assert seen[-1]["page_size"] == 5
-
-
-def _empty_papers():
-    from backend.models.papers import Papers
-
-    return Papers(count=0, next_page=None, previous_page=None, results=[])
