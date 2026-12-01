@@ -176,9 +176,7 @@ class PaperService:
                 [db_paper], include_resources=include_resources
             )[0]
 
-        except Exception as e:
-            if isinstance(e, PaperNotFoundError):
-                raise
+        except SQLAlchemyError as e:
             raise DatabaseError(f"Error fetching paper {paper_id}: {str(e)}")
 
     def get_paper_by_id_or_arxiv(
@@ -263,9 +261,7 @@ class PaperService:
                 [db_paper], include_resources=include_resources
             )[0]
 
-        except Exception as e:
-            if isinstance(e, PaperNotFoundError):
-                raise
+        except SQLAlchemyError as e:
             raise DatabaseError(f"Error fetching paper {arxiv_id}: {str(e)}")
 
     def get_papers(self, query: PaperListQuery) -> Papers:
@@ -1138,9 +1134,7 @@ class PaperService:
                 arxiv_id=arxiv_id, total_versions=len(versions), versions=versions
             )
 
-        except Exception as e:
-            if isinstance(e, PaperNotFoundError):
-                raise
+        except SQLAlchemyError as e:
             raise DatabaseError(
                 f"Error fetching paper versions for {arxiv_id}: {str(e)}"
             )
@@ -1198,9 +1192,7 @@ class PaperService:
                 time_between_versions=time_between,
             )
 
-        except Exception as e:
-            if isinstance(e, PaperNotFoundError):
-                raise
+        except SQLAlchemyError as e:
             raise DatabaseError(f"Error comparing paper versions: {str(e)}")
 
     def search_papers_feed(

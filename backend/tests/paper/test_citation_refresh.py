@@ -117,15 +117,27 @@ def test_citation_refresh_runs_before_building_the_public_result(monkeypatch):
     assert result == {"updated_count": 4, "limit": 17, "status": "completed"}
 
 
-def test_citation_refresh_wraps_provider_failures(monkeypatch):
+def test_citation_refresh_propagates_unexpected_failures(monkeypatch):
     async def fail(_service, _limit):
-        raise RuntimeError("provider unavailable")
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(SemanticScholarService, "batch_update_citation_counts", fail)
+
+    with pytest.raises(RuntimeError, match="^bug$"):
+        asyncio.run(
+            PaperCitationRefreshService(object()).update_citation_counts(limit=3)
+        )
+
+
+def test_citation_refresh_keeps_batch_database_errors(monkeypatch):
+    async def fail(_service, _limit):
+        raise DatabaseError("Error updating citation counts: connection lost")
 
     monkeypatch.setattr(SemanticScholarService, "batch_update_citation_counts", fail)
 
     with pytest.raises(
         DatabaseError,
-        match="^Error updating citation counts: provider unavailable$",
+        match="^Error updating citation counts: connection lost$",
     ):
         asyncio.run(
             PaperCitationRefreshService(object()).update_citation_counts(limit=3)

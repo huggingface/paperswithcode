@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 from sqlalchemy import desc
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.models.papers import Paper
@@ -188,7 +189,7 @@ class PaperVersionRefreshService:
                 AuthorHfProfileSyncService(self.db).sync_paper(hf_paper)
             self.db.commit()
             self.db.refresh(target)
-        except Exception as exc:
+        except SQLAlchemyError as exc:
             self.db.rollback()
             raise DatabaseError(
                 f"Error refreshing ArXiv paper {arxiv_id}: {exc}"

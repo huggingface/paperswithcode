@@ -695,7 +695,7 @@ class DatasetService:
                 results=dataset_list,
             )
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(f"Failed to retrieve datasets: {e!s}")
 
     def _fetch_introducing_paper(
@@ -866,7 +866,7 @@ class DatasetService:
                 .first()
             )
             return int(row[0]) if row is not None else None
-        except Exception as e:  # noqa: BLE001
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(f"Failed to retrieve dataset by slug: {e!s}")
 
     def list_task_summaries(self, dataset_id: int) -> list[Task]:
@@ -902,7 +902,7 @@ class DatasetService:
                 )
                 for task, paper_count in rows
             ]
-        except Exception as e:  # noqa: BLE001
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(
                 f"Failed to retrieve tasks for dataset: {e!s}"
             )
@@ -930,7 +930,7 @@ class DatasetService:
 
             return [tid[0] for tid in task_ids]
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(
                 f"Failed to retrieve tasks for dataset: {e!s}"
             )
@@ -1258,7 +1258,7 @@ class DatasetService:
         except CatalogError:
             self.db.rollback()
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(f"Failed to create dataset: {e!s}")
 
@@ -1352,6 +1352,6 @@ class DatasetService:
         except CatalogError:
             self.db.rollback()
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(f"Failed to update dataset: {e!s}")
