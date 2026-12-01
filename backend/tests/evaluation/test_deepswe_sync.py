@@ -1,56 +1,36 @@
-"""Validation and idempotency tests for the living DeepSWE sync."""
+"""Parser, fetch and engine tests for the living DeepSWE board."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Base,
-    Dataset,
-    Evaluation,
-    HfArtifact,
-    Metric,
-    ModelProviderAlias,
-    ModelRelease,
-    ModelReleaseArtifact,
-    ModelReleaseSignal,
-    Paper,
-    PaperHfArtifact,
-    Task,
-    TaskDataset,
-    TaskDatasetMetric,
-)
+from backend.models.database import Evaluation, ModelRelease, ModelReleaseSignal, Paper
 from backend.services.deepswe_sync_service import (
+    BOARD,
     DEEPSWE_ENDPOINT,
     DEEPSWE_SOURCE_URL,
     HARNESS_NAME,
-    MANAGED_METHODOLOGY_PREFIX,
-    MODEL_DISPLAY_NAMES,
+    METRIC_NAME,
     MODEL_PAPER_IDENTITIES,
     DeepSweEntry,
     DeepSweLeaderboard,
-    DeepSweSyncService,
-    fetch_deepswe_leaderboard,
+    fetch_deepswe,
+    leaderboard_entries,
     parse_deepswe_leaderboard,
-    select_best_entries,
+)
+from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
 )
 
-
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+LEGACY_PREFIX = "Managed by the Papers with Code DeepSWE live sync."
+TEST_BOARD = replace(BOARD, min_selected=1)
+OPUS_5 = MODEL_PAPER_IDENTITIES["claude-opus-5"].source_url
+GENERATED = datetime(2026, 8, 13, 16, 11, tzinfo=UTC)
 
 
 def _payload() -> dict:
@@ -105,66 +85,32 @@ def _entry(
     )
 
 
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDataset.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            HfArtifact.__table__,
-            PaperHfArtifact.__table__,
-            ModelRelease.__table__,
-            ModelReleaseArtifact.__table__,
-            ModelProviderAlias.__table__,
-            ModelReleaseSignal.__table__,
-        ],
-    )
-    session = Session(engine)
-    task = Task(id=15, name="Coding Agents", slug="coding-agents")
-    dataset = Dataset(id=813, name="DeepSWE", slug="deepswe")
-    metric = Metric(id=47, name="Pass@1", direction="higher_is_better", scale="0-1")
-    session.add_all([task, dataset, metric])
-    session.add(
-        TaskDataset(task_id=task.id, dataset_id=dataset.id, supports_harness=True)
-    )
-    session.add(
-        TaskDatasetMetric(
-            task_id=task.id,
-            dataset_id=dataset.id,
-            metric_id=metric.id,
-        )
-    )
-    session.add_all(
-        [
-            Paper(
-                id=1,
-                title="Introducing Claude Opus 5",
-                source="external",
-                source_url="https://www.anthropic.com/news/claude-opus-5",
-                version="v1",
-                is_latest_version=True,
-            ),
-            Paper(
-                id=2,
-                title="Kimi K3",
-                arxiv_id="2607.24653",
-                source="arxiv",
-                version="v1",
-                is_latest_version=True,
-            ),
-        ]
-    )
-    session.commit()
-    return session
+def _session():
+    return board_session(BOARD, {1: OPUS_5, 2: "2607.24653"})
 
 
-def test_parse_fetch_and_best_selection_contract():
+def _leaderboard(*entries: DeepSweEntry) -> list:
+    return leaderboard_entries(
+        DeepSweLeaderboard(generated_at=GENERATED, n_tasks=113, entries=list(entries))
+    )
+
+
+def _legacy(paper_id: int, name: str, upstream_model: str) -> Evaluation:
+    return legacy_row(
+        BOARD,
+        paper_id,
+        name,
+        harness=HARNESS_NAME,
+        methodology=(
+            f"{LEGACY_PREFIX} upstream_model={upstream_model}; DeepSWE v1.1 best "
+            "configuration; upstream generated 2026-07-01T00:00:00+00:00."
+        ),
+        metrics={METRIC_NAME: 60.0},
+        evaluated_on=date(2026, 7, 1),
+    )
+
+
+def test_fetch_keeps_each_models_best_configuration():
     payload = _payload()
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -172,13 +118,18 @@ def test_parse_fetch_and_best_selection_contract():
         return httpx.Response(200, json=payload)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        leaderboard = fetch_deepswe_leaderboard(client)
-    assert leaderboard.n_tasks == 113
-    assert len(leaderboard.entries) == 40
-    best = select_best_entries(leaderboard.entries)
-    assert len(best) == 15
-    assert best[0].config == "config-0"
-    assert best[0].provider == "lab-0"
+        entries = fetch_deepswe(client)
+
+    assert len(entries) == 15
+    first = entries[0]
+    assert (first.name, first.value, first.harness) == (
+        "model-0 (max)",
+        75.0,
+        HARNESS_NAME,
+    )
+    assert (first.key, first.model.name, first.lab) == ("model-0", "model-0", "lab-0")
+    assert first.evaluated_on == date(2026, 8, 13)
+    assert first.detail.startswith("Pass@1 75.00% for the best configuration")
 
 
 def test_parser_rejects_truncated_duplicate_or_wrong_harness_data():
@@ -198,61 +149,73 @@ def test_parser_rejects_truncated_duplicate_or_wrong_harness_data():
         parse_deepswe_leaderboard(payload)
 
 
-def test_every_named_upstream_model_has_a_release_identity():
-    assert set(MODEL_DISPLAY_NAMES) == set(MODEL_PAPER_IDENTITIES)
+def test_every_reviewed_model_has_a_display_name():
     assert len(MODEL_PAPER_IDENTITIES) == 28
+    assert MODEL_PAPER_IDENTITIES["claude-opus-5"].model_name == "Claude Opus 5"
 
 
-def test_sync_upserts_known_rows_and_preserves_unmatched_models():
+def test_engine_adopts_legacy_rows_and_follows_the_best_configuration():
     session = _session()
-    session.add(
-        Evaluation(
-            paper_id=1,
-            task_id=15,
-            dataset_id=813,
-            model_name="Claude Opus 5 (high)",
-            methodology=(
-                f"{MANAGED_METHODOLOGY_PREFIX} upstream_model=claude-opus-5; old."
-            ),
-            metrics={"Pass@1": 60},
-            best_metric="Pass@1",
-            harness=HARNESS_NAME,
-            source_url=DEEPSWE_SOURCE_URL,
-            external=True,
+    opus = _legacy(1, "Claude Opus 5 (max)", "claude-opus-5")
+    gone = _legacy(1, "Old managed model", "gone-model")
+    manual = legacy_row(
+        BOARD,
+        1,
+        "Manual model",
+        methodology="Human curated.",
+        metrics={METRIC_NAME: 10},
+    )
+    session.add_all([opus, gone, manual])
+    session.commit()
+    opus_id = opus.id
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        _leaderboard(_entry("claude-opus-5", 0.7365), _entry("kimi-k3", 0.6851))
+    )
+
+    assert (stats.matched, stats.created, stats.deleted) == (
+        2,
+        1,
+        ["Old managed model (MiniSWE-Agent)"],
+    )
+    rows = rows_by_name(session)
+    assert set(rows) == {"Claude Opus 5 (max)", "Kimi K3 (max)", "Manual model"}
+    opus = rows["Claude Opus 5 (max)"]
+    assert (opus.id, opus.metrics, opus.evaluated_on) == (
+        opus_id,
+        {METRIC_NAME: 73.65},
+        date(2026, 8, 13),
+    )
+    assert '"Claude Opus 5 (max) (MiniSWE-Agent)" [upstream id claude-opus-5]: ' in (
+        opus.methodology
+    )
+    assert rows["Kimi K3 (max)"].is_open is True
+    assert rows["Manual model"].methodology == "Human curated."
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        _leaderboard(
+            _entry("claude-opus-5", 0.75, effort="xhigh"), _entry("kimi-k3", 0.6851)
         )
     )
+
+    assert (stats.created, stats.renamed, stats.deleted) == (0, 1, [])
+    rows = rows_by_name(session)
+    assert rows["Claude Opus 5 (xhigh)"].id == opus_id
+    assert rows["Claude Opus 5 (xhigh)"].metrics == {METRIC_NAME: 75.0}
+
+
+def test_current_model_with_missing_paper_keeps_its_legacy_row():
+    session = board_session(BOARD, {2: "2607.24653"})
+    session.add(_legacy(2, "Claude Opus 5 (max)", "claude-opus-5"))
     session.commit()
-    leaderboard = DeepSweLeaderboard(
-        generated_at=datetime(2026, 8, 13, 16, 11, tzinfo=UTC),
-        n_tasks=113,
-        entries=[
-            _entry("claude-opus-5", 0.7365),
-            _entry("kimi-k3", 0.6851),
-            _entry("new-unmapped-model", 0.80),
-        ],
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        _leaderboard(_entry("claude-opus-5", 0.7365), _entry("kimi-k3", 0.6851))
     )
 
-    stats = DeepSweSyncService(session).sync(leaderboard)
-    assert stats.fetched_models == 3
-    assert stats.matched == 2
-    assert stats.created == 1
-    assert stats.updated == 1
-    assert stats.unmatched_models == ["new-unmapped-model"]
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert set(rows) == {"Claude Opus 5 (max)", "Kimi K3 (max)"}
-    assert rows["Claude Opus 5 (max)"].metrics == {"Pass@1": 73.65}
-    assert rows["Kimi K3 (max)"].metrics == {"Pass@1": 68.51}
-    assert rows["Claude Opus 5 (max)"].is_open is False
-    assert rows["Kimi K3 (max)"].is_open is True
-    assert rows["Kimi K3 (max)"].harness == HARNESS_NAME
-    assert rows["Kimi K3 (max)"].evaluated_on.isoformat() == "2026-08-13"
-
-    second = DeepSweSyncService(session).sync(leaderboard)
-    assert second.created == 0
-    assert second.updated == 2
-    assert session.query(Evaluation).count() == 2
-    assert rows["Claude Opus 5 (max)"].metrics == {"Pass@1": 73.65}
-    assert session.query(ModelReleaseSignal).count() == 0
+    assert stats.missing_papers == ["Claude Opus 5 (max) (MiniSWE-Agent)"]
+    assert stats.deleted == []
+    assert rows_by_name(session)["Claude Opus 5 (max)"].metrics == {METRIC_NAME: 60.0}
 
 
 def test_unreviewed_models_match_a_model_release_or_become_signals():
@@ -278,101 +241,43 @@ def test_unreviewed_models_match_a_model_release_or_become_signals():
         ]
     )
     session.commit()
-    leaderboard = DeepSweLeaderboard(
-        generated_at=datetime(2026, 8, 13, 16, 11, tzinfo=UTC),
-        n_tasks=113,
-        entries=[
-            _entry("claude-opus-5", 0.7365),
-            _entry("gpt-6-2-terra", 0.75, effort="high", provider="openai"),
-            _entry("nova-2", 0.5, provider="newlab"),
-        ],
+    entries = _leaderboard(
+        _entry("claude-opus-5", 0.7365),
+        _entry("gpt-6-2-terra", 0.75, effort="high", provider="openai"),
+        _entry("nova-2", 0.5, provider="newlab"),
     )
 
-    stats = DeepSweSyncService(session).sync(leaderboard)
-    assert (stats.auto_matched, stats.unmatched_models) == (
-        ["gpt-6-2-terra"],
-        ["nova-2"],
-    )
-    terra = (
-        session.query(Evaluation)
-        .filter(Evaluation.model_name == "gpt-6-2-terra (high)")
-        .one()
-    )
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+
+    assert stats.auto_matched == ["gpt-6-2-terra (high) (MiniSWE-Agent)"]
+    assert stats.unreviewed == ["nova-2 (max) (MiniSWE-Agent)"]
+    terra = rows_by_name(session)["gpt-6-2-terra (high)"]
     assert (terra.paper_id, terra.is_open) == (3, False)
-    assert "upstream_model=gpt-6-2-terra" in terra.methodology
     signal = session.query(ModelReleaseSignal).one()
     assert (signal.lab, signal.model_name) == ("newlab", "nova-2")
     assert signal.lead_url == DEEPSWE_SOURCE_URL
 
-    second = DeepSweSyncService(session).sync(leaderboard)
-    assert (second.created, second.updated) == (0, 2)
+    second = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+    assert (second.created, second.changed) == (0, 0)
     assert session.query(ModelReleaseSignal).one().sightings == 2
 
 
-def test_sync_ranks_percent_scores_with_paper_native_results():
+def test_percent_scores_rank_with_paper_native_results():
     session = _session()
-    native = Evaluation(
-        paper_id=1,
-        task_id=15,
-        dataset_id=813,
-        model_name="Paper-native result",
-        metrics={"Pass@1": 80.0},
-        best_metric="Pass@1",
+    native = legacy_row(
+        BOARD,
+        1,
+        "Paper-native result",
         harness=HARNESS_NAME,
+        methodology="Paper table.",
+        metrics={METRIC_NAME: 80.0},
     )
     session.add(native)
     session.commit()
-    leaderboard = DeepSweLeaderboard(
-        generated_at=datetime(2026, 8, 13, 16, 11, tzinfo=UTC),
-        n_tasks=113,
-        entries=[_entry("kimi-k3", 0.6851)],
+
+    LiveLeaderboardSyncService(session, TEST_BOARD).sync(
+        _leaderboard(_entry("kimi-k3", 0.6851))
     )
 
-    DeepSweSyncService(session).sync(leaderboard)
-
-    imported = session.query(Evaluation).filter_by(model_name="Kimi K3 (max)").one()
-    assert native.best_rank == 1
-    assert imported.best_rank == 2
-
-
-def test_sync_deletes_only_disappeared_managed_rows():
-    session = _session()
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=1,
-                task_id=15,
-                dataset_id=813,
-                model_name="Old managed model",
-                methodology=(
-                    f"{MANAGED_METHODOLOGY_PREFIX} upstream_model=gone-model; old."
-                ),
-                metrics={"Pass@1": 20},
-                best_metric="Pass@1",
-                harness=HARNESS_NAME,
-                source_url=DEEPSWE_SOURCE_URL,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=15,
-                dataset_id=813,
-                model_name="Manual model",
-                methodology="Human curated.",
-                metrics={"Pass@1": 10},
-                best_metric="Pass@1",
-                harness=HARNESS_NAME,
-                source_url=DEEPSWE_SOURCE_URL,
-            ),
-        ]
-    )
-    session.commit()
-    leaderboard = DeepSweLeaderboard(
-        generated_at=datetime(2026, 8, 13, tzinfo=UTC),
-        n_tasks=113,
-        entries=[_entry("claude-opus-5", 0.70)],
-    )
-
-    stats = DeepSweSyncService(session).sync(leaderboard)
-    assert stats.deleted == 1
-    names = {row.model_name for row in session.query(Evaluation).all()}
-    assert names == {"Claude Opus 5 (max)", "Manual model"}
+    imported = rows_by_name(session)["Kimi K3 (max)"]
+    assert (native.best_rank, imported.best_rank) == (1, 2)
