@@ -1,35 +1,27 @@
-"""Synchronize paper-linked results from the three ARC Prize leaderboards."""
+"""Synchronize paper-linked results from the three ARC Prize leaderboards.
+
+Each version is a board on the live leaderboard engine that keeps one row per
+paper or release: the strongest configuration mapped to it, unless a
+hand-imported row on that paper already scores at least as well.
+"""
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
 import httpx
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Dataset,
-    Evaluation,
-    Metric,
-    Paper,
-    Task,
-    TaskDatasetMetric,
-)
-from backend.services.evaluation_service import EvaluationService
-from backend.services.leaderboard_model_matching_service import (
-    LeaderboardModel,
-    LeaderboardModelMatcher,
-    MatchedModel,
-)
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
+from backend.models.database import Evaluation
+from backend.services.leaderboard_sync_catalog import ModelIdentity
+from backend.services.live_leaderboard_sync import LeaderboardEntry, LiveLeaderboard
 
 ARC_PRIZE_SOURCE_URL = "https://arcprize.org/leaderboard"
 TASK_SLUG = "reasoning"
-MANAGED_METHODOLOGY_PREFIX = managed_methodology_prefix("ARC Prize")
+MIN_REVIEWED = {"v1": 10, "v2": 10, "v3": 3}
 LEGACY_METHODOLOGY_PREFIX = "Strongest verified configuration for this paper/release"
 MODEL_TYPES = frozenset({"CoT", "Base LLM"})
 _CONFIG_SUFFIX = re.compile(
@@ -325,24 +317,6 @@ class ArcPrizeSnapshot:
     entries: tuple[ArcPrizeEntry, ...]
 
 
-@dataclass
-class ArcPrizeSyncStats:
-    fetched: int = 0
-    selected: int = 0
-    matched: int = 0
-    created: int = 0
-    adopted: int = 0
-    updated: int = 0
-    deleted: int = 0
-    suppressed: int = 0
-    auto_matched: list[str] = field(default_factory=list)
-    unmatched_model_families: list[str] = field(default_factory=list)
-    missing_papers: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
-
-
 def _required_text(raw: dict[str, Any], field_name: str) -> str:
     value = raw.get(field_name)
     if not isinstance(value, str) or not value.strip() or len(value) > 255:
@@ -481,324 +455,96 @@ def _model_name(entry: ArcPrizeEntry) -> str | None:
     return _CONFIG_SUFFIX.sub("", entry.model_name)
 
 
-def _metric_value(row: Evaluation, metric_name: str) -> float | None:
-    value = (row.metrics or {}).get(metric_name)
-    if isinstance(value, bool):
-        return None
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if isfinite(parsed) else None
+_LEGACY_UPSTREAM_ID = re.compile(r" upstream_model_id=([^;]+);")
 
 
-class ArcPrizeSyncService:
-    """Upsert one strongest row per paper/release and ARC benchmark."""
+def legacy_upstream_id(row: Evaluation) -> str | None:
+    match = _LEGACY_UPSTREAM_ID.search(row.methodology or "")
+    return match[1] if match else None
 
-    def __init__(self, db: Session):
-        self.db = db
 
-    def _leaderboards(self) -> tuple[Task, dict[str, tuple[Dataset, Metric]]]:
-        task = self.db.query(Task).filter(Task.slug == TASK_SLUG).one_or_none()
-        if task is None:
-            raise RuntimeError("ARC Prize task is not configured")
-        configured: dict[str, tuple[Dataset, Metric]] = {}
-        for version, config in VERSION_CONFIGS.items():
-            dataset = (
-                self.db.query(Dataset)
-                .filter(Dataset.slug == config.dataset_slug)
-                .one_or_none()
+REVIEWED_IDENTITIES = {
+    selector: ModelIdentity(
+        selector,
+        arxiv_id=identity.arxiv_id,
+        source_url=identity.source_url,
+        is_open=identity.is_open,
+        hf_model_url=identity.hf_model_url,
+    )
+    for selector, identity in SELECTOR_PAPER_IDENTITIES.items()
+}
+
+BOARDS: dict[str, LiveLeaderboard] = {
+    version: LiveLeaderboard(
+        source="ARC Prize",
+        provider="arc-prize",
+        url=ARC_PRIZE_SOURCE_URL,
+        task_slug=TASK_SLUG,
+        dataset_slug=config.dataset_slug,
+        metric=config.metric_name,
+        identities=REVIEWED_IDENTITIES,
+        min_selected=MIN_REVIEWED[version],
+        adopt_unmanaged=False,
+        effort_in_model_name=True,
+        row_per_paper=True,
+        yield_to_unmanaged=True,
+        legacy_prefixes=(LEGACY_METHODOLOGY_PREFIX,),
+        legacy_key=legacy_upstream_id,
+        protocol=(
+            f"{config.dataset_name} semi-private set; the strongest mapped "
+            "configuration of each release."
+        ),
+    )
+    for version, config in VERSION_CONFIGS.items()
+}
+
+
+def leaderboard_board(
+    snapshot: ArcPrizeSnapshot,
+) -> tuple[LiveLeaderboard, list[LeaderboardEntry]]:
+    """One version's board for this fetch.
+
+    Reviewed identities are looked up by model group, then model id, and keyed
+    by model id; entries that are systems rather than one model are excluded.
+    """
+    config = VERSION_CONFIGS[snapshot.version]
+    identities: dict[str, ModelIdentity] = {}
+    excluded: dict[str, str] = {}
+    entries: list[LeaderboardEntry] = []
+    for entry in snapshot.entries:
+        if (identity := _entry_identity(entry)) is not None:
+            identities[entry.model_id] = ModelIdentity(
+                entry.model_name,
+                arxiv_id=identity.arxiv_id,
+                source_url=identity.source_url,
+                is_open=identity.is_open,
+                hf_model_url=identity.hf_model_url,
             )
-            metric = (
-                self.db.query(Metric)
-                .filter(Metric.name == config.metric_name)
-                .one_or_none()
-            )
-            if dataset is None or metric is None:
-                raise RuntimeError(
-                    f"ARC Prize {version} benchmark or metric is not configured"
-                )
-            linked = (
-                self.db.query(TaskDatasetMetric)
-                .filter(
-                    TaskDatasetMetric.task_id == task.id,
-                    TaskDatasetMetric.dataset_id == dataset.id,
-                    TaskDatasetMetric.metric_id == metric.id,
-                )
-                .one_or_none()
-            )
-            if linked is None:
-                raise RuntimeError(
-                    f"ARC Prize {version} metric is not linked to the task"
-                )
-            configured[version] = (dataset, metric)
-        return task, configured
-
-    def sync(
-        self,
-        snapshots: list[ArcPrizeSnapshot],
-        *,
-        fetched_at: datetime | None = None,
-        commit: bool = True,
-    ) -> ArcPrizeSyncStats:
-        versions = {snapshot.version for snapshot in snapshots}
-        if len(snapshots) != len(VERSION_CONFIGS) or versions != set(VERSION_CONFIGS):
-            raise ValueError(
-                "ARC Prize sync requires exactly one snapshot for v1, v2, and v3"
-            )
-        now = fetched_at or datetime.now(UTC)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=UTC)
-        stats = ArcPrizeSyncStats(
-            fetched=sum(len(snapshot.entries) for snapshot in snapshots)
-        )
-
-        try:
-            task, leaderboards = self._leaderboards()
-            unknown = {
-                name: LeaderboardModel(name, entry.provider or "")
-                for snapshot in snapshots
-                for entry in snapshot.entries
-                if _entry_identity(entry) is None
-                and (name := _model_name(entry)) is not None
-            }
-            matcher = LeaderboardModelMatcher(
-                self.db,
-                provider="arc-prize",
-                leaderboard_name="ARC Prize",
-                leaderboard_url=ARC_PRIZE_SOURCE_URL,
-            )
-            auto_identities = self._auto_identities(
-                matcher.match(list(unknown.values()))
-            )
-            selected: dict[
-                tuple[str, str], tuple[ArcPrizeEntry, PaperIdentity, datetime]
-            ] = {}
-            unmatched: set[str] = set()
-            for snapshot in snapshots:
-                for entry in snapshot.entries:
-                    identity = _entry_identity(entry) or auto_identities.get(
-                        _model_name(entry) or ""
-                    )
-                    if identity is None:
-                        unmatched.add(entry.model_group or entry.model_id)
-                        continue
-                    key = (snapshot.version, identity.key)
-                    current = selected.get(key)
-                    if current is None or entry.score > current[0].score:
-                        selected[key] = (entry, identity, snapshot.generated_at)
-            stats.selected = len(selected)
-            stats.unmatched_model_families = sorted(unmatched)
-            matcher.report_unmatched(
-                [
-                    model
-                    for name, model in unknown.items()
-                    if name not in auto_identities
-                ]
-            )
-            auto_matched: set[str] = set()
-
-            identities = {identity for _, identity, _ in selected.values()}
-            arxiv_ids = {
-                identity.arxiv_id for identity in identities if identity.arxiv_id
-            }
-            source_urls = {
-                identity.source_url for identity in identities if identity.source_url
-            }
-            papers_by_arxiv = {
-                paper.arxiv_id: paper
-                for paper in self.db.query(Paper)
-                .filter(Paper.arxiv_id.in_(arxiv_ids), Paper.is_latest_version)
-                .all()
-            }
-            papers_by_source = {
-                paper.source_url: paper
-                for paper in self.db.query(Paper)
-                .filter(
-                    Paper.source == "external",
-                    Paper.source_url.in_(source_urls),
-                    Paper.is_latest_version,
-                )
-                .all()
-            }
-            dataset_ids = [dataset.id for dataset, _ in leaderboards.values()]
-            existing_rows = (
-                self.db.query(Evaluation)
-                .filter(
-                    Evaluation.task_id == task.id,
-                    Evaluation.dataset_id.in_(dataset_ids),
-                )
-                .all()
-            )
-            rows_by_paper_dataset: dict[tuple[int, int], list[Evaluation]] = {}
-            managed_by_key: dict[tuple[int, str], Evaluation] = {}
-            for row in existing_rows:
-                rows_by_paper_dataset.setdefault(
-                    (row.paper_id, row.dataset_id), []
-                ).append(row)
-                managed_identity = self._managed_identity(row.methodology)
-                if managed_identity:
-                    managed_by_key[(row.dataset_id, managed_identity)] = row
-
-            active_keys: set[tuple[int, str]] = set()
-            for (version, identity_key), (
-                entry,
-                identity,
-                generated_at,
-            ) in selected.items():
-                dataset, metric = leaderboards[version]
-                active_keys.add((dataset.id, identity_key))
-                paper = (
-                    papers_by_arxiv.get(identity.arxiv_id)
-                    if identity.arxiv_id
-                    else papers_by_source.get(identity.source_url)
-                )
-                managed = managed_by_key.get((dataset.id, identity_key))
-                if paper is None:
-                    stats.missing_papers.append(identity_key)
-                    continue
-                peers = rows_by_paper_dataset.get((paper.id, dataset.id), [])
-                unmanaged = [
-                    row
-                    for row in peers
-                    if row is not managed
-                    and not (row.methodology or "").startswith(
-                        MANAGED_METHODOLOGY_PREFIX
-                    )
-                    and row.best_metric == metric.name
-                ]
-                legacy_rows = [
-                    row
-                    for row in unmanaged
-                    if (row.methodology or "").startswith(LEGACY_METHODOLOGY_PREFIX)
-                ]
-                independent_rows = [row for row in unmanaged if row not in legacy_rows]
-                strongest_unmanaged = max(
-                    (
-                        (_metric_value(row, metric.name), row)
-                        for row in independent_rows
-                    ),
-                    key=lambda pair: float("-inf") if pair[0] is None else pair[0],
-                    default=(None, None),
-                )
-                if (
-                    strongest_unmanaged[0] is not None
-                    and strongest_unmanaged[0] >= entry.score
-                ):
-                    if managed is not None:
-                        self.db.delete(managed)
-                        stats.deleted += 1
-                    stats.suppressed += 1
-                    continue
-                if managed is None:
-                    legacy_value, legacy = max(
-                        ((_metric_value(row, metric.name), row) for row in legacy_rows),
-                        key=lambda pair: float("-inf") if pair[0] is None else pair[0],
-                        default=(None, None),
-                    )
-                    if legacy_value is not None and legacy_value > entry.score:
-                        stats.suppressed += 1
-                        continue
-                    if legacy is not None:
-                        managed = legacy
-                        stats.adopted += 1
-                    else:
-                        managed = Evaluation(
-                            paper_id=paper.id,
-                            task_id=task.id,
-                            dataset_id=dataset.id,
-                        )
-                        self.db.add(managed)
-                        rows_by_paper_dataset.setdefault(
-                            (paper.id, dataset.id), []
-                        ).append(managed)
-                        stats.created += 1
-                else:
-                    stats.updated += 1
-
-                result_url = (
+        elif _model_name(entry) is None:
+            excluded[entry.model_id] = "not a single model"
+        entries.append(
+            LeaderboardEntry(
+                name=entry.model_name,
+                value=entry.score,
+                detail=f"{config.dataset_name} {config.metric_name} {entry.score:g}%",
+                lab=entry.provider or "",
+                source_url=(
                     f"https://arcprize.org{entry.results_url}"
                     if entry.results_url
                     else ARC_PRIZE_SOURCE_URL
-                )
-                managed.paper_id = paper.id
-                managed.task_id = task.id
-                managed.dataset_id = dataset.id
-                managed.model_name = entry.model_name
-                managed.harness = None
-                managed.methodology = (
-                    f"{MANAGED_METHODOLOGY_PREFIX} identity={identity_key}; version={version}; "
-                    f"upstream_model_id={entry.model_id}; generated={generated_at.isoformat()}; "
-                    f"fetched={now.isoformat()}. Strongest mapped configuration for this release."
-                )
-                managed.metrics = {metric.name: entry.score}
-                managed.uses_additional_data = False
-                managed.is_open = identity.is_open
-                managed.best_metric = metric.name
-                managed.evaluated_on = generated_at.date()
-                managed.source_url = result_url
-                managed.external = True
-                managed.hf_model_url = identity.hf_model_url
-                managed.updated_at = now
-                if _entry_identity(entry) is None:
-                    auto_matched.add(_model_name(entry) or entry.model_name)
-                stats.matched += 1
+                ),
+                evaluated_on=snapshot.generated_at.date(),
+                upstream_id=entry.model_id,
+                match_name=_model_name(entry),
+            )
+        )
+    board = replace(BOARDS[snapshot.version], identities=identities, excluded=excluded)
+    return board, entries
 
-            stats.auto_matched = sorted(auto_matched)
-            for (dataset_id, identity_key), row in managed_by_key.items():
-                if (dataset_id, identity_key) not in active_keys:
-                    self.db.delete(row)
-                    stats.deleted += 1
 
-            self.db.flush()
-            for dataset, metric in leaderboards.values():
-                EvaluationService(self.db).recalculate_ranks(
-                    task.id, dataset.id, metric_name=metric.name, commit=False
-                )
-            if commit:
-                self.db.commit()
-            else:
-                self.db.rollback()
-            return stats
-        except Exception:
-            self.db.rollback()
-            raise
-
-    def _auto_identities(
-        self, matched: dict[str, MatchedModel]
-    ) -> dict[str, PaperIdentity]:
-        """Express matched papers as reviewed identities do.
-
-        Auto-matched rows then share the reviewed rows' one-row-per-release
-        selection and their methodology identity marker.
-        """
-        papers = {
-            paper.id: paper
-            for paper in self.db.query(Paper)
-            .filter(Paper.id.in_({match.paper_id for match in matched.values()}))
-            .all()
-        }
-        identities: dict[str, PaperIdentity] = {}
-        for name, match in matched.items():
-            paper = papers[match.paper_id]
-            if paper.arxiv_id:
-                identities[name] = _arxiv(
-                    paper.arxiv_id, is_open=match.is_open, hf=match.hf_model_url
-                )
-            elif paper.source == "external" and paper.source_url:
-                identities[name] = _source(
-                    paper.source_url, is_open=match.is_open, hf=match.hf_model_url
-                )
-        return identities
-
-    @staticmethod
-    def _managed_identity(methodology: str | None) -> str | None:
-        if not methodology or not methodology.startswith(MANAGED_METHODOLOGY_PREFIX):
-            return None
-        marker = " identity="
-        start = methodology.find(marker)
-        if start == -1:
-            return None
-        start += len(marker)
-        end = methodology.find(";", start)
-        return methodology[start:] if end == -1 else methodology[start:end]
+def fetch_arc_prize(
+    client: httpx.Client | None = None,
+) -> list[tuple[LiveLeaderboard, list[LeaderboardEntry]]]:
+    return [
+        leaderboard_board(snapshot) for snapshot in fetch_arc_prize_leaderboards(client)
+    ]

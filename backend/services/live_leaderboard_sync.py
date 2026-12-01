@@ -22,6 +22,7 @@ with the primary metric.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -121,6 +122,15 @@ class LiveLeaderboard:
     model a board already shows does not stall when its release resolution
     changes.
 
+    ``row_per_paper`` keeps one row per paper: the best entry among all that
+    resolve to the paper publishes it, under that entry's name, and a managed
+    row retires once its paper is no longer published (unless its paper is
+    only missing from the catalog). ``yield_to_unmanaged`` skips a paper when
+    a hand-imported row on it scores at least as well, deleting the managed
+    row. On such boards ``legacy_prefixes`` name the methodology of rows an
+    older process wrote: one is adopted when the board scores at least as
+    well and otherwise kept, suppressing the entry.
+
     ``legacy_key`` reads the upstream key (``LeaderboardEntry.key``) from a
     row that a bespoke pre-engine sync wrote under the same managed prefix.
     """
@@ -148,6 +158,9 @@ class LiveLeaderboard:
     ) = None
     retire_row: Callable[[Evaluation], bool] | None = None
     keep_row_paper: bool = False
+    row_per_paper: bool = False
+    yield_to_unmanaged: bool = False
+    legacy_prefixes: tuple[str, ...] = ()
 
     @property
     def metrics(self) -> tuple[str, ...]:
@@ -191,6 +204,7 @@ class LiveSyncStats:
     unreviewed: list[str] = field(default_factory=list)
     missing_papers: list[str] = field(default_factory=list)
     not_paper_backed: list[str] = field(default_factory=list)
+    suppressed: list[str] = field(default_factory=list)
     kept_paper: list[str] = field(default_factory=list)
     missing_upstream: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
@@ -278,6 +292,17 @@ def _published_value(stored: Any, value: float | Decimal) -> Any:
     return stored if score_matches(stored, listed) else float(value)
 
 
+def _number(value: Any) -> float | None:
+    """A stored metric value as a float; hand-imported rows may hold strings."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _model_name(entry: LeaderboardEntry) -> str:
     return entry.model.name
 
@@ -308,6 +333,18 @@ class LiveLeaderboardSyncService:
             notes,
         ]
         return " ".join(part for part in parts if part)
+
+    def _better(self, value: Any, other: Any, *, ties: bool = False) -> bool:
+        """Whether ``value`` beats ``other`` on the board's metric; a missing
+        or non-numeric ``other`` always loses, and ``ties`` counts a tie."""
+        value, other = _number(value), _number(other)
+        if other is None:
+            return True
+        if value is None:
+            return False
+        if value == other:
+            return ties
+        return value < other if self.board.lower_is_better else value > other
 
     def _managed_notes(self, row: Evaluation) -> str:
         """Return the reviewer notes kept beneath a managed row's head."""
@@ -489,12 +526,12 @@ class LiveLeaderboardSyncService:
                 if paper_id is None:
                     stats.missing_papers.append(entry.label)
                     continue
-                key = (paper_id, model_name, entry.harness)
-                if key not in best:
-                    best[key] = item
-                elif board.lower_is_better and entry.value < best[key][4].value:
-                    best[key] = item
-                elif not board.lower_is_better and entry.value > best[key][4].value:
+                key = (
+                    (paper_id, entry.harness)
+                    if board.row_per_paper
+                    else (paper_id, model_name, entry.harness)
+                )
+                if key not in best or self._better(entry.value, best[key][4].value):
                     best[key] = item
 
             linked_paper_ids = {
@@ -503,24 +540,70 @@ class LiveLeaderboardSyncService:
                 .filter(PaperTask.task_id == task.id)
                 .all()
             }
+            managed_by_paper: dict[int, Evaluation] = {}
+            for (paper_id, _), row in managed_by_label.items():
+                managed_by_paper.setdefault(paper_id, row)
+            legacy_by_paper: dict[int, Evaluation] = {}
+            strongest_unmanaged: dict[int, Any] = {}
+            for row in rows:
+                methodology = row.methodology or ""
+                if self._row_label(row, labels_by_key) is not None or (
+                    methodology.startswith(board.managed_prefix)
+                ):
+                    continue
+                value = (row.metrics or {}).get(board.metric)
+                if board.legacy_prefixes and methodology.startswith(
+                    board.legacy_prefixes
+                ):
+                    legacy = legacy_by_paper.get(row.paper_id)
+                    if legacy is None or self._better(
+                        value, legacy.metrics.get(board.metric)
+                    ):
+                        legacy_by_paper[row.paper_id] = row
+                elif row.best_metric == board.metric and (
+                    row.paper_id not in strongest_unmanaged
+                    or self._better(value, strongest_unmanaged[row.paper_id])
+                ):
+                    strongest_unmanaged[row.paper_id] = value
             now = datetime.now(UTC)
             published: set[int] = set()
-            for key, (
+            for (
                 paper_id,
                 model_name,
                 is_open,
                 hf_model_url,
                 entry,
-            ) in best.items():
-                row = rows_by_identity.get(key)
-                if row is None:
+            ) in best.values():
+                if board.row_per_paper:
+                    row, legacy = managed_by_paper.get(paper_id), None
+                    if board.yield_to_unmanaged and not self._better(
+                        entry.value, strongest_unmanaged.get(paper_id), ties=False
+                    ):
+                        if row is not None:
+                            self.db.delete(row)
+                            stats.deleted.append(row.model_name)
+                        stats.suppressed.append(entry.label)
+                        continue
+                    if row is None and (legacy := legacy_by_paper.get(paper_id)):
+                        if self._better(legacy.metrics.get(board.metric), entry.value):
+                            stats.suppressed.append(entry.label)
+                            continue
+                        row = legacy
+                    if row is not None and row.model_name != model_name:
+                        row.model_name = model_name
+                        stats.renamed += 1
+                    key = (paper_id, model_name, entry.harness)
+                else:
+                    key = (paper_id, model_name, entry.harness)
+                    row = rows_by_identity.get(key)
+                if row is None and not board.row_per_paper:
                     renamed = managed_by_label.get((paper_id, entry.label))
                     if renamed is not None and id(renamed) not in published:
                         row = renamed
                         row.model_name = model_name
                         rows_by_identity[key] = row
                         stats.renamed += 1
-                if row is None and board.adopt_unmanaged:
+                if row is None and board.adopt_unmanaged and not board.row_per_paper:
                     fallback = unmanaged_by_model.get((paper_id, model_name))
                     if fallback is not None and id(fallback) not in published:
                         row = fallback
@@ -543,6 +626,10 @@ class LiveLeaderboardSyncService:
                     rows_by_identity[key] = row
                     stats.created += 1
                     notes, managed = "", False
+                elif board.row_per_paper and row is legacy:
+                    notes, managed = "", False
+                    row.source_url = source_url
+                    stats.adopted += 1
                 elif not (row.methodology or "").startswith(board.managed_prefix):
                     notes, managed = (row.methodology or "").strip(), False
                     row.source_url = source_url
@@ -592,9 +679,17 @@ class LiveLeaderboardSyncService:
                 stats.matched += 1
 
             reranked = set(board.metrics)
+            kept_labels = (
+                set(stats.missing_papers) if board.row_per_paper else upstream_labels
+            )
             for row in rows:
                 label = self._row_label(row, labels_by_key)
-                if id(row) in published or label is None or label in upstream_labels:
+                if (
+                    id(row) in published
+                    or label is None
+                    or label in kept_labels
+                    or row in self.db.deleted
+                ):
                     continue
                 name = (
                     f"{row.model_name} ({row.harness})"
