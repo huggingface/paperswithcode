@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from backend.services import chat_executor_timing
+from backend.services.chat_executor import timing as chat_executor_timing
 
 
 @pytest.mark.parametrize("failed", [False, True])
@@ -39,7 +39,7 @@ def test_stage_is_visible_with_deployed_uvicorn_logging():
             textwrap.dedent("""
             import logging.config
             from uvicorn.config import LOGGING_CONFIG
-            from backend.services.chat_executor_timing import executor_stage
+            from backend.services.chat_executor.timing import executor_stage
             logging.config.dictConfig(LOGGING_CONFIG)
             with executor_stage("registration", "generation-test"):
                 pass

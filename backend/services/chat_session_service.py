@@ -36,7 +36,7 @@ from backend.models.database import (
     ChatUploadedFile,
 )
 from backend.services.chat_turn_mode import TurnMode, resolve_turn_mode
-from backend.services.chat_executor_turn_admission import ChatExecutorTurnAdmission
+from backend.services.chat_executor.turn_admission import ChatExecutorTurnAdmission
 from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
 from backend.services.chat_edit_service import (
     INACTIVE_STATUSES,
