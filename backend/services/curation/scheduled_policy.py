@@ -30,13 +30,13 @@ from backend.services.autonomous_capabilities import (
     ResourceKind,
     ResourceRef,
 )
-from backend.services.curation_autonomy import curation_primary_authorization
-from backend.services.curation_callback_rules import (
+from backend.services.curation.autonomy import curation_primary_authorization
+from backend.services.curation.callback_rules import (
     CodexCurationEnrichmentRequiredError,
     CodexCurationMutationClosedError,
     _evaluation_harness_clause,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     BENCHMARK_GAP_KINDS,
 )
 from backend.services.evaluation_scale_service import (

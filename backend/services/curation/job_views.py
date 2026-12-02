@@ -22,16 +22,16 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     SCHEDULED_TRIGGERS,
 )
-from backend.services.curation_runner import (
+from backend.services.curation.runner import (
     runner_summary,
 )
 from backend.services.paper_thumbnails.curation_queue import (
     serialize_thumbnail,
 )
-from backend.services.curation_trace_service import agent_trace_url, trace_folder_url
+from backend.services.curation.traces import agent_trace_url, trace_folder_url
 from backend.utils.time import utc_now
 
 

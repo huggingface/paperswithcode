@@ -37,11 +37,11 @@ from backend.services.autonomous_capabilities import (
 )
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     CodexCurationPaperNotFoundError,
     promoted_dataset_id,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     ADMIN_MARKDOWN_KINDS,
     BENCHMARK_GAP_KINDS,
 )

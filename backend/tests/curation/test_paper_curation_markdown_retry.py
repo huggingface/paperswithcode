@@ -14,7 +14,7 @@ from backend.models.database import (
     Paper,
     PaperCurationWorkflow,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     _is_callback_validation_rejection,
 )

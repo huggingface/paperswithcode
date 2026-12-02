@@ -15,7 +15,7 @@ from backend.models.database import (
     PaperTask,
     Repository,
 )
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     _proposal_identity,
     _row_identity,
 )

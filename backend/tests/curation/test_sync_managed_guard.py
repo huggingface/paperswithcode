@@ -8,7 +8,7 @@ import pytest
 
 from backend.models.curation import ApplyMutationRequest
 from backend.models.database import Evaluation
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.leaderboard_sync.ownership import (

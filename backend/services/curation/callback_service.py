@@ -5,11 +5,11 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from backend.services.autonomous_policy import AutonomousPolicy
-from backend.services.curation_callback_apply import CurationCallbackApply
-from backend.services.curation_callback_context import CurationCallbackContext
-from backend.services.curation_callback_validation import CurationCallbackValidation
-from backend.services.curation_callback_verification import CurationCallbackVerification
-from backend.services.curation_scheduled_policy import CurationScheduledPolicy
+from backend.services.curation.callback_apply import CurationCallbackApply
+from backend.services.curation.callback_context import CurationCallbackContext
+from backend.services.curation.callback_validation import CurationCallbackValidation
+from backend.services.curation.callback_verification import CurationCallbackVerification
+from backend.services.curation.scheduled_policy import CurationScheduledPolicy
 from backend.services.evaluation_service import EvaluationService
 from backend.services.external_page_markdown_service import web_markdown_pending
 from backend.services.paper_association_service import PaperAssociationService

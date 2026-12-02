@@ -16,7 +16,7 @@ from backend.config import get_settings
 from backend.models.database import (
     PaperCurationSchedulerState,
 )
-from backend.services.curation_trace_service import (
+from backend.services.curation.traces import (
     CurationTraceService,
     agent_trace_url,
     redact_trace,
@@ -159,7 +159,7 @@ def test_trace_bundle_manifest_hashes_every_uploaded_object(tmp_path, monkeypatc
     )
     hub = Hub()
     monkeypatch.setattr(
-        "backend.services.curation_trace_service.upload_trace_objects", hub.upload
+        "backend.services.curation.traces.upload_trace_objects", hub.upload
     )
     service = CurationTraceService(Database(), settings, hf_api=object())
     events = base64.b64encode(gzip.compress(b'{"type":"done"}\n')).decode()
@@ -211,7 +211,7 @@ def test_finalize_cannot_replace_the_server_recorded_mutation_result(
 
     uploaded = {}
     monkeypatch.setattr(
-        "backend.services.curation_trace_service.upload_trace_objects",
+        "backend.services.curation.traces.upload_trace_objects",
         lambda _bucket, prefix, objects, *, token: uploaded.update(objects),
     )
     settings = get_settings().model_copy(
@@ -272,7 +272,7 @@ def test_finalize_stores_the_agent_session_for_the_hub_trace_viewer(
 
     uploaded = {}
     monkeypatch.setattr(
-        "backend.services.curation_trace_service.upload_trace_objects",
+        "backend.services.curation.traces.upload_trace_objects",
         lambda _bucket, prefix, objects, *, token: uploaded.update(objects),
     )
     settings = get_settings().model_copy(

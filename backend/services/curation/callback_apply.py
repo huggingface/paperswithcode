@@ -23,7 +23,7 @@ from backend.services.autonomous_capabilities import (
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     CodexCurationMutationClosedError,
     CodexCurationPaperNotFoundError,
     _evaluation_harness_clause,
@@ -31,13 +31,13 @@ from backend.services.curation_callback_rules import (
     _requires_scheduled_dispatch_pause,
     _retryable_validation,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     BENCHMARK_GAP_KINDS,
 )
-from backend.services.curation_organization_service import (
+from backend.services.curation.organizations import (
     CurationOrganizationService,
 )
-from backend.services.curation_scheduler_pause import pause_scheduler
+from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.services.paper_thumbnails.curation_queue import (
     queue_missing_paper_thumbnail,
     queue_thumbnail,

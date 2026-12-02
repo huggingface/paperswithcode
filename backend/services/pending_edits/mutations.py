@@ -27,7 +27,7 @@ from backend.models.database import (
     TaskDatasetMetric,
 )
 from backend.services.conference_service import ConferenceService
-from backend.services.curation_organization_service import CurationOrganizationService
+from backend.services.curation.organizations import CurationOrganizationService
 from backend.services.hf_organization_service import (
     HFOrganizationError,
     HFOrganizationProfile,

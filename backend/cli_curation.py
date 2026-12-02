@@ -8,7 +8,7 @@ import json
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import PaperCurationJob
-from backend.services.curation_pair_judge import gate_report, judge_pending_pairs
+from backend.services.curation.pair_judge import gate_report, judge_pending_pairs
 
 
 def judge_pairs(args: argparse.Namespace) -> int:

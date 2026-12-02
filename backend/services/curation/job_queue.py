@@ -19,7 +19,7 @@ from backend.models.database import (
     PaperCurationWorkflow,
     TrendingModelCandidate,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     BENCHMARK_GAP_KINDS,
     BENCHMARK_GAP_TRIGGER,
     PI_SHADOW_KINDS,
@@ -27,7 +27,7 @@ from backend.services.curation_job_policy import (
     RADAR_POLICY_VERSION,
     RADAR_TRIGGER,
 )
-from backend.services.curation_runner import (
+from backend.services.curation.runner import (
     _curator_skill_digest,
     _git_revision,
     _runner_fields,

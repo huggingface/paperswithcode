@@ -8,7 +8,7 @@ from backend.models.database import (
     Evaluation,
 )
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     NEW_BENCHMARK_POLICY_PREFIX,
 )
 

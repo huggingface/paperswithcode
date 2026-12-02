@@ -25,7 +25,7 @@ from backend.models.database import (
     PaperCurationWorkflow,
     TrendingModelCandidate,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     ACTIVE_STATUSES,
     ADMIN_MARKDOWN_KINDS,
     BENCHMARK_GAP_KINDS,
@@ -39,14 +39,14 @@ from backend.services.curation_job_policy import (
     _is_transport_failure,
     deferred_workflows_for_release,
 )
-from backend.services.curation_runner import (
+from backend.services.curation.runner import (
     _curator_bootstrap_bundle,
     _git_revision,
     _persisted_bootstrap_bundle,
     _validated_bootstrap_bundle,
     is_pi_shadow,
 )
-from backend.services.curation_scheduler_pause import pause_scheduler
+from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.urls import get_paper_route_identifier
 from backend.utils.time import utc_now
 from jobs.curation_failure_codes import AWAITING_MARKDOWN, parse_failure_code

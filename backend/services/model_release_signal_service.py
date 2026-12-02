@@ -35,7 +35,7 @@ from backend.models.database import (
     PaperCurationJob,
     PaperRelation,
 )
-from backend.services.curation_job_policy import RADAR_TRIGGER
+from backend.services.curation.job_policy import RADAR_TRIGGER
 from backend.services.external_resource_service import (
     ExternalResourceInput,
     ExternalResourceService,
