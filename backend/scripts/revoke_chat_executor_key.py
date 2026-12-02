@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from backend.database.connection import db_manager
 from backend.models.database import ChatExecutorRegistration
-from backend.services.chat_executor_registry import ChatExecutorRegistry
-from backend.services.chat_executor_transport_circuit import ExecutorTransportCircuit
+from backend.services.chat_executor.registry import ChatExecutorRegistry
+from backend.services.chat_executor.transport_circuit import ExecutorTransportCircuit
 
 REASON_CLASSES = ("credential_exposure", "credential_loss", "operator_security_hold")
 

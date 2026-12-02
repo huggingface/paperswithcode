@@ -94,7 +94,7 @@ class ChatSandboxPoolCoordinator:
 
         executor_runtime = None
         if settings.chat_executor_remote_transport_enabled:
-            from backend.services.chat_executor_runtime import ChatExecutorRuntime
+            from backend.services.chat_executor.runtime import ChatExecutorRuntime
 
             executor_runtime = ChatExecutorRuntime(
                 settings, session_factory=session_factory

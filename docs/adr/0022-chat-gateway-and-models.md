@@ -8,7 +8,7 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 The gateway meters OpenAI input as JSON bytes / 4, which can undercount real tokens. Turn admission therefore prices each metered token at up to four actual tokens at long-context rates (input and cache-write x8, output x1.5) so the reservation is a true upper bound.
 
-Code: `backend/services/chat_executor_turn_admission.py::maximum_provider_turn_microusd`
+Code: `backend/services/chat_executor/turn_admission.py::maximum_provider_turn_microusd`
 
 ## All historical routes keep a provider mapping
 
@@ -326,7 +326,7 @@ The free DeepSeek V4.1 Flash route for signed-in users is billed to the Hugging 
 
 The free DeepSeek route is bounded by the Hugging Face organization's Inference Providers spending limit, so sponsored and user-billed HF routes reserve nothing from the application spend cap at turn admission.
 
-Code: `backend/chat_configuration/settings.py::ChatModelSettings`, `backend/services/chat_executor_turn_admission.py::maximum_provider_turn_microusd`
+Code: `backend/chat_configuration/settings.py::ChatModelSettings`, `backend/services/chat_executor/turn_admission.py::maximum_provider_turn_microusd`
 
 ## Luna failover replays once on the sponsored route and reports only Luna's errors
 

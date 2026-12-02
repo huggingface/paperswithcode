@@ -201,7 +201,7 @@ class ChatExternalExecutorWorkspaceManager:
         executor_runtime = None
         acquisition = owner._acquisition_coordinator()
         if settings.chat_executor_remote_transport_enabled:
-            from backend.services.chat_executor_runtime import ChatExecutorRuntime
+            from backend.services.chat_executor.runtime import ChatExecutorRuntime
 
             executor_runtime = ChatExecutorRuntime(
                 settings, session_factory=owner.session_factory

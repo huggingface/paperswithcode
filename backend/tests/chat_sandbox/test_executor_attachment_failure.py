@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 
-from backend.services.chat_executor_runtime import ChatExecutorRuntime
+from backend.services.chat_executor.runtime import ChatExecutorRuntime
 from backend.services.chat_sandbox_provider import SandboxError
 
 
@@ -44,7 +44,7 @@ def test_attachment_failure_settles_claim_and_keeps_cancellation(monkeypatch, er
         aclose=AsyncMock(),
     )
     monkeypatch.setattr(
-        "backend.services.chat_executor_runtime._RegistryBackedExecutorChannel",
+        "backend.services.chat_executor.runtime._RegistryBackedExecutorChannel",
         lambda *args, **kwargs: channel,
     )
     expected = (
