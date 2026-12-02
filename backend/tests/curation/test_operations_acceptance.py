@@ -11,11 +11,11 @@ from backend.models.database import (
     AutonomousOperatorState,
     ChatReliabilityBaseline,
 )
-from backend.services.autonomous_acceptance_service import (
+from backend.services.autonomous.acceptance import (
     AcceptanceNotReady,
     AutonomousAcceptanceService,
 )
-from backend.services.autonomous_capabilities import CAPABILITY_MANIFESTS
+from backend.services.autonomous.capabilities import CAPABILITY_MANIFESTS
 from backend.services.autonomous_operations_repository import (
     AutonomousOperationsRepository,
     Operator,

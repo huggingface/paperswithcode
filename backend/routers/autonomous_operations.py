@@ -17,7 +17,7 @@ from backend.models.operations import (
     AutonomousOperationsResponse,
     AutonomousOperatorStateRequest,
 )
-from backend.services.autonomous_acceptance_service import (
+from backend.services.autonomous.acceptance import (
     AcceptanceNotReady,
     AcceptanceReadiness,
     AutonomousAcceptanceService,

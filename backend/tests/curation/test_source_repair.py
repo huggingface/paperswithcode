@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from backend.services.autonomous_capabilities import Capability
+from backend.services.autonomous.capabilities import Capability
 from backend.models.database import AutonomousReleaseConsumption
 from backend.services.autonomous_operations_repository import (
     ManualModeEnabled,
@@ -41,11 +41,11 @@ from deploy.install_deploy_tools import (
     autonomous_release_wrapper,
     autonomous_sudoers,
 )
-from backend.services.autonomous_release_service import (
+from backend.services.autonomous.release import (
     AutonomousReleaseService,
     ReleaseVerificationError,
 )
-from backend.services.autonomous_source_repair import (
+from backend.services.autonomous.source_repair import (
     AutonomousSourceRepairService,
     CandidatePolicyError,
     CheckOutcome,

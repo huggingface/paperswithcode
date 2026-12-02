@@ -18,7 +18,7 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.autonomous_submission_service import AutonomousSubmissionService
+from backend.services.autonomous.submissions import AutonomousSubmissionService
 from backend.services.catalog_mutation_service import json_safe
 from backend.services.pending_edits.service import PendingEditService
 from backend.services.pending_edits.snapshots import PendingEditSnapshotService

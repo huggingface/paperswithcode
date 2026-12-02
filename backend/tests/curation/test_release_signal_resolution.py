@@ -34,7 +34,7 @@ from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.curation.autonomy import curation_primary_authorization
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     CAPABILITY_RESOURCE_KINDS,
     Capability,
     ResourceKind,

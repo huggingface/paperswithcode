@@ -16,7 +16,7 @@ from backend.models.database import (
     PaperCurationJob,
     TrendingModelCandidate,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     AutonomousCapabilityDenied,
     Capability,
     ResourceKind,
@@ -27,7 +27,7 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.policy import AutonomousPolicy
 
 
 def curation_run_context(row: PaperCurationJob) -> RunContext:

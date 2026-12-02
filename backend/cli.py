@@ -28,8 +28,8 @@ from backend.cli_papers import (
 )
 from backend.cli_submissions import register_submission_commands
 from backend.database.connection import db_manager
-from backend.services.autonomous_capabilities import CAPABILITY_MANIFESTS
-from backend.services.autonomous_codex_runner import (
+from backend.services.autonomous.capabilities import CAPABILITY_MANIFESTS
+from backend.services.autonomous.codex_runner import (
     CodexRequest,
     codex_result_schema,
     run_codex,

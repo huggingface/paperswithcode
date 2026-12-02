@@ -8,7 +8,7 @@ import httpx
 
 from backend.config import Settings, get_settings
 from backend.database.connection import db_manager
-from backend.services.autonomous_alert_service import (
+from backend.services.autonomous.alerts import (
     AutonomousAlert,
     AutonomousAlertService,
 )

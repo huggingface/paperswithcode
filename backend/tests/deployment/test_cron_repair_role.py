@@ -19,7 +19,7 @@ from sqlalchemy.engine import make_url
 
 import deploy.configure_db_roles as configure_db_roles
 import deploy.cron_launcher as cron_launcher
-from backend.services.autonomous_cron_operator import (
+from backend.services.autonomous.cron_operator import (
     _SAFE_SOURCE_REPAIRS,
     build_cron_repair_contracts,
 )

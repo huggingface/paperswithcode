@@ -23,7 +23,7 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     CAPABILITY_RESOURCE_KINDS,
     AutonomousCapabilityDenied,
     Capability,

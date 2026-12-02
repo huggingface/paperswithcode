@@ -25,7 +25,7 @@ from backend.models.database import (
     AutonomousSubmissionClaim,
     PendingPaperEdit,
 )
-from backend.services.autonomous_capabilities import HUMAN_ONLY_EDIT_TYPES
+from backend.services.autonomous.capabilities import HUMAN_ONLY_EDIT_TYPES
 from backend.services.autonomous_operations_repository import Operator, RunContext
 from backend.services.autonomous_operations_repository import (
     AutonomousOperationsRepository,
@@ -302,8 +302,8 @@ class AutonomousSubmissionService:
         runner=None,
     ) -> list[ReviewedSubmission]:
         """Review one claimed batch through Task 3's attested Luna/medium path."""
-        from backend.services.autonomous_capabilities import Capability
-        from backend.services.autonomous_codex_runner import (
+        from backend.services.autonomous.capabilities import Capability
+        from backend.services.autonomous.codex_runner import (
             CodexRequest,
             EvidenceRef,
             codex_result_schema,

@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     AuthorizationDecision,
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_codex_runner import ProposedAction
-from backend.services.autonomous_cron_operator import (
+from backend.services.autonomous.codex_runner import ProposedAction
+from backend.services.autonomous.cron_operator import (
     AutonomousCronOperator,
     CronCandidateEditor,
     CronCandidateReviewer,
@@ -32,9 +32,9 @@ from backend.services.autonomous_operations_repository import (
     OperatorDisabled,
     RunContext,
 )
-from backend.services.autonomous_release_service import ReleaseVerificationError
-from backend.services.autonomous_source_repair import RepairCandidate
-from backend.services.autonomous_source_repair import (
+from backend.services.autonomous.release import ReleaseVerificationError
+from backend.services.autonomous.source_repair import RepairCandidate
+from backend.services.autonomous.source_repair import (
     CheckOutcome,
     ReviewBundle,
 )
@@ -203,7 +203,7 @@ def test_retrier_routes_exact_run_and_job_through_privileged_broker(monkeypatch)
         executed.update({"argv": argv, **kwargs})
         return type("Result", (), {"returncode": 0})()
 
-    monkeypatch.setattr("backend.services.autonomous_cron_operator.subprocess.run", run)
+    monkeypatch.setattr("backend.services.autonomous.cron_operator.subprocess.run", run)
 
     assert PwcCronRetrier(run_id)("calculate_trending_scores") == 0
     assert executed["argv"] == [

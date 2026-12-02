@@ -6,7 +6,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     CAPABILITY_MANIFESTS,
     CAPABILITY_RESOURCE_KINDS,
     AuthorizationDecision,

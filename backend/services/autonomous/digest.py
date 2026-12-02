@@ -21,7 +21,7 @@ from backend.models.database import (
     AutonomousRun,
     PendingPaperEdit,
 )
-from backend.services.autonomous_capabilities import HUMAN_ONLY_EDIT_TYPES
+from backend.services.autonomous.capabilities import HUMAN_ONLY_EDIT_TYPES
 from backend.services.autonomous_operations_repository import (
     AutonomousOperationsRepository,
     Operator,

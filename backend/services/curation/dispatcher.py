@@ -22,7 +22,7 @@ from backend.models.database import (
     PaperCurationWorkflow,
     TrendingModelCandidate,
 )
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
 from backend.services.curation.autonomy import authorize_curation_launch
 from backend.services.curation.job_policy import (
     ACTIVE_STATUSES,
