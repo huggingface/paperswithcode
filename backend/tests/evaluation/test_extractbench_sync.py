@@ -26,8 +26,8 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.extractbench_sync_service import (
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.extractbench import (
     BOARD,
     EXCLUDED_PROVIDERS,
     EXTRACTBENCH_CSV_URL,
@@ -39,9 +39,9 @@ from backend.services.extractbench_sync_service import (
     leaderboard_entries,
     parse_extractbench_leaderboard,
 )
-from backend.services.leaderboard_sync_catalog import ModelIdentity
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
 

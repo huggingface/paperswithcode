@@ -29,9 +29,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import jevbench_sync_service as service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.jevbench_sync_service import (
+from backend.services.leaderboard_sync import jevbench as service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.jevbench import (
     BOARD,
     JEVBENCH_API_URL,
     METRIC_NAME,
@@ -39,7 +39,7 @@ from backend.services.jevbench_sync_service import (
     fetch_jevbench,
     parse_jevbench,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 
 
 @compiles(BigInteger, "sqlite")

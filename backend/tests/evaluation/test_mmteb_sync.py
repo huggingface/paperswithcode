@@ -15,14 +15,14 @@ from backend.models.database import (
     Paper,
     PaperHfArtifact,
 )
-from backend.services import mmteb_sync_service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.leaderboard_model_matching_service import MatchedModel
-from backend.services.live_leaderboard_sync import (
+from backend.services.leaderboard_sync import mmteb as mmteb_sync_service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.model_matching import MatchedModel
+from backend.services.leaderboard_sync.engine import (
     LeaderboardEntry,
     LiveLeaderboardSyncService,
 )
-from backend.services.mmteb_sync_service import (
+from backend.services.leaderboard_sync.mmteb import (
     BENCHMARK_NAME,
     BOARD,
     MMTEB_API_URL,

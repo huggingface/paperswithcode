@@ -44,7 +44,7 @@ from backend.services.curation_thumbnail_queue_service import (
     serialize_thumbnail,
 )
 from backend.services.evaluation_service import RankScopes
-from backend.services.leaderboard_sync_ownership import is_sync_managed
+from backend.services.leaderboard_sync.ownership import is_sync_managed
 from backend.services.model_release_signal_service import (
     ReleaseSignalResolutionService,
 )

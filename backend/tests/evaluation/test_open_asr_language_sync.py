@@ -3,15 +3,15 @@
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services import open_asr_language_sync_service as lang
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.open_asr_board import (
+from backend.services.leaderboard_sync import open_asr_language as lang
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.open_asr_board import (
     ENGLISH_BOARD,
     LANGUAGE_BOARDS_BY_SLUG,
     _run_board,
     language_resolver,
 )
-from backend.services.open_asr_sync_service import (
+from backend.services.leaderboard_sync.open_asr import (
     SPACE_APP_URL,
     SPACE_SOURCE_URL,
     OpenAsrEntry,
@@ -113,7 +113,7 @@ def test_fetch_requests_each_language_average_view():
 
 
 def test_fetch_languages_builds_one_board_per_language(monkeypatch):
-    from backend.services import open_asr_board
+    from backend.services.leaderboard_sync import open_asr_board
 
     parsed = lang.parse_language_table(_table(), label=HINDI)
     monkeypatch.setattr(

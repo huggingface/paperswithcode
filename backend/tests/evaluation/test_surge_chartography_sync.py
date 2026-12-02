@@ -27,9 +27,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import surge_chartography_sync_service as service
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.surge_chartography_sync_service import (
+from backend.services.leaderboard_sync import surge_chartography as service
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.surge_chartography import (
     BOARD,
     METRIC_NAME,
     MODEL_IDENTITIES,

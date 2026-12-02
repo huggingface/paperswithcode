@@ -30,14 +30,14 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import carbon_board_syncs as boards
-from backend.services.carbon_board_identities import IDENTITIES
-from backend.services.leaderboard_model_matching_service import (
+from backend.services.leaderboard_sync import boards
+from backend.services.leaderboard_sync.board_identities import IDENTITIES
+from backend.services.leaderboard_sync.model_matching import (
     family_lab,
     link_owner,
     vendor_label_model,
 )
-from backend.services.live_leaderboard_sync import (
+from backend.services.leaderboard_sync.engine import (
     LeaderboardEntry,
     LiveLeaderboard,
     LiveLeaderboardSyncService,

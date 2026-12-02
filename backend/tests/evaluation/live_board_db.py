@@ -22,7 +22,7 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboard
+from backend.services.leaderboard_sync.engine import LiveLeaderboard
 
 TASK_ID = 13
 DATASET_ID = 1695

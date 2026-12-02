@@ -18,7 +18,7 @@ from backend.services.external_resource_service import (
     ExternalResourceInput,
     ExternalResourceService,
 )
-from backend.services.open_tts_sync_service import (
+from backend.services.leaderboard_sync.open_tts import (
     ALL_LANGUAGE_DATASET_SLUG,
     CORE_LANGUAGES,
     DATASET_SLUG,

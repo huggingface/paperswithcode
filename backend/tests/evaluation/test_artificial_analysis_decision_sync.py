@@ -6,12 +6,12 @@ from dataclasses import replace
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services import artificial_analysis_decision_sync_service as decision
-from backend.services.artificial_analysis_sync_service import PaperIdentity
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.leaderboard_sync_catalog import ModelIdentity
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync import artificial_analysis_decision as decision
+from backend.services.leaderboard_sync.artificial_analysis import PaperIdentity
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.live_board_db import (
     board_session,
     legacy_row,
