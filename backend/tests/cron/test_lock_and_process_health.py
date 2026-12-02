@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 
-from backend.services.cron_health import (
+from backend.services.cron.health import (
     evaluate_job_health,
 )
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.registry import get_cron_job
 
 
 def _job(job_id: str):

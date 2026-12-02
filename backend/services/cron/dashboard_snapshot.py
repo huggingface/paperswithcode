@@ -15,8 +15,8 @@ from typing import Any
 from backend.config import get_settings
 from backend.services.autonomous_cron_probe import AutonomousCronProbe
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601
-from backend.services.cron_health import build_cron_dashboard
-from backend.services.cron_registry import CronJobDefinition
+from backend.services.cron.health import build_cron_dashboard
+from backend.services.cron.registry import CronJobDefinition
 
 logger = logging.getLogger(__name__)
 

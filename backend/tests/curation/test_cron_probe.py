@@ -6,8 +6,8 @@ from backend.services.autonomous_cron_probe import (
     AutonomousCronProbe,
     FindingState,
 )
-from backend.services.cron_registry import get_cron_job
-from backend.services.cron_dashboard_snapshot_service import (
+from backend.services.cron.registry import get_cron_job
+from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotService,
 )
 

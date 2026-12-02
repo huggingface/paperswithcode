@@ -2,7 +2,7 @@ from argparse import Namespace
 from types import SimpleNamespace
 
 from backend import cli
-from backend.services import cron_token_probe
+from backend.services.cron import token_probe as cron_token_probe
 
 
 def dashboard(status="healthy"):

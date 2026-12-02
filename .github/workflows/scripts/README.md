@@ -701,7 +701,7 @@ content-changed latest papers to the protected TEI endpoint. It validates and
 upserts normalized vectors into the active generation in bounded batches. The
 production environment supplies the endpoint URL and `PWC_HF_TOKEN`.
 
-A job that sets `failure_alert_after` in `backend/services/cron_registry.py`
+A job that sets `failure_alert_after` in `backend/services/cron/registry.py`
 shows a failure alert on the admin CRON dashboard, and is listed under its
 critical issues, once that many consecutive launcher exits failed.
 `refresh_paper_embeddings` opts in after 3 failures. The threshold counts exits

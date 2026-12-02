@@ -10,8 +10,8 @@ from unittest.mock import patch
 import pytest
 
 from backend.services.cron import log_parser
-from backend.services.cron_health import evaluate_job_health
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import evaluate_job_health
+from backend.services.cron.registry import get_cron_job
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]

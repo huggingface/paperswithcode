@@ -38,7 +38,7 @@ from backend.services.autonomous_source_repair import (
     CheckOutcome,
     ReviewBundle,
 )
-from backend.services.cron_registry import list_cron_jobs
+from backend.services.cron.registry import list_cron_jobs
 from deploy.cron_launcher import COMMANDS
 from deploy.autonomous_cron_retry_bridge import SAFE_JOBS as BROKER_SAFE_JOBS
 

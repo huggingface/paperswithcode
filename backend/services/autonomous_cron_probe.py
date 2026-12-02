@@ -15,7 +15,7 @@ from backend.services.cron.findings import (
     _iso,
     build_job_findings,
 )
-from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from backend.services.cron.registry import CronJobDefinition, list_cron_jobs
 
 __all__ = [
     "AutonomousCronProbe",

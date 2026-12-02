@@ -44,7 +44,7 @@ from backend.services.autonomous_source_repair import (
     ReviewBundle,
     ReviewDecision,
 )
-from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from backend.services.cron.registry import CronJobDefinition, list_cron_jobs
 from deploy.autonomous_cron_retry_bridge import SAFE_JOBS
 from deploy.cron_launcher import (
     COMMANDS,
@@ -289,7 +289,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "link_methods_by_references": ("backend/services/paper_method_link_service.py",),
     "backfill_method_keywords": ("backend/services/method_backfill_service.py",),
     "backfill_method_references": (
-        "backend/services/cron_token_probe.py",
+        "backend/services/cron/token_probe.py",
         "backend/services/method_backfill_service.py",
         "backend/services/openalex_reference_service.py",
     ),

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from backend.services.cron import evidence, output_policies
-from backend.services.cron_artifact_health import enrichment_snapshot_metrics
+from backend.services.cron.artifact_health import enrichment_snapshot_metrics
 
 
 def test_mirror_counts_served_cache_not_render_scratch(tmp_path, monkeypatch):

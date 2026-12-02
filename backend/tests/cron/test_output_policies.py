@@ -3,8 +3,8 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from backend.services.cron_health import WORK_METRICS_PROVIDERS, evaluate_job_health
-from backend.services.cron_registry import get_cron_job, list_cron_jobs
+from backend.services.cron.health import WORK_METRICS_PROVIDERS, evaluate_job_health
+from backend.services.cron.registry import get_cron_job, list_cron_jobs
 
 
 def _job_with_alias(job_id: str):

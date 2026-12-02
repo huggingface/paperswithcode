@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.services.cron_registry import (
+from backend.services.cron.registry import (
     CronJobDefinition,
     SchedulePolicy,
     get_cron_job,

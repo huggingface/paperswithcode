@@ -472,7 +472,7 @@ def test_http_error_retains_rejection_details_and_retry_headers(monkeypatch):
 
 
 def test_cron_outreach_contract_is_consistent():
-    from backend.services.cron_registry import get_cron_job
+    from backend.services.cron.registry import get_cron_job
     from deploy.cron_launcher import COMMANDS
     from deploy.cron_schedules import TIMERS
 

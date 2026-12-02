@@ -6,9 +6,9 @@ import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from backend.services import cron_health
-from backend.services.cron_health import evaluate_job_health, fetch_launcher_history
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron import health as cron_health
+from backend.services.cron.health import evaluate_job_health, fetch_launcher_history
+from backend.services.cron.registry import get_cron_job
 
 NOW = datetime(2026, 10, 17, 12, 0, tzinfo=timezone.utc)
 SYSTEMD_OK = {

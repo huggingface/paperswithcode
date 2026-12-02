@@ -30,7 +30,7 @@ from backend.services.cron.output_policies import (
     OutputPolicy,
 )
 from backend.services.cron.timestamps import minutes_since, to_iso8601, utcnow
-from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from backend.services.cron.registry import CronJobDefinition, list_cron_jobs
 
 PlaneVerdict = tuple[str, List[str], List[str]]
 

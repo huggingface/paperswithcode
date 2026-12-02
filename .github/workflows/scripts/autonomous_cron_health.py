@@ -44,7 +44,7 @@ from backend.services.autonomous_policy import AutonomousPolicy
 from backend.services.autonomous_digest_service import AutonomousDigestService
 from backend.services.autonomous_release_service import AutonomousReleaseService
 from backend.services.autonomous_source_repair import AutonomousSourceRepairService
-from backend.services.cron_dashboard_snapshot_service import (
+from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotService,
 )
 
