@@ -23,7 +23,7 @@ from backend.models.database import (
     ChatSandboxComputeInterval,
     ChatTurnLatency,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.utils.time import as_utc
 
 logger = logging.getLogger(__name__)

@@ -30,7 +30,7 @@ from backend.services.chat_sandbox_pool_coordinator import (
 from backend.services.chat_sandbox_pool_repository import (
     ChatSandboxPoolRepository,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox_worker_transport import (
     BlankStartupMetrics,
     ChatSandboxWorkerTransport,

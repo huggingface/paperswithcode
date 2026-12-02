@@ -27,7 +27,7 @@ from backend.services.chat_provider_gateway.lifecycle import (
     offered_tool_inventory as _offered_tool_inventory,
 )
 from backend.config import Settings
-from backend.services.hf_inference_billing_service import (
+from backend.services.chat_spend.hf_inference_billing import (
     HfInferenceCredential,
     encrypt_credential,
     encrypt_token,

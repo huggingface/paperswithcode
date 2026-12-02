@@ -768,7 +768,7 @@ class OpenRouterUserBudgetService:
         finally:
             if owns_client:
                 await active.aclose()
-        from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+        from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
         from backend.services.chat_turn_admission import ChatTurnAdmissionService
 
         turn_reservations_reconciled = 0

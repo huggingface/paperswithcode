@@ -17,12 +17,12 @@ import backend.chat_gateway_app as gateway
 from backend.config import Settings
 from backend.models.database import ChatOpenRouterProviderCall
 from backend.services.chat_capability_service import CapabilityError
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     OpenAIBudgetExhausted,
     OpenAILimitExceeded,
 )
 from backend.services.chat_provider_gateway import ledgers, lifecycle
-from backend.services.openrouter_user_budget_service import opaque_owner
+from backend.services.chat_spend.openrouter_user_budget import opaque_owner
 
 REAL_ASYNC_CLIENT = httpx.AsyncClient
 
@@ -771,7 +771,7 @@ def test_messages_funded_transport_failure_marks_cost_unknown(messages_harness):
 def test_messages_funded_budget_outage_rejects_before_reservation(
     messages_harness, monkeypatch
 ):
-    from backend.services.openrouter_budget_service import (
+    from backend.services.chat_spend.openrouter_budget import (
         OpenRouterBudgetUnavailable,
     )
 

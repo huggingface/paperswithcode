@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from backend.config import Settings
 from backend.services.chat_sandbox_capacity_repository import lock_capacity
 from backend.services.chat_sandbox_provider import SandboxProvider
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox_state_repository import (
     ChatSandboxStateRepository,
     IdleLeaseCandidate,

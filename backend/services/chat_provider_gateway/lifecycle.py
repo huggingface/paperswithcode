@@ -48,7 +48,7 @@ from backend.services.chat_capability_service import (
     ChatCapabilityService,
 )
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     MAX_REQUEST_BYTES as MAX_OPENAI_REQUEST_BYTES,
 )
 from backend.services.chat_tracing_service import start_provider_request_trace

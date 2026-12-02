@@ -22,7 +22,7 @@ from backend.models.database import (
     ChatOpenRouterCredentialAudit,
     ChatTurnCapability,
 )
-from backend.services.openrouter_user_budget_service import opaque_owner
+from backend.services.chat_spend.openrouter_user_budget import opaque_owner
 
 logger = logging.getLogger(__name__)
 OPENROUTER_CURRENT_KEY_URL = "https://openrouter.ai/api/v1/key"

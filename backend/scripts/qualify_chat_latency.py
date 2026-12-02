@@ -19,7 +19,7 @@ from backend.routers.auth import _encode_legacy_session
 from backend.scripts.qualify_chat_sandbox import settings_for_release
 from backend.scripts.staging_qualification_http import client as staging_client
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.hf_inference_billing_service import COOKIE_NAME, encrypt_token
+from backend.services.chat_spend.hf_inference_billing import COOKIE_NAME, encrypt_token
 
 CONFIRMATION = "QUALIFY_STAGING_CHAT_LATENCY"
 PROMPT = "Reply with one concise acknowledgement."

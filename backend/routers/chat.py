@@ -91,7 +91,7 @@ from backend.services.chat_sandbox_service import (
     SandboxCleanupUnverified,
     SandboxSessionManager,
 )
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     chat_sandbox_spend_available,
     chat_sandbox_spend_status,
 )
@@ -119,18 +119,18 @@ from backend.services.chat_web_search_service import (
     ChatWebSearchBudgetService,
     web_search_available,
 )
-from backend.services.chat_openai_budget_service import ChatOpenAIBudgetService
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openai_budget import ChatOpenAIBudgetService
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetUnavailable,
     openrouter_budget_status,
 )
-from backend.services.openrouter_byok_service import (
+from backend.services.chat_spend.openrouter_byok import (
     OpenRouterBYOKService,
     OpenRouterCredentialError,
     OpenRouterCredentialUnavailable,
 )
 from backend.utils.csrf import has_valid_non_cookie_admin_credential
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterUserBudgetService,
 )
 from backend.utils.auth import require_admin, require_user
