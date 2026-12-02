@@ -8,13 +8,13 @@ from types import SimpleNamespace
 from backend.chat_sandbox_worker.protocol import encode_frame
 from backend.config import Settings
 from backend.services import chat_turn_runner
-from backend.services.chat_sandbox_acquisition_coordinator import LeaseReused
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.acquisition_coordinator import LeaseReused
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     WorkerClaim,
 )
-from backend.services.chat_sandbox_turn_coordinator import ChatSandboxTurnRequest
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.turn_coordinator import ChatSandboxTurnRequest
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     RunningWorker,
     WorkerCancelStatus,

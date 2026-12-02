@@ -7,7 +7,7 @@ from collections.abc import Callable
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_sandbox_capacity_repository import lock_capacity
+from backend.services.chat_sandbox.capacity_repository import lock_capacity
 from backend.services.chat_sandbox_spend_service import (
     ChatComputeDisabled,
     ChatSandboxSpendService,

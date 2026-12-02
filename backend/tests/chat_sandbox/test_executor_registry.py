@@ -42,7 +42,7 @@ from backend.services.chat_executor_runtime import (
     ChatExecutorRuntime,
     executor_environment_generation,
 )
-from backend.services.chat_sandbox_provider import SandboxError
+from backend.services.chat_sandbox.provider import SandboxError
 from backend.services.chat_executor_admission import (
     AdmissionManifest,
     AdmissionSigningKey,

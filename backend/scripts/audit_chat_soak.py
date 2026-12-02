@@ -25,7 +25,7 @@ from backend.models.database import (
 from backend.scripts.qualify_chat_sandbox import settings_for_release
 from backend.services.chat_latency_service import ChatLatencyService
 from backend.services.chat_operational_alert_service import RUNTIME_FAILURE_PATTERNS
-from backend.services.chat_sandbox_service import SandboxSessionManager
+from backend.services.chat_sandbox.service import SandboxSessionManager
 from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
 from backend.services.openrouter_budget_service import (
     OpenRouterBudgetUnavailable,

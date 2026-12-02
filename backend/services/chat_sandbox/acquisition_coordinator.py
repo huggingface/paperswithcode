@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from backend.config import Settings
 from backend.models.database import ChatTurnLatency
 from backend.chat_sandbox_worker.mcp_app_registry import egress_policy_digest
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     CapacityUnavailable,
     ChatSandboxCapacityRepository,
     EvictionRequired,
@@ -28,11 +28,11 @@ from backend.services.chat_sandbox_capacity_repository import (
     StartAcquired,
     WaitForLease,
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_pool_coordinator import ChatSandboxPoolCoordinator
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.pool_coordinator import ChatSandboxPoolCoordinator
+from backend.services.chat_sandbox.provider import (
     ExecutorLaunchBundle,
     SandboxError,
     SandboxLaunchMode,
@@ -45,11 +45,11 @@ from backend.services.chat_sandbox_spend_service import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     StartClaim,
 )
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 type AcquisitionLabel = Literal[
     "pool_hit",

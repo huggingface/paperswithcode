@@ -14,7 +14,7 @@ from backend.services.chat_external_worker_registry import (
     ExternalWorkerClaim,
     StaleWorkerClaim,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorExecutionLost,
     ExecutorExecutionResult,
     ExecutorReadResult,

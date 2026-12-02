@@ -35,11 +35,11 @@ from backend.services.chat_executor_admission import (
 from backend.services.chat_executor_registry import ChatExecutorRegistry, WorkspaceClaim
 from backend.services.chat_executor_transport_circuit import ExecutorTransportCircuit
 from backend.services.chat_external_executor_workspace import ExternalExecutorWorkspace
-from backend.services.chat_sandbox_executor_channel import (
+from backend.services.chat_sandbox.executor_channel import (
     ExecutorAttachment,
     PersistentSandboxExecutorChannel,
 )
-from backend.services.chat_sandbox_provider import ExecutorLaunchBundle, SandboxError
+from backend.services.chat_sandbox.provider import ExecutorLaunchBundle, SandboxError
 from backend.services.chat_turn_job_repository import TurnLeaseClaim
 
 SessionFactory = Callable[[], Session]

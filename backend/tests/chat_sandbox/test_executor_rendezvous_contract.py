@@ -18,7 +18,7 @@ from backend.services.chat_executor_admission import (
     AdmissionSigningKey,
     sign_admission,
 )
-from backend.services.chat_sandbox_provider import ExecutorLaunchBundle, SandboxError
+from backend.services.chat_sandbox.provider import ExecutorLaunchBundle, SandboxError
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 
@@ -56,7 +56,7 @@ def test_publishing_builds_locked_binary_and_sandbox_start_has_no_installs() -> 
     publisher = (
         REPOSITORY / "backend/chat_sandbox_worker/publish_image.py"
     ).read_text()
-    provider = (REPOSITORY / "backend/services/chat_sandbox_provider.py").read_text()
+    provider = (REPOSITORY / "backend/services/chat_sandbox/provider.py").read_text()
     environment = (REPOSITORY / "executor_transport/src/bin/environment.rs").read_text()
     assert '"build",\n            "--locked",\n            "--release"' in publisher
     assert '"--target",\n            "x86_64-unknown-linux-musl"' in publisher

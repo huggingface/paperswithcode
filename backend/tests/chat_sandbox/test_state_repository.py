@@ -9,12 +9,12 @@ import pytest
 
 from backend.config import Settings
 from backend.models.database import ChatSandboxLease
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseStateClaim,
     LeaseUnavailable,

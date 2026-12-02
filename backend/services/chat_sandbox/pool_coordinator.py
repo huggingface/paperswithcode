@@ -10,45 +10,45 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
-from backend.services.chat_sandbox_pool_acquisition_coordinator import (
+from backend.services.chat_sandbox.pool_acquisition_coordinator import (
     ChatSandboxPoolAcquisitionCoordinator,
 )
-from backend.services.chat_sandbox_pool_creation_coordinator import (
+from backend.services.chat_sandbox.pool_creation_coordinator import (
     ChatSandboxPoolCreationCoordinator,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     POOL_LOCAL_HEALTH_MAX_AGE_SECONDS as POOL_LOCAL_HEALTH_MAX_AGE_SECONDS,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     POOL_MAINTENANCE_BATCH_SIZE as POOL_MAINTENANCE_BATCH_SIZE,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     POOL_MAINTENANCE_LOCK_NAME as POOL_MAINTENANCE_LOCK_NAME,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     POOL_TERMINAL_RETENTION_DAYS as POOL_TERMINAL_RETENTION_DAYS,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     ChatSandboxPoolMaintenanceCoordinator,
     PoolMaintenanceResult,
     lock_pool_maintenance,
 )
-from backend.services.chat_sandbox_pool_policy import (
+from backend.services.chat_sandbox.pool_policy import (
     POOL_TERMINATION_MAX_CONCURRENCY as POOL_TERMINATION_MAX_CONCURRENCY,
 )
-from backend.services.chat_sandbox_pool_policy import ChatSandboxPoolPolicy
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_policy import ChatSandboxPoolPolicy
+from backend.services.chat_sandbox.pool_repository import (
     ChatSandboxPoolRepository,
     PoolTerminationClaim,
 )
-from backend.services.chat_sandbox_provider import SandboxProvider
+from backend.services.chat_sandbox.provider import SandboxProvider
 from backend.services.chat_sandbox_spend_service import (
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 SessionFactory = Callable[[], Session]
 SpendFactory = Callable[[Session], ChatSandboxSpendService]

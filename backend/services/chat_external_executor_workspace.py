@@ -16,27 +16,27 @@ from sqlalchemy.orm import Session
 
 from backend.chat_sandbox_worker.executor_protocol import ProtocolError
 from backend.config import Settings
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import (
     ChatSandboxAcquisitionCoordinator,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorContext,
     ExecutorTransportError,
     PersistentExecutorChannel,
     SandboxExecutorClient,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     SandboxError,
     SandboxLaunchMode,
     SandboxProvider,
 )
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseUnavailable,
     WorkerClaim,
@@ -189,7 +189,7 @@ class ChatExternalExecutorWorkspaceManager:
         provider: SandboxProvider,
         executor: SandboxExecutorClient,
     ) -> ChatExternalExecutorWorkspaceManager:
-        from backend.services.chat_sandbox_service import SandboxSessionManager
+        from backend.services.chat_sandbox.service import SandboxSessionManager
         from backend.services.chat_durable_lifecycle_observer import (
             durable_lifecycle_observer,
         )

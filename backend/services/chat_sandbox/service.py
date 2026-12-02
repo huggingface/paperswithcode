@@ -18,41 +18,41 @@ from backend.chat_sandbox_worker.contract import MODAL_APP_NAME
 from backend.config import Settings
 from backend.database.connection import db_manager
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import (
     ChatSandboxAcquisitionCoordinator,
     LegacyEnsureReadyResult,
     legacy_ensure_ready_result,
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     SandboxCleanupUnverified as SandboxCleanupUnverified,  # noqa: PLC0414
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_pool_coordinator import (
+from backend.services.chat_sandbox.pool_coordinator import (
     ChatSandboxPoolCoordinator,
     PoolMaintenanceResult,
     lock_pool_maintenance,
 )
-from backend.services.chat_sandbox_pool_repository import ChatSandboxPoolRepository
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.pool_repository import ChatSandboxPoolRepository
+from backend.services.chat_sandbox.provider import (
     ModalSandboxProviderAdapter,
     SandboxError,
     SandboxProvider,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     resolve_modal_image as _resolve_modal_image,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     sandbox_environment as _sandbox_environment,
 )
 from backend.services.chat_sandbox_spend_alert_dispatcher import (
@@ -71,19 +71,19 @@ from backend.services.chat_sandbox_spend_reporter import (
     ModalProviderSpendReporter,
     ProviderSpendReporter,
 )
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.state_repository import (
     WorkerClaim as WorkerClaim,  # noqa: PLC0414
 )
-from backend.services.chat_sandbox_turn_coordinator import (
+from backend.services.chat_sandbox.turn_coordinator import (
     ChatSandboxTurnCoordinator,
     ChatSandboxTurnRequest,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     WorkerCancelStatus,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     RunningWorker as RunningWorker,  # noqa: PLC0414
 )
 

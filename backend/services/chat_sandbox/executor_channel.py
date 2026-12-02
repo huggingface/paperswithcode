@@ -16,7 +16,7 @@ from backend.chat_sandbox_worker.executor_protocol import (
     validate_remote_exec_request,
     validate_remote_read_request,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorContext,
     ExecutorExecutionResult,
     ExecutorReadResult,

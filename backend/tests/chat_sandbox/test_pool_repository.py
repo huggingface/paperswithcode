@@ -24,7 +24,7 @@ from backend.services.chat_sandbox_spend_service import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_repository import (
     BlankPoolCandidate,
     BlankPoolClaim,
     ChatSandboxPoolRepository,

@@ -18,7 +18,7 @@ from backend.chat_sandbox_worker.mcp_app_registry import (
     egress_policy_digest,
 )
 from backend.models.database import ChatSandboxLease, ChatSandboxPool
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseStateClaim,
     StartClaim,

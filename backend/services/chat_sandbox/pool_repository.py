@@ -25,7 +25,7 @@ from backend.models.database import (
     ChatSandboxPool,
 )
 
-from backend.services.chat_sandbox_pricing import (
+from backend.services.chat_sandbox.pricing import (
     MODAL_CPU_USD_PER_CORE_SECOND as MODAL_CPU_USD_PER_CORE_SECOND,
     MODAL_MEMORY_USD_PER_GIB_SECOND as MODAL_MEMORY_USD_PER_GIB_SECOND,
 )

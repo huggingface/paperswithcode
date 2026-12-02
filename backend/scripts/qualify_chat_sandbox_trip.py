@@ -33,7 +33,7 @@ from backend.scripts.qualify_chat_sandbox import (
     settings_for_release,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxSessionManager,
     create_isolated_sandbox,
 )

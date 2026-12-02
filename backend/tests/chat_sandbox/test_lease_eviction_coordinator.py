@@ -18,15 +18,15 @@ from backend.models.database import (
     ChatSandboxLease,
     ChatSession,
 )
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
     LeaseEvictionOutcome,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     SessionControl,
 )
@@ -340,7 +340,7 @@ def test_snapshot_failure_is_recoverable_and_does_not_block_termination(
     failure_stage, caplog
 ):
     caplog.set_level(
-        "WARNING", logger="backend.services.chat_sandbox_lease_eviction_coordinator"
+        "WARNING", logger="backend.services.chat_sandbox.lease_eviction_coordinator"
     )
     harness = _Harness(_settings(chat_workspace_snapshots_enabled=True))
     if failure_stage == "save":

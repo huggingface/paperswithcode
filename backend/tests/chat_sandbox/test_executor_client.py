@@ -21,7 +21,7 @@ from backend.chat_sandbox_worker.executor_protocol import (
     decode_request,
     encode_response,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     MAX_EXECUTOR_RESPONSE_FRAMES,
     ExecutorContext,
     ExecutorExecutionLost,
@@ -828,7 +828,7 @@ def test_exec_resumable_excludes_invalid_attach_frame_from_lost_prefix(failure):
 
 def test_exec_resumable_bounds_aggregate_frames_across_losses(monkeypatch):
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_executor.MAX_EXECUTOR_RESPONSE_FRAMES", 3
+        "backend.services.chat_sandbox.executor.MAX_EXECUTOR_RESPONSE_FRAMES", 3
     )
     request_ids = iter(["exec-request", "attach-request"])
 
@@ -913,7 +913,7 @@ def test_exec_resumable_bounds_aggregate_bytes_across_losses(monkeypatch):
         len(encode_response(frame)) for frame in attach_frames
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_executor.MAX_EXECUTOR_RESPONSE_BYTES",
+        "backend.services.chat_sandbox.executor.MAX_EXECUTOR_RESPONSE_BYTES",
         (first_bytes + total_bytes) // 2,
     )
     client = SandboxExecutorClient(

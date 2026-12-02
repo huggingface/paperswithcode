@@ -1141,7 +1141,7 @@ def test_high_level_stale_boundary_catches_all_ownership_rejections_exactly_once
         QUALIFIED_OWNERSHIP_REJECTIONS,
         QualificationStaleFenceBoundary,
     )
-    from backend.services.chat_sandbox_state_repository import (
+    from backend.services.chat_sandbox.state_repository import (
         LeaseUnavailable,
         WorkerGenerationUnavailable,
     )
