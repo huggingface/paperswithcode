@@ -12,8 +12,8 @@ from backend.services.curation.callback_verification import CurationCallbackVeri
 from backend.services.curation.scheduled_policy import CurationScheduledPolicy
 from backend.services.evaluation_service import EvaluationService
 from backend.services.external_page_markdown_service import web_markdown_pending
-from backend.services.paper_association_service import PaperAssociationService
-from backend.services.paper_curation_jobs import (
+from backend.services.papers.association import PaperAssociationService
+from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

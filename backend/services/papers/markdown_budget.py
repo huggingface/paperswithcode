@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import Any, Iterable, Literal
 
-from backend.services.paper_markdown_job_profile import (
+from backend.services.papers.markdown_job_profile import (
     PAPER_MARKDOWN_GPU_HOURLY_RATE_USD as _GPU_HOURLY_RATE_DECIMAL,
     PaperMarkdownJobProfile,
     paper_markdown_job_profile,

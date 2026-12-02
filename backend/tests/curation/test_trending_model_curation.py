@@ -46,7 +46,7 @@ from backend.models.database import (
 )
 from backend.models.curation_jobs import CodexPaperJob
 from backend.services.curation.runner import _curator_skill_digest
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
@@ -772,7 +772,7 @@ def test_arxiv_upgrade_preserves_release_and_retires_external_paper(monkeypatch)
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     result = TrendingModelResolutionService(db).apply(
@@ -828,7 +828,7 @@ def test_arxiv_import_remains_rollbackable_after_downstream_failure(monkeypatch)
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     monkeypatch.setattr(
@@ -2228,7 +2228,7 @@ def test_resolution_refuses_another_versions_arxiv_report(monkeypatch):
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     mutation = ResolveModelPaperMutation.model_validate(

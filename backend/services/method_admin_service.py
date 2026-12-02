@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.models.database import Area, Method, PaperMethod
-from backend.services.paper_method_link_service import sync_method_source_evidence
+from backend.services.papers.method_links import sync_method_source_evidence
 from backend.utils.paper_reference import resolve_paper
 from backend.utils.public_urls import normalize_public_url
 

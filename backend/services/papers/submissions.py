@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.models.papers import Paper
-from backend.services.paper_ingestion_service import (
+from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )

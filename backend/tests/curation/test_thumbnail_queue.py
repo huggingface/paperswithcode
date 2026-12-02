@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.config import get_settings
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row
 from backend.services.paper_thumbnails.curation_queue import (
     CurationThumbnailQueueService,

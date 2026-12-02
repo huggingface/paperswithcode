@@ -16,7 +16,7 @@ from backend.models.x_trending import (
     XTrendingPaperInput,
     XTrendingUnresolved,
 )
-from backend.services.paper_ingestion_service import (
+from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )

@@ -34,7 +34,7 @@ from backend.services.content_negotiation_service import (
 )
 from backend.services.default_og_image import get_default_og_image_bytes
 from backend.services.legacy_url_service import LegacyUrlService
-from backend.services.paper_seo_service import (
+from backend.services.papers.seo import (
     PRODUCTION_ORIGIN,
     build_paper_seo_document,
     inject_initial_document,

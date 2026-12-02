@@ -11,7 +11,7 @@ import httpx
 from huggingface_hub import HfApi
 from huggingface_hub.errors import HfHubHTTPError
 
-from backend.services.paper_bucket_service import PaperBucketError, _hub_error
+from backend.services.papers.bucket import PaperBucketError, _hub_error
 
 BUCKET_NAME = "pwc-saved-papers"
 BOOKMARK_PREFIX = "papers"

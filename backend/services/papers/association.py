@@ -22,7 +22,7 @@ from backend.services.hf_artifact_service import (
     sync_explicit_hf_artifact_links,
     unlink_replaced_hf_artifact_links,
 )
-from backend.services.paper_method_link_service import replace_manual_links
+from backend.services.papers.method_links import replace_manual_links
 from backend.services.repository_service import (
     find_repository_by_url,
     require_github_repository_url,

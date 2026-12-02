@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import httpx
 
-from backend.services import paper_author_order_service
-from backend.services.paper_author_order_service import (
+from backend.services.papers import author_order as paper_author_order_service
+from backend.services.papers.author_order import (
     AuthorListClient,
     LinkedAuthor,
     ListedAuthor,

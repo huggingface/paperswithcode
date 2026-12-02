@@ -22,8 +22,8 @@ from backend.models.database import (
     PaperTask,
 )
 from backend.models.papers import Papers
-from backend.services.paper_cursor import CURSOR_ORDER_FIELDS, PaperCursor
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.cursor import CURSOR_ORDER_FIELDS, PaperCursor
+from backend.services.papers.filters import PaperFilters
 
 if TYPE_CHECKING:
     from backend.services.paper_service import PaperService

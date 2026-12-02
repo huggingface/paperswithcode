@@ -40,10 +40,10 @@ from backend.services.external_page_markdown_service import (
     status_key as external_page_status_key,
 )
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_budget_service import (
+from backend.services.papers.markdown_budget import (
     paper_markdown_budget_snapshot,
 )
-from backend.services.paper_markdown_job_profile import (
+from backend.services.papers.markdown_job_profile import (
     PAPER_MARKDOWN_FRESH_JOB_PROFILE,
     paper_markdown_job_profile,
 )

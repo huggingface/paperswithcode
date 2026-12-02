@@ -59,12 +59,12 @@ from backend.utils.exceptions import (
     DatabaseError,
 )
 from backend.config import get_settings
-from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.paper_list_query import PaperListQuery
-from backend.services.paper_feed_executor import PaperFeedExecutor, GENERAL_ORDERING
+from backend.services.papers.feed_executor import PaperFeedExecutor, GENERAL_ORDERING
 from backend.services.paper_presenter import PaperPresenter
 from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_version_refresh_service import (
+from backend.services.papers.version_refresh import (
     ArxivPaperRefreshResult,
     PaperVersionRefreshService,
 )

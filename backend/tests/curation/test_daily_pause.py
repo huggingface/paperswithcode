@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from backend.services.curation import usage_budget as curation_usage_budget
-from backend.services import paper_curation_jobs as service
+from backend.services.papers import curation_jobs as service
 
 
 @pytest.mark.parametrize(

@@ -31,7 +31,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from PIL import Image as PILImage
 
 from backend.models.papers import Paper
-from backend.services.paper_seo_service import (
+from backend.services.papers.seo import (
     PaperSeoDocument,
     render_bibliographic_meta,
     render_thumbnail_preload,

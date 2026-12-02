@@ -8,7 +8,7 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 Activating a new embedding generation verifies that every paper's title/abstract hash matches its embedding, then flips the active generation. The function takes `LOCK TABLE papers IN SHARE MODE` so INSERT/UPDATE/DELETE (ROW EXCLUSIVE) block until the flip commits and the checked corpus cannot change, while ordinary paper reads continue during this rare operation.
 
-Code: `backend/services/paper_embedding_pipeline.py::activate_generation`
+Code: `backend/services/papers/embedding_pipeline.py::activate_generation`
 
 ## Exact title and arXiv ID matches override hybrid search fusion
 

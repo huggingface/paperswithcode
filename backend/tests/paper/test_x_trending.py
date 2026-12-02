@@ -19,7 +19,7 @@ from backend.models.database import (
     Repository,
 )
 from backend.models.x_trending import XTrendingPaperInput
-from backend.services.paper_ingestion_service import PaperIngestionError
+from backend.services.papers.ingestion import PaperIngestionError
 from backend.services.x_social.trending import XTrendingService
 
 

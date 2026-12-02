@@ -13,7 +13,7 @@ from backend.services.discovery_page_service import (
     DiscoveryPage,
     DiscoveryPaperLink,
 )
-from backend.services.paper_seo_service import NamedLink, PaperSeoDocument
+from backend.services.papers.seo import NamedLink, PaperSeoDocument
 from backend.services.public_page_markdown_service import (
     render_archive_markdown,
     render_discovery_markdown,

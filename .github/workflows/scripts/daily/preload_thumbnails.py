@@ -70,7 +70,7 @@ from backend.services.external_paper_curation_service import (
     has_live_thumbnail_artwork_job,
 )
 from backend.services.paper_service import PaperService
-from backend.services.paper_trending_rank_service import trending_week_window
+from backend.services.papers.trending_rank import trending_week_window
 from backend.services.paper_thumbnails.service import (
     EXPECTED_THUMBNAIL_WIDTH,
     ThumbnailService,

@@ -11,7 +11,7 @@ from backend.models.database import Method as DBMethod
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperMethod
 from backend.services.method_backfill_service import keyword_catalog_rows
-from backend.services.paper_method_link_service import (
+from backend.services.papers.method_links import (
     method_history_start,
     month_start,
     shift_month,

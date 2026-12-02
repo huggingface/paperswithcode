@@ -41,7 +41,7 @@ from backend.utils.entity_images import load_entity_image
 from backend.utils.exceptions import PaperNotFoundError, DatabaseError
 from backend.utils.slug_utils import slugify
 from backend.utils.task_slugs import task_slug_candidates
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.filters import PaperFilters
 from backend.services.share_lift import rank_by_share_lift
 from backend.services.catalog_errors import (
     CatalogConflictError,
@@ -1015,7 +1015,7 @@ class TaskService:
                 .filter(PaperTask.task_id == task.id)
             )
 
-            from backend.services.paper_feed_executor import (
+            from backend.services.papers.feed_executor import (
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )

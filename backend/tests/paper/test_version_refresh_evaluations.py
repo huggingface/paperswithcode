@@ -17,7 +17,7 @@ from backend.models.database import (
     PaperRepository,
     PaperTask,
 )
-from backend.services.paper_version_refresh_service import PaperVersionRefreshService
+from backend.services.papers.version_refresh import PaperVersionRefreshService
 
 
 @compiles(ARRAY, "sqlite")

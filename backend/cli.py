@@ -45,7 +45,7 @@ from backend.services.github_issues.issue_body_service import (
 )
 from backend.services.github_issues.issue_publish_service import publish_github_issue
 from backend.services.method_admin_service import add_or_update_method
-from backend.services.paper_embedding_pipeline import (
+from backend.services.papers.embedding_pipeline import (
     activate_generation,
     build_generation_index,
     bucket_retention_plan,

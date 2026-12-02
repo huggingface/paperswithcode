@@ -3,12 +3,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from backend.services.paper_markdown_job_profile import (
+from backend.services.papers.markdown_job_profile import (
     PAPER_MARKDOWN_BACKFILL_JOB_PROFILE,
     PAPER_MARKDOWN_LIVE_JOB_PROFILE,
     paper_markdown_job_profile,
 )
-from backend.services.paper_markdown_budget_service import (
+from backend.services.papers.markdown_budget import (
     paper_markdown_budget_decision,
     paper_markdown_budget_snapshot,
 )

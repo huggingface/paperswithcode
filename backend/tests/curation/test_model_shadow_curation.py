@@ -15,7 +15,7 @@ from backend.models.database import PaperCurationJob
 from backend.routers.codex_add_evals import StartCodexAddEvalsRequest
 from backend.services.curation import job_policy as jobs_module
 from backend.services.curation.job_policy import PI_SHADOW_TRIGGER
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import patch_everywhere
 from backend.services.curation.callback_service import (
     CodexCurationCallbackService,

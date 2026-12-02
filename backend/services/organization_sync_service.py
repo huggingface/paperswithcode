@@ -23,7 +23,7 @@ from backend.services.hf_organization_service import (
     HFOrganizationData,
     HFOrganizationError,
 )
-from backend.services.paper_ingestion_service import (
+from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )

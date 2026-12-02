@@ -48,7 +48,7 @@ from backend.services.model_release_radar_service import (
     _name_key,
     _url_variants,
 )
-from backend.services.paper_ingestion_service import PaperIngestionService
+from backend.services.papers.ingestion import PaperIngestionService
 from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
     model_family_key,

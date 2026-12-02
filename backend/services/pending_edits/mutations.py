@@ -49,7 +49,7 @@ from backend.services.external_resource_service import (
 )
 from backend.services.method_service import MethodService
 from backend.services.metric_service import MetricService
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.services.paper_service import PaperService
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import (

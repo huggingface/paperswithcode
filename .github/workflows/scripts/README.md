@@ -421,7 +421,7 @@ pages for papers that still have `urls_extracted = false`. It is unscheduled
 `import_hf_daily_papers.py` runs hourly, imports the current day's Hugging Face
 papers that are not yet in the database, and auto-tags tasks/methods using
 keyword matching. New papers get a feed-style TL;DR from `gpt-6-luna`
-(`backend/services/paper_tldr_service.py`, needs `PWC_OPENAI_API_KEY`); if that
+(`backend/services/papers/tldr.py`, needs `PWC_OPENAI_API_KEY`); if that
 key is missing or the call fails, the Hugging Face `ai_summary` is stored instead.
 Each run also fills a TL;DR for up to 50 latest-version papers that have an
 abstract but no TL;DR, which covers papers added through the admin API, the

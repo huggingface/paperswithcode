@@ -190,7 +190,7 @@ def _require_mutator(
                 detail="Paper credentials cannot edit shared catalog definitions",
             )
         from backend.database.connection import get_database_session
-        from backend.services.paper_edit_access import PaperEditAccess
+        from backend.services.papers.edit_access import PaperEditAccess
 
         if not authorization.startswith("Bearer ") or not can_directly_edit_catalog(
             "contributor"

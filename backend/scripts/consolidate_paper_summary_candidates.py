@@ -8,7 +8,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend.services.paper_summary_pipeline import (
+from backend.services.papers.summary_pipeline import (
     MANIFEST_SCHEMA_VERSION,
     count_words,
     sha256_file,

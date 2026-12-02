@@ -562,7 +562,7 @@ def _sanitized_job_error(value: object, job_id: str) -> str:
 
 def _paper_markdown_monitor_snapshot() -> Dict[str, Any]:
     """Use the short cache, but populate it once in a cold health process."""
-    from backend.services.paper_markdown_job_monitor import (
+    from backend.services.papers.markdown_job_monitor import (
         get_cached_paper_markdown_job_monitor,
         get_paper_markdown_job_monitor,
     )

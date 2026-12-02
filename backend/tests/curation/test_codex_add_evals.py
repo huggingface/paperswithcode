@@ -35,7 +35,7 @@ from backend.services.curation.runner import (
     _launch_error,
     _release_git_revision,
 )
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.utils.auth import require_hf_admin
 from backend.tests.curation.curation_patches import job_row, patch_everywhere
 from deploy.configure_host_env import production_codex_image_values

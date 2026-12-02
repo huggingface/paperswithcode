@@ -113,7 +113,7 @@ def paper_edit_history(
     limit: int = Query(20, ge=1, le=50),
     db: Session = Depends(get_database_session),
 ):
-    from backend.services.paper_edit_history import PaperEditHistory
+    from backend.services.papers.edit_history import PaperEditHistory
 
     return PaperEditHistory(db).paper(paper_id, cursor, limit)
 
@@ -125,7 +125,7 @@ def paper_edit_digest(
     _actor: dict = Depends(require_admin),
     db: Session = Depends(get_database_session),
 ):
-    from backend.services.paper_edit_history import PaperEditHistory
+    from backend.services.papers.edit_history import PaperEditHistory
 
     return PaperEditHistory(db).digest(day or datetime.now(UTC).date(), page)
 
@@ -136,7 +136,7 @@ def suspend_editing(
     actor: dict = Depends(require_admin),
     db: Session = Depends(get_database_session),
 ):
-    from backend.services.paper_edit_access import PaperEditAccess
+    from backend.services.papers.edit_access import PaperEditAccess
     from backend.utils.auth import role_for_hf_subject
 
     if (

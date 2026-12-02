@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import Paper as DBPaper
 from backend.models.papers import HfArtifactSummary, Paper, PaperSummary
-from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
-from backend.services.paper_seo_service import build_paper_seo_document
+from backend.services.papers.relation_loader import PaperRelationLoader, PaperRelations
+from backend.services.papers.seo import build_paper_seo_document
 from backend.services.paper_thumbnails.service import (
     ThumbnailService,
     build_custom_thumbnail_url,

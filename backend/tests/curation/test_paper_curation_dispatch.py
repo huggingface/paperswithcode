@@ -32,7 +32,7 @@ from backend.services.autonomous_operations_repository import (
     Operator,
 )
 from backend.services.curation.job_policy import curation_dispatch_lock
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row, patch_everywhere
 
 

@@ -10,7 +10,7 @@ from backend.routers import paper_edits as paper_edits_router
 from backend.routers import papers as papers_router
 from backend.routers import pending_edits as pending_edits_router
 from backend.models.paper_edits import DeviceStart
-from backend.services.paper_edit_access import token_hash
+from backend.services.papers.edit_access import token_hash
 from backend.utils.client_ip import get_proxied_client_ip
 
 USER = {"username": "submitter", "hf_subject": "hf-subject", "role": "user"}

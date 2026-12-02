@@ -27,7 +27,7 @@ from backend.services.embedding_retrieval_service import (
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_embedding_pipeline import (
+from backend.services.papers.embedding_pipeline import (
     activate_generation,
     bucket_retention_plan,
 )

@@ -26,7 +26,7 @@ from backend.services.method_backfill_service import (
     run_reference_backfill,
 )
 from backend.services.openalex_reference_service import OpenAlexWorkBatch
-from backend.services.paper_method_link_service import (
+from backend.services.papers.method_links import (
     replace_manual_links,
     sync_method_source_evidence,
     upsert_evidence_links,

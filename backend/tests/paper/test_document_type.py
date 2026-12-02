@@ -19,7 +19,7 @@ from backend.routers.papers import UpdateDocumentTypeRequest
 from backend.services import catalog_mutation_service as catalog_mutation_module
 from backend.services.catalog_errors import CatalogConflictError
 from backend.services.catalog_mutation_service import canonical_hash
-from backend.services.paper_curation_service import PaperCurationService
+from backend.services.papers.curation import PaperCurationService
 
 ADMIN = {"hf_subject": "admin-subject", "username": "admin", "role": "admin"}
 

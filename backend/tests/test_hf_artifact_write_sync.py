@@ -1,13 +1,14 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from backend.services import external_resource_service, paper_association_service
+from backend.services import external_resource_service
+from backend.services.papers import association as paper_association_service
 from backend.services.external_resource_service import ExternalResourceService
 from backend.services.hf_artifact_service import (
     collect_explicit_hf_artifacts,
     sync_explicit_hf_artifact_links,
 )
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 
 
 class _Query:

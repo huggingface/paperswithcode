@@ -35,9 +35,9 @@ from backend.services.catalog_mutation_service import (
     json_safe,
 )
 from backend.services.evaluation_curation_service import EvaluationCurationService
-from backend.services.paper_curation_service import PaperCurationService
-from backend.services.paper_edit_history import public_snapshot
-from backend.services.paper_edit_access import EDIT_SECTIONS, PaperEditAccess
+from backend.services.papers.curation import PaperCurationService
+from backend.services.papers.edit_history import public_snapshot
+from backend.services.papers.edit_access import EDIT_SECTIONS, PaperEditAccess
 
 SECTION_MODELS = dict(
     tasks=TaskEdit,

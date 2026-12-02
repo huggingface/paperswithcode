@@ -18,7 +18,7 @@ from backend.services.bookmark_service import (
     BookmarkPaperNotFoundError,
     BookmarkService,
 )
-from backend.services.paper_bucket_service import (
+from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     PaperBucketError,
 )

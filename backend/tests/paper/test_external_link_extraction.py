@@ -9,10 +9,10 @@ from backend.genai_steps.extract_external_resource_metadata import (
     ExternalResourceMetadata,
     extract_external_resource_metadata,
 )
-from backend.services import paper_association_service
+from backend.services.papers import association as paper_association_service
 from backend.services.external_resource_service import ExternalResourceService
 from backend.services.hf_artifact_service import unlink_replaced_hf_artifact_links
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.utils.url_fetch import extract_github_urls, extract_hf_repo_urls
 
 

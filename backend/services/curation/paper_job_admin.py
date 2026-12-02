@@ -11,7 +11,7 @@ from backend.config import Settings
 from backend.models.database import Paper, PaperCurationJob
 from backend.models.curation_jobs import CodexPaperJob
 from backend.services.curation.job_policy import TERMINAL_STATUSES
-from backend.services.paper_curation_jobs import (
+from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

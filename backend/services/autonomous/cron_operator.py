@@ -58,8 +58,8 @@ _SAFE_SOURCE_REPAIRS = RESTRICTED_TRENDING_JOBS | CRON_REPAIR_JOBS
 
 _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "paper_markdown_backfill": (
-        "backend/services/paper_markdown_budget_service.py",
-        "backend/services/paper_markdown_job_profile.py",
+        "backend/services/papers/markdown_budget.py",
+        "backend/services/papers/markdown_job_profile.py",
     ),
     "update_github_stars": ("backend/services/repository_service.py",),
     "update_citations": ("backend/services/paper_service.py",),
@@ -258,8 +258,8 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     "scan_model_releases": ("backend/services/model_release_radar_service.py",),
     "refresh_x_post_likes": ("backend/services/x_social/post_likes.py",),
     "warm_paper_suggested_questions": (
-        "backend/services/paper_suggested_questions_service.py",
-        "backend/services/paper_suggested_questions_warm_service.py",
+        "backend/services/papers/suggested_questions.py",
+        "backend/services/papers/suggested_questions_warm.py",
     ),
     "sweep_conference_deadlines": (
         "backend/services/conference_deadline_service.py",
@@ -286,7 +286,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
     ),
     "refresh_paper_embeddings": ("backend/services/incremental_paper_embeddings.py",),
     "preload_thumbnails": ("backend/services/paper_thumbnails/service.py",),
-    "link_methods_by_references": ("backend/services/paper_method_link_service.py",),
+    "link_methods_by_references": ("backend/services/papers/method_links.py",),
     "backfill_method_keywords": ("backend/services/method_backfill_service.py",),
     "backfill_method_references": (
         "backend/services/cron/token_probe.py",

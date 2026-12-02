@@ -35,7 +35,7 @@ from scripts.utils.cron_helpers import DatabaseCronJob
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.paper_method_link_service import upsert_evidence_links
+from backend.services.papers.method_links import upsert_evidence_links
 from backend.database.methods_setup.link_papers_by_source_citations import (
     SemanticScholarClient,
 )

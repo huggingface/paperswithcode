@@ -37,7 +37,7 @@ from dataclasses import dataclass
 
 from scripts.utils.cron_helpers import DatabaseCronJob
 from backend.config import get_settings
-from backend.services.paper_citation_refresh_service import (
+from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
 )
 from backend.database.connection import get_database_session
