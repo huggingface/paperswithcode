@@ -15,7 +15,7 @@ from backend.services.chat_detached_turn_service import (
 from backend.services.chat_durable_lifecycle_observer import (
     durable_lifecycle_observer,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ChatExternalWorkerCapacityRepository,
 )
 from backend.services.chat_live_stream_service import LiveChatStreamRegistry

@@ -6,18 +6,18 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiWorkerStatus,
     ExternalPiWorkerUnavailable,
 )
-from backend.services.chat_external_pi_supervisor import ChatExternalPiSupervisor
-from backend.services.chat_external_pi_supervisor import ExternalPiWorkerDrainIncomplete
-from backend.services.chat_external_pi_supervisor_runtime_service import (
+from backend.services.chat_external_pi.supervisor import ChatExternalPiSupervisor
+from backend.services.chat_external_pi.supervisor import ExternalPiWorkerDrainIncomplete
+from backend.services.chat_external_pi.supervisor_runtime import (
     ChatExternalPiSupervisorRuntime,
     ExternalPiSupervisorLeaseLost,
     ExternalPiSupervisorRunResult,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
     StaleWorkerClaim,
     WorkerLeaseUnavailable,

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.config import get_settings
-from backend.services.chat_pi_transcript_service import (
+from backend.services.chat_external_pi.transcripts import (
     ChatPiTranscriptService,
     PiTranscriptError,
     _database_entry,

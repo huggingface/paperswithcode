@@ -377,7 +377,7 @@ def test_failed_executor_health_uses_fenced_termination_before_one_replacement()
 
 def test_health_cleanup_failure_preserves_typed_failure_and_busy_fence(caplog):
     caplog.set_level(
-        "WARNING", logger="backend.services.chat_external_executor_workspace"
+        "WARNING", logger="backend.services.chat_external_pi.executor_workspace"
     )
     health = ExecutorHealth("draining")
     manager, sessions, session_id, provider = setup_manager(health=health)

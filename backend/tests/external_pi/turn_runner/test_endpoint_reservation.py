@@ -10,16 +10,16 @@ import pytest
 
 from backend.config import get_settings
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     MAX_EXTERNAL_TURN_FRAME_BYTES,
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
     StaleWorkerClaim,
     WorkerLeaseUnavailable,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ExternalWorkerEndpoint,
     ExternalWorkerReservation,
 )

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ChatExternalWorkerRepository,
     ExternalWorkerClaim,
     StaleWorkerClaim,
