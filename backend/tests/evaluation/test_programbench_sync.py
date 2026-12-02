@@ -8,10 +8,10 @@ import httpx
 import pytest
 
 from backend.models.database import Evaluation, PaperTask
-from backend.services.leaderboard_sync_catalog import ModelIdentity
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.programbench_sync_service import (
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.programbench import (
     ALMOST_RESOLVED_METRIC_NAME,
     AVERAGE_PASS_RATE_METRIC_NAME,
     BOARD,

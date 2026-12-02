@@ -26,9 +26,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import sle_sync_service as service
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.sle_sync_service import (
+from backend.services.leaderboard_sync import sle as service
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.sle import (
     BOARD_SPECS,
     BOARDS,
     MODEL_IDENTITIES,

@@ -44,7 +44,7 @@ Code: `backend/services/model_release_signal_service.py::_HUB_HOSTS`
 
 When a leaderboard label starts with a vendor word (for example 'Google Gemini ...'), the canonical lab of a known model family wins over the vendor prefix. This makes the vendor-prefixed label and a bare 'Gemini ...' from another board produce one release-radar signal instead of two.
 
-Code: `backend/services/leaderboard_model_matching_service.py::vendor_label_model`
+Code: `backend/services/leaderboard_sync/model_matching.py::vendor_label_model`
 
 ## Later announced names must be versioned
 

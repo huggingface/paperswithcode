@@ -27,10 +27,10 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import rsi_exam_sync_service as service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.rsi_exam_sync_service import (
+from backend.services.leaderboard_sync import rsi_exam as service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.rsi_exam import (
     BOARD,
     METRIC_NAME,
     MODEL_IDENTITIES,

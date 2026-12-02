@@ -18,12 +18,12 @@ from backend.models.database import (
     Paper,
     PaperTask,
 )
-from backend.services import artificial_analysis_board as aa_board
-from backend.services import artificial_analysis_sync_service as aa
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.leaderboard_sync_catalog import ModelIdentity
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync import artificial_analysis_board as aa_board
+from backend.services.leaderboard_sync import artificial_analysis as aa
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.services.model_release_identity_service import (
     ModelReleaseIdentityService,
 )

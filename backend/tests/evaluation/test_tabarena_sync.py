@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.tabarena_sync_service import (
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.tabarena import (
     BOARD,
     EXPECTED_COLUMNS,
     METRIC_NAME,

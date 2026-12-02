@@ -26,7 +26,7 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.arc_prize_sync_service import (
+from backend.services.leaderboard_sync.arc_prize import (
     ARC_PRIZE_SOURCE_URL,
     BOARDS,
     LEGACY_METHODOLOGY_PREFIX,
@@ -39,9 +39,9 @@ from backend.services.arc_prize_sync_service import (
     leaderboard_board,
     parse_arc_prize_leaderboard,
 )
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
 

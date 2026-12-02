@@ -27,11 +27,11 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import open_tts_sync_service as tts
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.leaderboard_sync_catalog import ModelIdentity, is_paper_backed
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.open_tts_sync_service import (
+from backend.services.leaderboard_sync import open_tts as tts
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.catalog import ModelIdentity, is_paper_backed
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.open_tts import (
     DEFAULT_DATASETS,
     DEFAULT_LANGUAGE,
     SPACE_APP_URL,

@@ -30,9 +30,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import hfe_sync_service as service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.hfe_sync_service import (
+from backend.services.leaderboard_sync import hfe as service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.hfe import (
     BOARD,
     HFE_URL,
     KAGGLE_API_URL,
@@ -41,7 +41,7 @@ from backend.services.hfe_sync_service import (
     fetch_hfe,
     parse_hfe,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 
 
 @compiles(BigInteger, "sqlite")

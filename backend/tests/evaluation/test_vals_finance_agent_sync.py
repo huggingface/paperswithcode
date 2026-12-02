@@ -28,10 +28,10 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import vals_finance_agent_sync_service as service
-from backend.services.carbon_board_identities import IDENTITIES
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.vals_finance_agent_sync_service import (
+from backend.services.leaderboard_sync import vals_finance_agent as service
+from backend.services.leaderboard_sync.board_identities import IDENTITIES
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.vals_finance_agent import (
     BOARD,
     METRIC_NAME,
     MODEL_IDENTITIES,

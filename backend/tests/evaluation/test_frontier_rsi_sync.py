@@ -27,9 +27,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import frontier_rsi_sync_service as service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.frontier_rsi_sync_service import (
+from backend.services.leaderboard_sync import frontier_rsi as service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.frontier_rsi import (
     BOARD,
     FRONTIER_RSI_DATA_URL,
     METRIC_NAME,
@@ -37,7 +37,7 @@ from backend.services.frontier_rsi_sync_service import (
     fetch_frontier_rsi,
     parse_frontier_rsi,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 
 
 @compiles(BigInteger, "sqlite")

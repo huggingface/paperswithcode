@@ -5,8 +5,8 @@ import argparse
 import httpx
 
 from backend.database.connection import db_manager
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import (
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import (
     LeaderboardEntry,
     LiveLeaderboard,
     LiveLeaderboardSyncService,

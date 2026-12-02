@@ -20,9 +20,9 @@ from backend.models.database import (
     ProjectPage,
     Repository,
 )
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.mmeb_sync_service import (
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.mmeb import (
     BOARDS,
     MMEB_CONFIG_URL,
     MMEB_SPACE_URL,

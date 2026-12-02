@@ -19,7 +19,7 @@ import os
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.artificial_analysis_sync_service import (
+from backend.services.leaderboard_sync.artificial_analysis import (
     fetch_artificial_analysis_leaderboard,
 )
 from backend.services.model_release_radar_service import (

@@ -507,10 +507,10 @@ Analysis evaluation pages, as `sync_terminal_bench_science.py` does for
 Terminal-Bench-Science 0.1 (mini-SWE-agent rows beside the vendors' own runs) (the model records embedded in the server-rendered
 Next.js data, not the rate-limited Data API; CritPt rows that the model's own
 release already reports are kept and the rerun excluded). Each parses its official leaderboard in
-`backend/services/carbon_board_syncs.py` (failing on any layout change or an
+`backend/services/leaderboard_sync/boards.py` (failing on any layout change or an
 implausible row count) and hands the rows to the shared single-metric engine in
-`backend/services/live_leaderboard_sync.py`. Upstream names map to reviewed
-identities in `backend/services/carbon_board_identities.py`; other names are
+`backend/services/leaderboard_sync/engine.py`. Upstream names map to reviewed
+identities in `backend/services/leaderboard_sync/board_identities.py`; other names are
 auto-matched or handed to the release radar, and a board's `excluded` names
 (partial runs, non-standard setups) are skipped. The engine keeps one row per
 catalog model and harness (the best upstream setting); the three Artificial
