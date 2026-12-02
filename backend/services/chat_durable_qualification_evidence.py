@@ -347,7 +347,7 @@ class ChatDurableQualificationEvidenceService:
             require_pi=True,
         ):
             return False
-        from backend.services.chat_external_worker_capacity import (
+        from backend.services.chat_external_pi.worker_capacity import (
             ChatExternalWorkerCapacityRepository,
             external_worker_endpoints,
         )

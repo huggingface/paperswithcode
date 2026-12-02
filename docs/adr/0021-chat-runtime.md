@@ -42,7 +42,7 @@ Code: `backend/loadtests/persistent_executor_cold.py::_blocking_transition`
 
 Unbound external-worker reservations expire on their own; bound ones are deleted when a turn is released, but a crashed or lease-lost turn leaves its row behind. Because no turn lasts a day, reservation cleanup deletes bound rows older than 24 hours (BOUND_RESERVATION_RETENTION_SECONDS) so capacity is not lost forever.
 
-Code: `backend/services/chat_external_worker_capacity.py::BOUND_RESERVATION_RETENTION_SECONDS`, `backend/services/chat_external_worker_capacity.py::ChatExternalWorkerCapacityRepository.reserve`
+Code: `backend/services/chat_external_pi/worker_capacity.py::BOUND_RESERVATION_RETENTION_SECONDS`, `backend/services/chat_external_pi/worker_capacity.py::ChatExternalWorkerCapacityRepository.reserve`
 
 ## Cancelled executions re-terminate before publishing status
 
@@ -66,7 +66,7 @@ Code: `backend/services/deployment_lifecycle.py::DeploymentLifecycle.request`
 
 Workspace release and invalidation and eviction snapshots run after the primary outcome is fixed: a tool call already succeeded, a turn already failed with a typed error, or a database commit already happened. Raising a cleanup error there would turn a successful tool call into a duplicate-prone retry, skip sandbox termination after a failed snapshot, or fail a request whose commit already landed. These boundaries therefore keep catching every exception, but each one logs a warning with the turn or session id, the failure class and the traceback. The busy fence, the dirty-workspace flag and the durable cleanup queue keep the system correct until reconciliation.
 
-Code: `backend/services/chat_external_executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox_lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`
+Code: `backend/services/chat_external_pi/executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox_lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`
 
 ## Cold batch admissions are durable before any sample starts
 
@@ -138,7 +138,7 @@ Code: `backend/main.py::create_app`
 
 worker_ready proves the trusted harness accepted the run but is not forwarded to the browser SSE contract. Durable event acknowledgement is enabled only when the worker supports it and durable turn dispatch is on, because live streams have no event journal and must keep the original terminal acknowledgement behaviour.
 
-Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunner._events`
+Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunner._events`
 
 ## Durable qualification budgets three provider requests per tool turn
 
@@ -156,13 +156,13 @@ Code: `backend/services/durable_external_qualification_system.py::_system_resour
 
 Older external Pi workers keep the original protocol and receive an immediate terminal ack on worker_done. Workers that advertise durable_event_ack may only be released for a durably consumed event prefix; if persistence lags, the runner withholds the ack and the worker's bounded terminal grace owns cleanup.
 
-Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunner._events`
+Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunner._events`
 
 ## Event receipt failures are tolerated
 
 Event acknowledgements to the external Pi worker are cumulative. A lost receipt only means the worker retains replay frames; a later receipt advances progress and the terminal grace period bounds cleanup if the final ack fails. Transport errors on receipts are therefore ignored instead of failing the turn.
 
-Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunner._events.acknowledge_persisted`
+Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunner._events.acknowledge_persisted`
 
 ## Executor admin requests re-check idempotency after taking the cell lock
 
@@ -188,7 +188,7 @@ Code: `backend/services/runtime_validation.py::validate_runtime_settings`
 
 Provider tool-call IDs are untrusted and may contain characters outside the executor protocol grammar. The executor context uses the harness-issued operation ID, already unique, replay-stable and bound to the provider call.
 
-Code: `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._context`
+Code: `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._context`
 
 ## Executor-backed blanks rely on rendezvous readiness
 
@@ -200,7 +200,7 @@ Code: `backend/services/chat_sandbox_pool_maintenance_coordinator.py::ChatSandbo
 
 A failed reusable-sandbox assignment may already have durably created the native Pi session before the coordinator retries the same admitted turn in a replacement sandbox. create_or_bind_session returns the existing binding so the new worker restores that transcript instead of creating a conflicting one.
 
-Code: `backend/services/chat_pi_transcript_service.py::ChatPiTranscriptService.create_or_bind_session`
+Code: `backend/services/chat_external_pi/transcripts.py::ChatPiTranscriptService.create_or_bind_session`
 
 ## External Pi turns clear the Modal sandbox shape from latency rows
 
@@ -242,7 +242,7 @@ Code: `backend/loadtests/persistent_executor_cold.py::cold_stage_result`
 
 Legacy relays install and revoke workspace access around each operation, so _LegacyExecutorChannel.release_workspace does nothing. Adding a release there would double-revoke.
 
-Code: `backend/services/chat_external_pi_tool_executor.py::_LegacyExecutorChannel.release_workspace`
+Code: `backend/services/chat_external_pi/tool_executor.py::_LegacyExecutorChannel.release_workspace`
 
 ## Lending a tree makes release-copied files writable for the build user
 
@@ -300,7 +300,7 @@ Code: `backend/chat_configuration/capacity_tiers.py::CHAT_CAPACITY_TIER_OPENAI_R
 
 A persistent executor claim is consumed by its first attachment attempt, even when attachment fails; the binding is marked failed and the workspace invalidated rather than retried with the same claim.
 
-Code: `backend/services/chat_external_pi_tool_executor.py::ExternalPiToolWorkspaceExecutor._turn_binding`
+Code: `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._turn_binding`
 
 ## Pi harness migration supports only 0% or 100% of new sessions
 
@@ -312,7 +312,7 @@ Code: `backend/chat_configuration/settings.py::ChatAdmissionSettings`
 
 In Pi transcripts the session header entry carries Pi's own session ID, not a tree entry ID, so it is stored without entry or parent IDs.
 
-Code: `backend/services/chat_pi_transcript_service.py::_envelope`
+Code: `backend/services/chat_external_pi/transcripts.py::_envelope`
 
 ## Pinned Modal images are hydrated once
 
@@ -444,7 +444,7 @@ Code: `backend/tests/external_pi/test_supervisor.py::test_supervisor_reclaims_an
 
 An external Pi worker stays draining for the rest of its process lifetime and only the deploy path recycles it. Refusing to register a draining worker would turn one supervisor restart into a permanent crash loop, so a draining worker with zero active sessions is reclaimed; bind_claim advances the fencing generation and still proves it returned to ready.
 
-Code: `backend/services/chat_external_pi_supervisor.py::ChatExternalPiSupervisor.register`
+Code: `backend/services/chat_external_pi/supervisor.py::ChatExternalPiSupervisor.register`
 
 ## Suppress gevent MonkeyPatchWarning when importing the Locust adapter
 
@@ -456,13 +456,13 @@ Code: `backend/loadtests/external_pi_shadow_locustfile.py`
 
 The producer can finish before its queued terminal event is durably committed. The runner then releases the worker's retained run over the fenced terminal-control channel with a short timeout, instead of keeping the producer alive during persistence.
 
-Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunner._events.acknowledge_persisted`
+Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunner._events.acknowledge_persisted`
 
 ## Transcript appends require chat and agent session to match
 
 The capability binds the chat, but the agent session ID is supplied by the caller. Appends proceed only when the agent session ID matches the session bound to that chat, so a caller cannot write into another chat's transcript that shares the ID.
 
-Code: `backend/services/chat_pi_transcript_service.py::ChatPiTranscriptService.append_entries`
+Code: `backend/services/chat_external_pi/transcripts.py::ChatPiTranscriptService.append_entries`
 
 ## Turn authorization deadlines are converted once to monotonic time
 
@@ -498,7 +498,7 @@ Code: `backend/services/deployment_lifecycle.py::DeploymentLifecycle._publish_lo
 
 During registration, an unreachable worker or database, or a still-live lease from a previous claim (WorkerLeaseUnavailable), is retried within the registration window. During heartbeats, transport errors keep retrying until the local lease window ends, but StaleWorkerClaim or WorkerLeaseUnavailable means a newer generation fenced the claim or the durable lease expired, so that claim must never be heartbeated again. The same exception class is therefore retryable in one phase and terminal in the other.
 
-Code: `backend/services/chat_external_pi_supervisor_runtime_service.py::_REGISTRATION_RETRY_ERRORS`, `backend/services/chat_external_pi_supervisor_runtime_service.py::_HEARTBEAT_TRANSPORT_ERRORS`, `backend/services/chat_external_pi_supervisor_runtime_service.py::_HEARTBEAT_FENCED_ERRORS`
+Code: `backend/services/chat_external_pi/supervisor_runtime.py::_REGISTRATION_RETRY_ERRORS`, `backend/services/chat_external_pi/supervisor_runtime.py::_HEARTBEAT_TRANSPORT_ERRORS`, `backend/services/chat_external_pi/supervisor_runtime.py::_HEARTBEAT_FENCED_ERRORS`
 
 ## Worker status checks retry until the Pi worker binds its port
 
@@ -510,13 +510,13 @@ Code: `backend/tests/external_pi/test_slot_systemd_and_status.py::test_worker_st
 
 The external executor workspace module imports the SandboxSessionManager compatibility façade only inside its factory. This keeps the façade out of the domain module's import graph, avoiding import cycles, while reusing the façade's single validated dependency assembly.
 
-Code: `backend/services/chat_external_executor_workspace.py::ChatExternalExecutorWorkspaceManager.from_settings`
+Code: `backend/services/chat_external_pi/executor_workspace.py::ChatExternalExecutorWorkspaceManager.from_settings`
 
 ## Workspace settles before the done event is yielded
 
 Yielding the done event lets the stream consumer cancel the producer. The tool executor therefore settles and releases the retained workspace before yielding done, and again in finally, so cancellation cannot leak a held workspace.
 
-Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunner.events`
+Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunner.events`
 
 ## Workspace snapshot delete only drops the reference
 

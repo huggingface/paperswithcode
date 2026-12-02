@@ -83,7 +83,7 @@ from backend.services.chat_mcp_app_proxy import (
 from backend.services.chat_paper_context_service import (
     ChatPaperContextService,
 )
-from backend.services.chat_pi_release_window import (
+from backend.services.chat_external_pi.release_window import (
     PiReleaseWindowUnavailable,
     require_pi_release_window,
 )

@@ -19,7 +19,7 @@ from backend.models.database import (
     ChatSDKTranscriptEntry,
     ChatSession,
 )
-from backend.services.chat_pi_transcript_service import _database_entry
+from backend.services.chat_external_pi.transcripts import _database_entry
 
 if TYPE_CHECKING:
     from backend.services.chat_session_service import TurnAdmission

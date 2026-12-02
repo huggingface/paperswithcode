@@ -11,7 +11,7 @@ from backend.chat_sandbox_worker.contract import (
     MODAL_IMAGE_ID,
     WORKER_CONTRACT_VERSION,
 )
-from backend.services.chat_pi_release_window import (
+from backend.services.chat_external_pi.release_window import (
     PiReleaseWindowUnavailable,
     require_pi_release_window,
 )

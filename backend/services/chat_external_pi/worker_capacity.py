@@ -16,7 +16,7 @@ from backend.models.database import (
     ChatExternalWorker,
     ChatExternalWorkerReservation,
 )
-from backend.services.chat_external_worker_registry import ExternalWorkerClaim
+from backend.services.chat_external_pi.worker_registry import ExternalWorkerClaim
 from backend.config import ExternalPiWorkerEndpointConfig, Settings
 
 

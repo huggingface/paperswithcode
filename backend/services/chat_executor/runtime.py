@@ -34,7 +34,9 @@ from backend.services.chat_executor.admission import (
 )
 from backend.services.chat_executor.registry import ChatExecutorRegistry, WorkspaceClaim
 from backend.services.chat_executor.transport_circuit import ExecutorTransportCircuit
-from backend.services.chat_external_executor_workspace import ExternalExecutorWorkspace
+from backend.services.chat_external_pi.executor_workspace import (
+    ExternalExecutorWorkspace,
+)
 from backend.services.chat_sandbox_executor_channel import (
     ExecutorAttachment,
     PersistentSandboxExecutorChannel,

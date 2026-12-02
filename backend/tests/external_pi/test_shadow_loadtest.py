@@ -20,7 +20,7 @@ from backend.loadtests.external_pi_shadow_core import (
     load_external_pi_baseline_config,
     validate_external_pi_baseline_topology,
 )
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerStatus
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerStatus
 from deploy.external_pi_slot_lifecycle import ExternalPiSlot
 
 
