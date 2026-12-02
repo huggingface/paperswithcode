@@ -113,7 +113,10 @@ def main():
         if drop:
             api.create_commit(
                 repo,
-                operations=[CommitOperationDelete(f) for f, _, _ in drop],
+                operations=[
+                    CommitOperationDelete(f)
+                    for f in dict.fromkeys(f for f, _, _ in drop)
+                ],
                 revision=f"refs/pr/{num}",
                 commit_message="Remove results outside the visible leaderboard top 50",
             )
