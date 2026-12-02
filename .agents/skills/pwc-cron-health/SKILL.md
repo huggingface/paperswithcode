@@ -54,7 +54,7 @@ readlink -f /srv/paperswithcode/environments/production/current
 
 Record the production release ID and exact 40-character SHA. Confirm launcher provenance points to the same release. If source and live release differ, inspect files under the resolved production release rather than assuming the checkout reflects production.
 
-Build the inventory dynamically from the deployed registry (`backend/services/cron_registry.py`, which assembles the job rows in `backend/services/cron/jobs.py` and `leaderboard_jobs.py`); do not trust a remembered list or README. Record the discovered count; no fixed job count is a permanent contract.
+Build the inventory dynamically from the deployed registry (`backend/services/cron/registry.py`, which assembles the job rows in `backend/services/cron/jobs.py` and `leaderboard_jobs.py`); do not trust a remembered list or README. Record the discovered count; no fixed job count is a permanent contract.
 
 Capture a fresh, uncached baseline from the repository backend CLI. Start in
 the developer checkout with its existing environment. Do not run `uv` from an

@@ -1,5 +1,5 @@
-from backend.services.cron_health import failure_alert_status
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import failure_alert_status
+from backend.services.cron.registry import get_cron_job
 
 JOB = get_cron_job("refresh_paper_embeddings")
 

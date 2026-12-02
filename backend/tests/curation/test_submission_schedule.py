@@ -26,7 +26,7 @@ from backend.scripts.alert_autonomous_submission_failure import (
     send_failure_alert,
 )
 from backend.services.runtime_validation import validate_codex_jobs_configuration
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.registry import get_cron_job
 from deploy import cron_launcher, install_host_layout
 
 

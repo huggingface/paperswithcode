@@ -11,8 +11,8 @@ from backend.services.cron.evidence import (
     _merge_paper_markdown_monitor_metrics,
     _paper_markdown_monitor_snapshot,
 )
-from backend.services.cron_health import evaluate_job_health
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import evaluate_job_health
+from backend.services.cron.registry import get_cron_job
 
 
 def _job(job_id: str):

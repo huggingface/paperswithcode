@@ -13,7 +13,7 @@ from backend.services.cron.output_policies import (
     _worse_output,
 )
 from backend.services.cron.timestamps import minutes_since, parse_timestamp, to_iso8601
-from backend.services.cron_registry import CronJobDefinition
+from backend.services.cron.registry import CronJobDefinition
 
 
 class ExecutionHealthResult(HealthResult, total=False):

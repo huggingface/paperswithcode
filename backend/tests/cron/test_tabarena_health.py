@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from backend.services.cron_health import evaluate_job_health
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import evaluate_job_health
+from backend.services.cron.registry import get_cron_job
 
 
 @pytest.mark.parametrize(

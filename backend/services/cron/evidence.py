@@ -17,8 +17,8 @@ from psycopg2.extras import RealDictCursor
 from backend.config import get_settings
 from backend.services.cron.log_parser import get_cron_job_status
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601, utcnow
-from backend.services.cron_artifact_health import enrichment_snapshot_metrics
-from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from backend.services.cron.artifact_health import enrichment_snapshot_metrics
+from backend.services.cron.registry import CronJobDefinition, list_cron_jobs
 
 MAX_LAUNCHER_EVIDENCE_BYTES = 1024 * 1024
 
