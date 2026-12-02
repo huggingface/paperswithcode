@@ -22,8 +22,8 @@ from backend.services.openrouter_user_budget_service import (
     RequestBounds,
     safe_maximum_microusd as safe_openrouter_maximum_microusd,
 )
-from backend.services.chat_executor_runtime import ChatExecutorRuntime
-from backend.services.chat_executor_transport_circuit import (
+from backend.services.chat_executor.runtime import ChatExecutorRuntime
+from backend.services.chat_executor.transport_circuit import (
     ROUTE_HEALTH_MAX_SECONDS,
     ExecutorTransportCircuit,
 )
