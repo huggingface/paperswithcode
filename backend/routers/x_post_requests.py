@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend.database.connection import get_database_session
-from backend.services.x_post_requests import (
+from backend.services.x_social.post_requests import (
     AlreadyPostedError,
     PaperNotFoundError,
     RequestStatus,

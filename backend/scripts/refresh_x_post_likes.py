@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 
 from backend.database.connection import get_database_session
-from backend.services.x_post_likes_service import (
+from backend.services.x_social.post_likes import (
     make_api_reader,
     make_syndication_reader,
     refresh_likes,

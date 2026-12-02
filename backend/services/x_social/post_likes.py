@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.models.database import PaperXThread, XPostMetrics
-from backend.services.x_thread_service import SYNDICATION_URL
+from backend.services.x_social.threads import SYNDICATION_URL
 from backend.utils.trending import X_POST_WINDOW_DAYS
 
 logger = logging.getLogger(__name__)

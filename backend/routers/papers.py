@@ -65,7 +65,7 @@ from backend.services.paper_citation_refresh_service import PaperCitationRefresh
 from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_reference_service import PaperReferenceService
 from backend.services.paper_trending_rank_service import with_trending_rank
-from backend.services.x_trending_service import XTrendingService
+from backend.services.x_social.trending import XTrendingService
 from backend.models.x_trending import XTrendingDayInput, XTrendingDayResult
 from backend.models.public_paper_metadata import PublicPaperMetadata
 from backend.services.public_paper_metadata_service import (

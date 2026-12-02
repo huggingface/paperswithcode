@@ -36,7 +36,7 @@ from backend.services.catalog_mutation_service import (
 from backend.services.hf_artifact_service import collect_explicit_hf_artifacts
 from backend.services.paper_association_service import PaperAssociationService
 from backend.services.paper_service import PaperService
-from backend.services.x_thread_service import X_THREAD_FIELDS, parse_x_post_id
+from backend.services.x_social.threads import X_THREAD_FIELDS, parse_x_post_id
 from backend.utils.auth import ensure_fresh_contributor_actor
 
 

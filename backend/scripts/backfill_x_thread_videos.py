@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from backend.database.connection import get_database_session
 from backend.models.database import PaperXThread
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.x_thread_service import fetch_x_post_preview
+from backend.services.x_social.threads import fetch_x_post_preview
 
 logger = logging.getLogger("backfill_x_thread_videos")
 

@@ -7,9 +7,13 @@ import fitz
 import httpx
 import pytest
 
-from backend.services import x_insight_post_service as service
-from backend.services.x_insight_cards import Bar, render_bar_card, render_list_card
-from backend.services.x_insight_post_service import (
+from backend.services.x_social import insight_posts as service
+from backend.services.x_social.insight_cards import (
+    Bar,
+    render_bar_card,
+    render_list_card,
+)
+from backend.services.x_social.insight_posts import (
     Insight,
     accept_rewrite,
     compose_list,

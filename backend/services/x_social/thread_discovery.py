@@ -8,7 +8,7 @@ of one of its linked organizations are kept; outside accounts never are. Matches
 paper's scan row and, when applying, linked through the audited `x_threads`
 curation section, which captures the preview shown on the paper page.
 When a reviewer is configured, each match is linked only after it approves
-that the post introduces this paper (see `x_thread_review_service`).
+that the post introduces this paper (see `thread_review`).
 
 The scheduled run uses recent search (last 7 days) on newly trending papers.
 X bills every post a search returns, so each search asks for X's minimum of
@@ -43,7 +43,7 @@ from backend.models.database import (
 )
 from backend.services.catalog_errors import CatalogError
 from backend.services.paper_curation_service import PaperCurationService
-from backend.services.x_thread_review_service import ReviewVerdict
+from backend.services.x_social.thread_review import ReviewVerdict
 
 X_SEARCH_URL = "https://api.x.com/2/tweets/search/recent"
 X_ARCHIVE_SEARCH_URL = "https://api.x.com/2/tweets/search/all"

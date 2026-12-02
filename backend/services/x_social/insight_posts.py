@@ -44,8 +44,12 @@ from backend.services.benchmark_trend_service import (
 )
 from backend.services.method_service import MethodService
 from backend.services.task_service import TaskService
-from backend.services.x_insight_cards import Bar, render_bar_card, render_list_card
-from backend.services.x_trending_post_service import (
+from backend.services.x_social.insight_cards import (
+    Bar,
+    render_bar_card,
+    render_list_card,
+)
+from backend.services.x_social.trending_posts import (
     Row,
     XPoster,
     fmt,

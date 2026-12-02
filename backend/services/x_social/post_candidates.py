@@ -22,7 +22,7 @@ recorded in `x_insight_posts`, as for the scheduled insight posts, so no
 subject is offered twice.
 
 Papers an admin asked for with "Tweet it" are not candidates here: the
-agent fetches them separately (`x_post_requests.requested_candidates`) and
+agent fetches them separately (`post_requests.requested_candidates`) and
 puts them at the front of its queue.
 """
 
@@ -67,12 +67,12 @@ from backend.services.paper_markdown_service import stream_external_paper_pdf
 from backend.services.paper_pdf_text_service import _download_arxiv_pdf
 from backend.services.paper_thumbnails.service import fetch_page_artwork
 from backend.utils.exceptions import ThumbnailGenerationError
-from backend.services.x_insight_cards import (
+from backend.services.x_social.insight_cards import (
     Bar,
     render_bar_card,
     render_paper_page_card,
 )
-from backend.services.x_insight_post_service import (
+from backend.services.x_social.insight_posts import (
     ROUNDUP_CATCH_UP_DAYS,
     SITE,
     SOTA_MIN_ENTRIES,
@@ -84,7 +84,7 @@ from backend.services.x_insight_post_service import (
     sota_text,
     top_papers,
 )
-from backend.services.x_trending_post_service import (
+from backend.services.x_social.trending_posts import (
     Row,
     fmt,
     hf_org_x_handle,
@@ -535,7 +535,7 @@ def posted_paper_ids(db: Session) -> set[int]:
 
 def requested_paper_ids(db: Session) -> set[int]:
     """Papers an admin asked to post about ("Tweet it") that are still open;
-    see `backend/services/x_post_requests.py`."""
+    see `backend/services/x_social/post_requests.py`."""
     return set(
         db.scalars(
             select(XPostRequest.paper_id).where(XPostRequest.resolved_at.is_(None))

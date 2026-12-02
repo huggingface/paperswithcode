@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.database.connection import get_database_session
 from backend.models.x_thread_worklist import WorklistSort, XThreadWorklist
-from backend.services.x_thread_worklist_service import MAX_OFFSET, wanted_papers
+from backend.services.x_social.thread_worklist import MAX_OFFSET, wanted_papers
 
 router = APIRouter(prefix="/x-threads", tags=["papers"])
 

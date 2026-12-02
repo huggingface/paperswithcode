@@ -645,7 +645,7 @@ def test_x_thread_edits_publish_previews_and_rollback_without_refetch(db, monkey
     from unittest.mock import Mock
 
     from backend.models.database import PaperXThread
-    from backend.services import x_thread_service
+    from backend.services.x_social import threads as x_thread_service
 
     def preview(tweet_id):
         return {

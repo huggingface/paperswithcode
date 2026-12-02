@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from backend.models.database import XPostMetrics
-from backend.services import x_post_likes_service as service
+from backend.services.x_social import post_likes as service
 
 NOW = datetime(2026, 11, 3, 12, 0, tzinfo=UTC)
 
