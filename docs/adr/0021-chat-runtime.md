@@ -168,7 +168,7 @@ Code: `backend/services/chat_external_pi_turn_runner.py::ExternalPiChatTurnRunne
 
 Executor key revocation and rollback requests are idempotent by request ID and serialize on a SELECT ... FOR UPDATE of the executor cell. A retry may have waited behind the original request while it committed, so the request-ID audit row is re-read after acquiring the cell lock and before advancing the epoch or rolling back. Checking only before the lock would double-apply the mutation.
 
-Code: `backend/services/chat_executor_registry.py::ChatExecutorRegistry.revoke_key`, `backend/services/chat_executor_registry.py::ChatExecutorRegistry.rollback_manifest`
+Code: `backend/services/chat_executor/registry.py::ChatExecutorRegistry.revoke_key`, `backend/services/chat_executor/registry.py::ChatExecutorRegistry.rollback_manifest`
 
 ## Executor data is sent before the open ACK
 
@@ -224,7 +224,7 @@ Code: `backend/tests/chat/test_session_routes.py::test_feedback_route_commits_th
 
 A heartbeat can authenticate only after the bound identity accepted the registration response. The first heartbeat therefore marks the registration attempt complete, closing the response-loss recovery window, before reconnect state is created.
 
-Code: `backend/services/chat_executor_bootstrap.py::ExecutorBootstrapStateMachine.issue_reconnect_token`
+Code: `backend/services/chat_executor/bootstrap.py::ExecutorBootstrapStateMachine.issue_reconnect_token`
 
 ## Landing commit yields once to surface pending cancellation
 
@@ -330,7 +330,7 @@ Code: `backend/scripts/qualify_chat_pool.py::arrival_offsets_ms`
 
 The pool readiness check claims liveness with a fresh short-lived nonce that is deliberately not consumed, so only a real turn can claim the workspace with its own liveness assertion. Uncertain transport failures propagate to the pool's skip and retry handling rather than being swallowed.
 
-Code: `backend/services/chat_executor_runtime.py::ChatExecutorRuntime.pool_ready`
+Code: `backend/services/chat_executor/runtime.py::ChatExecutorRuntime.pool_ready`
 
 ## Post-admission billing rejection fails the unclaimed turn directly
 

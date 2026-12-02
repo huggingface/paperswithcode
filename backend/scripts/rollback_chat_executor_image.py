@@ -17,7 +17,7 @@ from backend.models.database import (
     ChatExecutorManifest,
     ChatExecutorRegistration,
 )
-from backend.services.chat_executor_registry import ChatExecutorRegistry
+from backend.services.chat_executor.registry import ChatExecutorRegistry
 
 REASON_CLASSES = ("image_regression", "qualification_failure", "compatibility_failure")
 

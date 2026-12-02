@@ -23,7 +23,7 @@ from backend.loadtests.persistent_executor_feasibility import (
     nearest_rank,
     validate_manifest,
 )
-from backend.services.chat_executor_bootstrap import (
+from backend.services.chat_executor.bootstrap import (
     ExecutorBootstrapStateMachine,
     registration_proof_message,
 )

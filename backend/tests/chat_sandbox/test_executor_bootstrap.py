@@ -9,7 +9,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from backend.services.chat_executor_bootstrap import (
+from backend.services.chat_executor.bootstrap import (
     ATTEMPT_RETENTION_SECONDS,
     LAUNCH_CREDENTIAL_TTL_SECONDS,
     LIVE_CLAIM_RECOVERY_SECONDS,

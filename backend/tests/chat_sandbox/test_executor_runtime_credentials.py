@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from backend.services.chat_executor_runtime import ChatExecutorRuntime
+from backend.services.chat_executor.runtime import ChatExecutorRuntime
 
 
 @pytest.mark.parametrize(
