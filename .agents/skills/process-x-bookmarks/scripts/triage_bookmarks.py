@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
-from backend.services.x_thread_discovery_service import (
+from backend.services.x_social.thread_discovery import (
     author_matches,
     post_text_and_urls,
 )

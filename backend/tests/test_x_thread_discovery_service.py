@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from backend.services import x_thread_discovery_service as service
-from backend.services.x_thread_discovery_service import (
+from backend.services.x_social import thread_discovery as service
+from backend.services.x_social.thread_discovery import (
     MAX_QUERY_LENGTH,
     X_ARCHIVE_SEARCH_URL,
     X_SEARCH_URL,

@@ -313,7 +313,7 @@ and a chart card as base64 PNG (or a page to screenshot): new SOTAs and new
 best open models on leaderboards with at least 5 entries, "What is X?"
 explainers for fast-rising methods, a weekly league of the labs holding the
 most first places, and the weekly and monthly trending roundups (see
-`backend/services/x_post_candidates.py`). Posted subjects go to
+`backend/services/x_social/post_candidates.py`). Posted subjects go to
 `x_insight_posts`, so none is offered twice. Preview the candidates with:
 
 ```bash
@@ -330,7 +330,7 @@ arXiv papers from the last 14 days that have a TL;DR and were never posted,
 and keeps those with a clear SOTA (first on a Papers with Code leaderboard with
 at least 5 entries, ahead of every other paper's best by at least 1%) or a
 well-known lab whose official X account is known (`NOTABLE_X_HANDLES` in
-`backend/services/x_trending_post_service.py`, each handle checked on the X
+`backend/services/x_social/trending_posts.py`, each handle checked on the X
 API; labs mapped to None need a reviewed thread posted by the lab or the
 single X link on its Hugging Face page). Papers with both go first. A SOTA post
 reads "Congrats @lab: <model> is SOTA on <benchmark>!" and the score against

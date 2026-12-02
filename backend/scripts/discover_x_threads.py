@@ -26,13 +26,13 @@ import httpx
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.x_thread_discovery_service import (
+from backend.services.x_social.thread_discovery import (
     discover_x_threads,
     make_x_search,
     review_linked_threads,
     stored_candidates,
 )
-from backend.services.x_thread_review_service import review_post
+from backend.services.x_social.thread_review import review_post
 
 logger = logging.getLogger("discover_x_threads")
 

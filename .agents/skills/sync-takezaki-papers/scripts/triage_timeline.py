@@ -38,7 +38,7 @@ from triage_bookmarks import (  # noqa: E402
     x_get,
 )
 
-from backend.services.x_thread_discovery_service import (  # noqa: E402
+from backend.services.x_social.thread_discovery import (  # noqa: E402
     post_text_and_urls,
 )
 

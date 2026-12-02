@@ -13,7 +13,7 @@ from backend.models.x_thread_worklist import (
     XThreadWantedPaper,
     XThreadWorklist,
 )
-from backend.services.x_thread_discovery_service import paper_links, short_name
+from backend.services.x_social.thread_discovery import paper_links, short_name
 from backend.utils.urls import get_paper_route_identifier
 
 SITE = "https://paperswithcode.co"

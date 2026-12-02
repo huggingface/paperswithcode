@@ -7,8 +7,8 @@ import fitz
 import httpx
 import pytest
 
-from backend.services import x_trending_post_service as service
-from backend.services.x_trending_post_service import (
+from backend.services.x_social import trending_posts as service
+from backend.services.x_social.trending_posts import (
     XCredentials,
     XPoster,
     compose_post,

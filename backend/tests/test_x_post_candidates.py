@@ -9,11 +9,11 @@ import pytest
 from PIL import Image, ImageDraw
 
 from backend.models.database import Dataset, Paper
-from backend.services import x_insight_cards as cards_module
-from backend.services import x_insight_post_service as insight_service
-from backend.services import x_post_candidates as service
-from backend.services.x_insight_cards import _first_page_hero
-from backend.services.x_post_candidates import (
+from backend.services.x_social import insight_cards as cards_module
+from backend.services.x_social import insight_posts as insight_service
+from backend.services.x_social import post_candidates as service
+from backend.services.x_social.insight_cards import _first_page_hero
+from backend.services.x_social.post_candidates import (
     Board,
     Candidate,
     classify_win,
@@ -30,7 +30,7 @@ from backend.services.x_post_candidates import (
     sota_score,
     subject_paper_id,
 )
-from backend.services.x_trending_post_service import Row
+from backend.services.x_social.trending_posts import Row
 
 
 ALL = set(range(100))

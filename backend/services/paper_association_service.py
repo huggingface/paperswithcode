@@ -27,8 +27,8 @@ from backend.services.repository_service import (
     find_repository_by_url,
     require_github_repository_url,
 )
-from backend.services import x_thread_service
-from backend.services.x_thread_service import (
+from backend.services.x_social import threads as x_thread_service
+from backend.services.x_social.threads import (
     MAX_X_THREADS_PER_PAPER,
     X_THREAD_FIELDS,
     parse_x_post_id,

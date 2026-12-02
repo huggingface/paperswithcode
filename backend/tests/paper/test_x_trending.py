@@ -20,7 +20,7 @@ from backend.models.database import (
 )
 from backend.models.x_trending import XTrendingPaperInput
 from backend.services.paper_ingestion_service import PaperIngestionError
-from backend.services.x_trending_service import XTrendingService
+from backend.services.x_social.trending import XTrendingService
 
 
 @compiles(ARRAY, "sqlite")

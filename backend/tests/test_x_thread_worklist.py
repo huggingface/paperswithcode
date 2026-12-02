@@ -9,7 +9,7 @@ from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.x_thread_worklist import XThreadWorklist
 from backend.routers import x_thread_worklist as router
-from backend.services import x_thread_worklist_service as service
+from backend.services.x_social import thread_worklist as service
 
 
 def test_wanted_paper_lists_search_hints(monkeypatch):

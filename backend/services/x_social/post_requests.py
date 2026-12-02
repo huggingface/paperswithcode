@@ -21,7 +21,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper, PaperXPost, XInsightPost, XPostRequest
-from backend.services.x_post_candidates import (
+from backend.services.x_social.post_candidates import (
     PAPER_POST_KINDS,
     paper_candidate,
     posted_paper_ids,

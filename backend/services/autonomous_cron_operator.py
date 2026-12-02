@@ -256,7 +256,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/new_benchmark_recheck_service.py",
     ),
     "scan_model_releases": ("backend/services/model_release_radar_service.py",),
-    "refresh_x_post_likes": ("backend/services/x_post_likes_service.py",),
+    "refresh_x_post_likes": ("backend/services/x_social/post_likes.py",),
     "warm_paper_suggested_questions": (
         "backend/services/paper_suggested_questions_service.py",
         "backend/services/paper_suggested_questions_warm_service.py",
