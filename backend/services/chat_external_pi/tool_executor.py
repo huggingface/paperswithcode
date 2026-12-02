@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 from backend.chat_sandbox_worker.executor_protocol import ProtocolError
 from backend.config import Settings
-from backend.services.chat_executor_timing import executor_stage
+from backend.services.chat_executor.timing import executor_stage
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_executor_workspace import (
+from backend.services.chat_external_pi.executor_workspace import (
     ChatExternalExecutorWorkspaceManager,
     ExternalExecutorTurnBinding,
     ExternalExecutorWorkspace,

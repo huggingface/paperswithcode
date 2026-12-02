@@ -12,7 +12,7 @@ from datetime import datetime
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from sqlalchemy.orm import Session
 
-from backend.services.chat_executor_registry import ChatExecutorRegistry
+from backend.services.chat_executor.registry import ChatExecutorRegistry
 
 MAX_ADMISSION_BYTES = 2_048
 MAX_ENVIRONMENT_LIFETIME_MS = 24 * 60 * 60 * 1_000

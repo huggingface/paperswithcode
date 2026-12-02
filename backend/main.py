@@ -394,7 +394,7 @@ def create_app() -> FastAPI:
                 with db_manager.session_local() as db:
                     validate_chat_schema(db, settings)
                 if settings.chat_external_pi_admission_enabled:
-                    from backend.services.chat_external_pi_readiness import (
+                    from backend.services.chat_external_pi.readiness import (
                         validate_external_pi_readiness,
                     )
 

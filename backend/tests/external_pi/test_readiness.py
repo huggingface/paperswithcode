@@ -6,8 +6,8 @@ import uuid
 import pytest
 
 from backend.config import Settings
-from backend.services import chat_external_pi_readiness as readiness
-from backend.services.chat_external_worker_registry import WorkerLeaseUnavailable
+from backend.services.chat_external_pi import readiness
+from backend.services.chat_external_pi.worker_registry import WorkerLeaseUnavailable
 
 
 class SessionContext:

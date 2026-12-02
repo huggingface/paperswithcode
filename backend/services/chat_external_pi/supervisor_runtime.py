@@ -11,12 +11,12 @@ from typing import Literal, Protocol
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerUnavailable
-from backend.services.chat_external_pi_supervisor import (
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerUnavailable
+from backend.services.chat_external_pi.supervisor import (
     ChatExternalPiSupervisor,
     ExternalPiWorkerDrainIncomplete,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
     StaleWorkerClaim,
     WorkerLeaseUnavailable,

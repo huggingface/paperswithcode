@@ -14,7 +14,7 @@ from backend.chat_sandbox_worker.executor_release_manifest import (
 from backend.chat_sandbox_worker import publish_image
 from backend.scripts.rollback_chat_executor_image import run as rollback_image
 from backend.scripts.revoke_chat_executor_key import run as revoke_key
-from backend.services.chat_executor_admission import (
+from backend.services.chat_executor.admission import (
     AdmissionSigningKey,
     sign_admission,
 )

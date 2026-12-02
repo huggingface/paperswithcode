@@ -7,10 +7,10 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import TypeVar
 
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ExternalWorkerCapacityUnavailable,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     StaleWorkerClaim,
     WorkerLeaseUnavailable,
 )

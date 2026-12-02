@@ -179,7 +179,7 @@ def test_external_task_cancellation_settles_exact_active_workspace(
 
 def test_cleanup_failures_do_not_override_successful_tool_result(caplog):
     caplog.set_level(
-        "WARNING", logger="backend.services.chat_external_pi_tool_executor"
+        "WARNING", logger="backend.services.chat_external_pi.tool_executor"
     )
     manager = FakeWorkspaceManager(FakeProvider())
     manager.release_error = RuntimeError("release failed")

@@ -9,13 +9,13 @@ import pytest
 
 from backend.config import get_settings
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
 )
 from backend.services.chat_session_service import TurnAdmission
@@ -125,8 +125,8 @@ def test_external_run_frame_preserves_exact_durable_turn_fence_as_strings():
 def test_external_run_frame_carries_the_provider_fallback_and_revokes_it(monkeypatch):
     from contextlib import contextmanager
 
-    from backend.services import chat_external_pi_turn_runner as runner_module
-    from backend.services.chat_external_pi_turn_runner import (
+    from backend.services.chat_external_pi import turn_runner as runner_module
+    from backend.services.chat_external_pi.turn_runner import (
         ExternalProviderFallback,
     )
 

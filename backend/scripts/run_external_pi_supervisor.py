@@ -15,13 +15,13 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.database.connection import db_manager
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerControlClient
-from backend.services.chat_external_pi_supervisor import ChatExternalPiSupervisor
-from backend.services.chat_external_pi_supervisor_runtime_service import (
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerControlClient
+from backend.services.chat_external_pi.supervisor import ChatExternalPiSupervisor
+from backend.services.chat_external_pi.supervisor_runtime import (
     ChatExternalPiSupervisorRuntime,
     StopWaiter,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ChatExternalWorkerRepository,
 )
 from backend.services.runtime_validation import validate_external_pi_migration_policy

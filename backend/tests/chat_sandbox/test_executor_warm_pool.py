@@ -13,7 +13,7 @@ from backend.models.database import (
     ChatSandboxLease,
     ChatSandboxComputeInterval,
 )
-from backend.services.chat_executor_runtime import ChatExecutorRuntime
+from backend.services.chat_executor.runtime import ChatExecutorRuntime
 from backend.services.chat_sandbox.provider import SandboxError, SandboxLaunchMode
 from backend.tests.chat_sandbox.pool_harness import (
     _Harness,

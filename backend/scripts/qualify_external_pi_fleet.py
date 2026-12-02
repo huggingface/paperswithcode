@@ -51,7 +51,7 @@ from backend.loadtests.external_pi_fleet_core import (
     validate_fleet_preflight,
     validate_persistent_transport_manifest,
 )
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerStatus
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerStatus
 from deploy import external_pi_qualification_lifecycle as lifecycle
 from deploy.external_pi_qualification_contract import (
     QUALIFICATION_PORTS,
