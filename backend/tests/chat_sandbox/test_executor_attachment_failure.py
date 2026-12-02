@@ -6,7 +6,7 @@ import uuid
 import pytest
 
 from backend.services.chat_executor.runtime import ChatExecutorRuntime
-from backend.services.chat_sandbox_provider import SandboxError
+from backend.services.chat_sandbox.provider import SandboxError
 
 
 @pytest.mark.parametrize(

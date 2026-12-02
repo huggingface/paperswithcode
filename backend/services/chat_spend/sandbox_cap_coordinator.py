@@ -20,13 +20,13 @@ from backend.models.database import (
     ChatSandboxPool,
     ChatTurnCapability,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_pool_coordinator import ChatSandboxPoolCoordinator
-from backend.services.chat_sandbox_provider import SandboxProvider
+from backend.services.chat_sandbox.pool_coordinator import ChatSandboxPoolCoordinator
+from backend.services.chat_sandbox.provider import SandboxProvider
 from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 MAX_SPEND_CAP_TERMINATION_CONCURRENCY = 8
 

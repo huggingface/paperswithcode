@@ -17,7 +17,7 @@ from backend.models.chat import (
     ChatBrowserLatencyRequest,
 )
 from backend.routers import chat as chat_router
-from backend.services.chat_sandbox_service import SandboxCleanupUnverified
+from backend.services.chat_sandbox.service import SandboxCleanupUnverified
 from backend.services.chat_session_service import (
     ChatDeletionReceipt,
     ChatOwner,

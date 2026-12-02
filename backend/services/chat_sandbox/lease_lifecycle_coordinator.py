@@ -13,19 +13,19 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_sandbox_capacity_repository import lock_capacity
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.capacity_repository import lock_capacity
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
-from backend.services.chat_sandbox_provider import SandboxProvider
+from backend.services.chat_sandbox.provider import SandboxProvider
 from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     IdleLeaseCandidate,
     TerminationClaim,
     WorkerClaim,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     SessionControl,
 )

@@ -13,8 +13,8 @@ from backend.models.database import (
     ChatTurnAdmissionBudget,
     ChatTurnReservation,
 )
-from backend.services.chat_sandbox_provider import SandboxError, SandboxLaunchMode
-from backend.services.chat_sandbox_capacity_repository import LeaseDecisionChanged
+from backend.services.chat_sandbox.provider import SandboxError, SandboxLaunchMode
+from backend.services.chat_sandbox.capacity_repository import LeaseDecisionChanged
 from backend.services.chat_turn_job_repository import StaleTurnClaim, TurnLeaseClaim
 from backend.services.chat_turn_admission import ChatTurnAdmissionService
 from backend.tests.chat_sandbox.executor_workspace_harness import (

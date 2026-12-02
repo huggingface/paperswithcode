@@ -30,7 +30,7 @@ Code: `backend/loadtests/persistent_executor_cold.py::collect_cold_stage`
 
 A blank pool sandbox records the release that created it for audit only. Whether an unassigned blank can be reused is decided by immutable worker and resource compatibility, so blanks survive releases that do not change the worker contract.
 
-Code: `backend/services/chat_sandbox_pool_acquisition_coordinator.py::ChatSandboxPoolAcquisitionCoordinator.claim_blank`
+Code: `backend/services/chat_sandbox/pool_acquisition_coordinator.py::ChatSandboxPoolAcquisitionCoordinator.claim_blank`
 
 ## Blocking ledger transitions are drained before cancellation cleanup
 
@@ -66,7 +66,7 @@ Code: `backend/services/deployment_lifecycle.py::DeploymentLifecycle.request`
 
 Workspace release and invalidation and eviction snapshots run after the primary outcome is fixed: a tool call already succeeded, a turn already failed with a typed error, or a database commit already happened. Raising a cleanup error there would turn a successful tool call into a duplicate-prone retry, skip sandbox termination after a failed snapshot, or fail a request whose commit already landed. These boundaries therefore keep catching every exception, but each one logs a warning with the turn or session id, the failure class and the traceback. The busy fence, the dirty-workspace flag and the durable cleanup queue keep the system correct until reconciliation.
 
-Code: `backend/services/chat_external_pi/executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox_lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`
+Code: `backend/services/chat_external_pi/executor_workspace.py::ChatExternalExecutorWorkspaceManager._invalidate_preserving_primary`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._settle`, `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspaceExecutor._invalidate`, `backend/services/chat_sandbox/lease_eviction_coordinator.py::ChatSandboxLeaseEvictionCoordinator._save_snapshot`
 
 ## Cold batch admissions are durable before any sample starts
 
@@ -108,13 +108,13 @@ Code: `backend/services/chat_spend/sandbox_spend.py::ChatSandboxSpendService.ref
 
 assert_available records a durable circuit event when compute is disabled. The coordinator commits before raising SandboxError, because otherwise the session's rollback would discard the event.
 
-Code: `backend/services/chat_sandbox_pool_acquisition_coordinator.py::ChatSandboxPoolAcquisitionCoordinator._claim_candidate`
+Code: `backend/services/chat_sandbox/pool_acquisition_coordinator.py::ChatSandboxPoolAcquisitionCoordinator._claim_candidate`
 
 ## Compute-disabled rejection is raised after the transaction commits
 
 When reservation raises ChatComputeDisabled, the coordinator captures it and exits the transaction normally so the durable circuit trip is committed, then raises SandboxError outside. Raising inside the transaction would roll back the trip.
 
-Code: `backend/services/chat_sandbox_acquisition_coordinator.py::ChatSandboxAcquisitionCoordinator`
+Code: `backend/services/chat_sandbox/acquisition_coordinator.py::ChatSandboxAcquisitionCoordinator`
 
 ## Counter publish happens inside the request try block
 
@@ -174,7 +174,7 @@ Code: `backend/services/chat_executor/registry.py::ChatExecutorRegistry.revoke_k
 
 Open and data frames keep wire order, so the first data frame is sent before awaiting the open acknowledgement to save a round trip. ExecutorClient has already marked payload delivery attempted, so failures recover by execution ID rather than by replaying the payload.
 
-Code: `backend/services/chat_sandbox_executor_channel.py::PersistentSandboxExecutorChannel._send_stream_data`
+Code: `backend/services/chat_sandbox/executor_channel.py::PersistentSandboxExecutorChannel._send_stream_data`
 
 ## Executor key validity windows are enforced at use, not at startup
 
@@ -194,7 +194,7 @@ Code: `backend/services/chat_external_pi/tool_executor.py::ExternalPiToolWorkspa
 
 With the executor runtime, blank readiness comes from the rendezvous registration, and resolving the sandbox handle runs no Modal command and opens no legacy control channel. The legacy health-check path is used only for non-executor blanks.
 
-Code: `backend/services/chat_sandbox_pool_maintenance_coordinator.py::ChatSandboxPoolMaintenanceCoordinator.pool_sandbox_health`
+Code: `backend/services/chat_sandbox/pool_maintenance_coordinator.py::ChatSandboxPoolMaintenanceCoordinator.pool_sandbox_health`
 
 ## Existing Pi session binding is returned on retry
 
@@ -230,7 +230,7 @@ Code: `backend/services/chat_executor/bootstrap.py::ExecutorBootstrapStateMachin
 
 After the synchronous landing commit, _resolve_landing awaits asyncio.sleep(0) so a cancellation requested during the commit is delivered there and classified as an ambiguous landing, instead of surfacing later in unrelated code.
 
-Code: `backend/services/chat_sandbox_pool_creation_coordinator.py::ChatSandboxPoolCreationCoordinator._resolve_landing`
+Code: `backend/services/chat_sandbox/pool_creation_coordinator.py::ChatSandboxPoolCreationCoordinator._resolve_landing`
 
 ## Latency results alone never qualify the cold stage
 
@@ -280,13 +280,13 @@ Code: `backend/services/chat_modal_metadata.py::_entry`
 
 Sandbox pricing applies Modal's region multiplier (eu-west 1.75x, from https://modal.com/docs/guide/region-selection, verified 2026-09-14). The lookup is a strict dict index so moving the sandbox to an unlisted region fails at import instead of silently using base pricing.
 
-Code: `backend/services/chat_sandbox_pricing.py::_REGION_MULTIPLIERS`
+Code: `backend/services/chat_sandbox/pricing.py::_REGION_MULTIPLIERS`
 
 ## Open timeout covers only the acknowledgement
 
 The executor stream opening deadline bounds the open acknowledgement only. Once an on-time ACK arrives the timeout is cleared, so a payload write that is still draining is not cancelled by the opening deadline.
 
-Code: `backend/services/chat_sandbox_executor_channel.py::PersistentSandboxExecutorChannel._dispatch`
+Code: `backend/services/chat_sandbox/executor_channel.py::PersistentSandboxExecutorChannel._dispatch`
 
 ## OpenAI call allowance grows faster than the capacity tier
 
@@ -342,7 +342,7 @@ Code: `backend/services/chat_turn_job_repository.py::ChatTurnJobRepository.fail_
 
 A retry reaches acquisition only after the existing control failed before SDK dispatch. Acquisition forces a pool miss instead of selecting the same in-memory control, even if lifecycle cleanup has not yet removed it from the transport.
 
-Code: `backend/services/chat_sandbox_turn_coordinator.py::ChatSandboxTurnCoordinator._acquire_for_turn`
+Code: `backend/services/chat_sandbox/turn_coordinator.py::ChatSandboxTurnCoordinator._acquire_for_turn`
 
 ## Qualification scope lock comes first
 
@@ -360,19 +360,19 @@ Code: `backend/tests/deployment/test_build_sandbox.py::test_reclaim_refuses_laun
 
 A reclaimed stale health claim is already a complete termination claim and still appears as draining in the same transaction. When any are reclaimed, the termination limit is set to zero for that cycle so planning cannot rotate its token and issue duplicate provider termination calls.
 
-Code: `backend/services/chat_sandbox_pool_maintenance_coordinator.py::ChatSandboxPoolMaintenanceCoordinator._plan_maintenance`
+Code: `backend/services/chat_sandbox/pool_maintenance_coordinator.py::ChatSandboxPoolMaintenanceCoordinator._plan_maintenance`
 
 ## Relay close marks the opening future's exception observed
 
 A relay can close before its caller awaits the opening future. The channel reads the future's exception immediately so asyncio does not log an unobserved exception, while any existing waiter still receives the same error.
 
-Code: `backend/services/chat_sandbox_executor_channel.py::_VirtualRelay._finish`
+Code: `backend/services/chat_sandbox/executor_channel.py::_VirtualRelay._finish`
 
 ## Remote executor readiness comes only from authenticated registration
 
 For remote executors, sandbox creation returns without Modal exec health probes: only authenticated durable registration establishes readiness, because exec probes cannot prove remote identity and are kept off the warm path.
 
-Code: `backend/services/chat_sandbox_provider.py::ModalSandboxProviderAdapter.create`
+Code: `backend/services/chat_sandbox/provider.py::ModalSandboxProviderAdapter.create`
 
 ## Rollback requires an active blue/green slot
 
@@ -414,7 +414,7 @@ Code: `backend/scripts/qualify_chat_pi.py::_terminate_session_sandbox`
 
 Sandbox start reserves the spend interval before mutating the lease. A rejected reservation may trip the durable spend circuit but leaves the lease exactly as it was, so a budget denial never corrupts lease state.
 
-Code: `backend/services/chat_sandbox_capacity_repository.py::ChatSandboxCapacityRepository.acquire`
+Code: `backend/services/chat_sandbox/capacity_repository.py::ChatSandboxCapacityRepository.acquire`
 
 ## Spend refresh runs after persisting the provider floor
 
@@ -432,7 +432,7 @@ Code: `backend/tests/chat_sandbox/test_spend_cap_coordinator.py::test_enforcemen
 
 A start owner may be between its database claim and provider sandbox creation. While a starting lease has no provider sandbox ID there is nothing safe to recover, so callers wait for the lease even if the owner's target image has since become incompatible.
 
-Code: `backend/services/chat_sandbox_capacity_repository.py::ChatSandboxCapacityRepository._select_locked`
+Code: `backend/services/chat_sandbox/capacity_repository.py::ChatSandboxCapacityRepository._select_locked`
 
 ## Supervisor reclaims idle drained workers after restart
 
@@ -522,7 +522,7 @@ Code: `backend/services/chat_external_pi/turn_runner.py::ExternalPiChatTurnRunne
 
 Modal Images have no early-delete API. Deleting a workspace snapshot drops the durable reference, which revokes application access, and relies on Modal's TTL for actual deletion.
 
-Code: `backend/services/chat_sandbox_service.py::WorkspaceSnapshotProvider.delete`
+Code: `backend/services/chat_sandbox/service.py::WorkspaceSnapshotProvider.delete`
 
 ## requests is imported lazily so Locust patches networking first
 
@@ -534,4 +534,4 @@ Code: `backend/loadtests/durable_chat_transport.py::_requests_session`
 
 Persistent Pi controls emit worker_ready for every run so dispatch can prove the harness accepted the correlated request. The transport converts it to an internal milestone; it must never be added to the browser event schema.
 
-Code: `backend/services/chat_sandbox_worker_transport.py::WorkerTurnExecution.events`
+Code: `backend/services/chat_sandbox/worker_transport.py::WorkerTurnExecution.events`

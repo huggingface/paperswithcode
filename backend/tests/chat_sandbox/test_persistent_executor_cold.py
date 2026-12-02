@@ -18,7 +18,7 @@ from backend.loadtests.persistent_executor_cold import (
     collect_cold_observation,
     read_observations,
 )
-from backend.services.chat_sandbox_provider import SandboxLaunchMode
+from backend.services.chat_sandbox.provider import SandboxLaunchMode
 
 
 class Fixture:

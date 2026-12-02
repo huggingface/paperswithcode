@@ -37,11 +37,11 @@ from backend.services.chat_executor.transport_circuit import ExecutorTransportCi
 from backend.services.chat_external_pi.executor_workspace import (
     ExternalExecutorWorkspace,
 )
-from backend.services.chat_sandbox_executor_channel import (
+from backend.services.chat_sandbox.executor_channel import (
     ExecutorAttachment,
     PersistentSandboxExecutorChannel,
 )
-from backend.services.chat_sandbox_provider import ExecutorLaunchBundle, SandboxError
+from backend.services.chat_sandbox.provider import ExecutorLaunchBundle, SandboxError
 from backend.services.chat_turn_job_repository import TurnLeaseClaim
 
 SessionFactory = Callable[[], Session]

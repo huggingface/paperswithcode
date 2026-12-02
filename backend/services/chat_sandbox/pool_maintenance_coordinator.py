@@ -13,11 +13,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
-from backend.services.chat_sandbox_pool_creation_coordinator import (
+from backend.services.chat_sandbox.pool_creation_coordinator import (
     ChatSandboxPoolCreationCoordinator,
 )
-from backend.services.chat_sandbox_pool_policy import ChatSandboxPoolPolicy
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_policy import ChatSandboxPoolPolicy
+from backend.services.chat_sandbox.pool_repository import (
     ChatSandboxPoolRepository,
     PoolHealthCheckClaim,
     PoolHealthCheckFinishOutcome,
@@ -28,16 +28,16 @@ from backend.services.chat_sandbox_pool_repository import (
     ProviderPoolDisposition,
     ProviderPoolInspection,
 )
-from backend.services.chat_sandbox_provider import SandboxProvider
+from backend.services.chat_sandbox.provider import SandboxProvider
 from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
 )
 
-logger = logging.getLogger("backend.services.chat_sandbox_pool_coordinator")
+logger = logging.getLogger("backend.services.chat_sandbox.pool_coordinator")
 
 POOL_MAINTENANCE_LOCK_NAME = "chat-sandbox-pool-maintenance-v1"
 POOL_LOCAL_HEALTH_MAX_AGE_SECONDS = 15

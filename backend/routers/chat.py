@@ -87,7 +87,7 @@ from backend.services.chat_external_pi.release_window import (
     PiReleaseWindowUnavailable,
     require_pi_release_window,
 )
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxCleanupUnverified,
     SandboxSessionManager,
 )

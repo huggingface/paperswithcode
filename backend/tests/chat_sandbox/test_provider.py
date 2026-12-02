@@ -15,15 +15,16 @@ from backend.chat_sandbox_worker.contract import (
 from backend.chat_sandbox_worker.executor_daemon import EXECUTOR_SOCKET
 from backend.chat_sandbox_worker.executor_protocol import PROTOCOL as EXECUTOR_PROTOCOL
 from backend.config import Settings
-from backend.services import chat_sandbox_provider, chat_sandbox_service
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox import provider as chat_sandbox_provider
+from backend.services.chat_sandbox import service as chat_sandbox_service
+from backend.services.chat_sandbox.provider import (
     ModalSandboxProviderAdapter,
     ExecutorLaunchBundle,
     SandboxLaunchMode,
     SandboxError,
     sandbox_environment,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
+from backend.services.chat_sandbox.service import SandboxSessionManager
 
 
 class _AsyncCall:

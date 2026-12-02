@@ -29,7 +29,7 @@ from backend.services.chat_durable_lifecycle_observer import (
 from backend.services.chat_durable_qualification_evidence import (
     ChatDurableQualificationEvidenceService,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
+from backend.services.chat_sandbox.service import SandboxSessionManager
 from backend.services.chat_session_service import ChatOwner, TurnAdmission
 from backend.services.chat_web_search_service import opaque_owner
 from backend.services.postgres_sdk_session_store import PostgresSDKSessionStore

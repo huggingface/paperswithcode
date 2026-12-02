@@ -19,7 +19,7 @@ from backend.services.chat_capability_service import (
     ChatCapabilityService,
     _digest,
 )
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     RunningWorker,
     SandboxSessionManager,
     WorkerClaim,
@@ -162,7 +162,7 @@ def test_workspace_snapshot_restore_uses_supported_image_constructor(monkeypatch
     mounted: list[tuple[str, object]] = []
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.Image.from_id",
+        "backend.services.chat_sandbox.service.modal.Image.from_id",
         lambda image_id: image if image_id == "im-snapshot" else None,
     )
 

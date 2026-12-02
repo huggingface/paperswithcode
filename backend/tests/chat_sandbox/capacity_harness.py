@@ -21,11 +21,11 @@ from backend.models.database import (
     ChatSession,
     ChatTurnLatency,
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
 
 
 def _settings(**overrides) -> Settings:

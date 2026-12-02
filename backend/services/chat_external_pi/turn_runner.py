@@ -49,12 +49,12 @@ from backend.services.chat_external_pi.tool_executor import (
     ExternalPiToolWorkspaceExecutor,
 )
 from backend.services.chat_external_pi.lifecycle import ExternalPiTurnLifecycle
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorContext,
     ExecutorExecutionLost,
     SandboxExecutorClient,
 )
-from backend.services.chat_sandbox_provider import ModalSandboxProviderAdapter
+from backend.services.chat_sandbox.provider import ModalSandboxProviderAdapter
 from backend.services.chat_session_service import TurnAdmission
 from backend.services.chat_turn_job_repository import TurnLeaseClaim
 from backend.services.chat_turn_cancel_control import CancelControlResult

@@ -12,12 +12,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.config import Settings
-from backend.services.chat_sandbox_capacity_repository import lock_capacity
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.capacity_repository import lock_capacity
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_provider import SandboxProvider
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.provider import SandboxProvider
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseReconciliationCandidate,
 )

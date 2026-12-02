@@ -50,8 +50,8 @@ from backend.services.chat_citation_service import (
 from backend.services.chat_latency_service import ChatLatencyService
 from backend.services.chat_local_turn_lease import ChatLocalTurnLeaseService
 from backend.services.chat_external_pi.transcripts import ChatPiTranscriptService
-from backend.services.chat_sandbox_service import SandboxError
-from backend.services.chat_sandbox_executor import ExecutorExecutionLost
+from backend.services.chat_sandbox.service import SandboxError
+from backend.services.chat_sandbox.executor import ExecutorExecutionLost
 from backend.services.chat_scope_guardrail_service import (
     BoundedRawEventQueue,
     REFUSAL_TEXT,

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import backend.services.chat_sandbox_executor_channel as channel_module
+import backend.services.chat_sandbox.executor_channel as channel_module
 from backend.chat_sandbox_worker.executor_daemon import EXECUTOR_BOOTSTRAP_PREFIX
 from backend.chat_sandbox_worker.executor_protocol import (
     PROTOCOL,
@@ -16,7 +16,7 @@ from backend.chat_sandbox_worker.executor_protocol import (
     decode_request,
     encode_response,
 )
-from backend.services.chat_sandbox_executor_channel import (
+from backend.services.chat_sandbox.executor_channel import (
     ExecutorAttachment,
     PersistentSandboxExecutorChannel,
 )
