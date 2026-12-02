@@ -10,7 +10,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper, PaperCurationJob
-from backend.services.paper_thumbnail_service import (
+from backend.services.paper_thumbnails.regeneration import (
     publish_supplied_paper_thumbnail,
     regenerate_paper_thumbnail,
 )

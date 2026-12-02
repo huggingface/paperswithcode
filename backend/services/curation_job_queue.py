@@ -33,7 +33,7 @@ from backend.services.curation_runner import (
     _runner_fields,
     _store_bootstrap_bundle,
 )
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.paper_thumbnails.curation_queue import (
     queue_missing_paper_thumbnail,
 )
 from backend.utils.urls import get_paper_route_identifier

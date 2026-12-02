@@ -52,7 +52,7 @@ from backend.services.curation_callback_rules import (
     CodexCurationMutationClosedError,
     CodexCurationPaperNotFoundError,
 )
-from backend.services.curation_thumbnail_queue_service import serialize_thumbnail
+from backend.services.paper_thumbnails.curation_queue import serialize_thumbnail
 from backend.services.curation_autonomy import ensure_curation_run
 from backend.services.curation_trace_service import CurationTraceService
 from backend.services.evaluation_service import EvaluationService

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw
 
 from backend.cli import build_parser
-from backend.services import paper_thumbnail_service
-from backend.services.paper_thumbnail_service import (
+from backend.services.paper_thumbnails import regeneration as paper_thumbnail_service
+from backend.services.paper_thumbnails.regeneration import (
     describe_thumbnail,
     regenerate_paper_thumbnail,
 )

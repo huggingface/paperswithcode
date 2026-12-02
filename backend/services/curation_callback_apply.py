@@ -38,7 +38,7 @@ from backend.services.curation_organization_service import (
     CurationOrganizationService,
 )
 from backend.services.curation_scheduler_pause import pause_scheduler
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.paper_thumbnails.curation_queue import (
     queue_missing_paper_thumbnail,
     queue_thumbnail,
     serialize_thumbnail,

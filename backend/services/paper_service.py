@@ -31,7 +31,7 @@ from backend.models.database import (
     Author as DBAuthor,
     PaperAuthor as DBPaperAuthor,
 )
-from backend.services.thumbnail_service import (
+from backend.services.paper_thumbnails.service import (
     build_thumbnail_filename,
     build_thumbnail_url,
 )

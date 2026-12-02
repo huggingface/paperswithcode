@@ -166,7 +166,7 @@ uv run --env-file backend/keys.env python - <<'PY'
 import asyncio
 from backend.database.connection import get_database_session
 from backend.models.database import Paper as DBPaper
-from backend.services.thumbnail_service import (
+from backend.services.paper_thumbnails.service import (
     ThumbnailService,
     build_custom_thumbnail_url,
 )

@@ -65,7 +65,7 @@ from backend.services.method_service import MethodService
 from backend.services.paper_service import PaperService
 from backend.services.paper_markdown_service import stream_external_paper_pdf
 from backend.services.paper_pdf_text_service import _download_arxiv_pdf
-from backend.services.thumbnail_service import fetch_page_artwork
+from backend.services.paper_thumbnails.service import fetch_page_artwork
 from backend.utils.exceptions import ThumbnailGenerationError
 from backend.services.x_insight_cards import (
     Bar,

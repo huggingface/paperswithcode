@@ -9,7 +9,7 @@ from backend.models.database import Paper as DBPaper
 from backend.models.papers import HfArtifactSummary, Paper, PaperSummary
 from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
 from backend.services.paper_seo_service import build_paper_seo_document
-from backend.services.thumbnail_service import (
+from backend.services.paper_thumbnails.service import (
     ThumbnailService,
     build_custom_thumbnail_url,
     build_external_thumbnail_filename,

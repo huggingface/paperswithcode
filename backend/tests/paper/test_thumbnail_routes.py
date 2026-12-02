@@ -8,8 +8,8 @@ from backend.database.connection import get_database_session
 from backend.models.database import Paper as DBPaper
 from backend.routers import thumbnails as thumbnails_router
 from backend.routers.thumbnails import serve_custom_thumbnail, serve_thumbnail
-from backend.services import thumbnail_service as thumbnail_service_module
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.paper_thumbnails import service as thumbnail_service_module
+from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils.auth import require_admin
 
 

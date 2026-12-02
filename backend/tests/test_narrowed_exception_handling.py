@@ -12,7 +12,7 @@ import backend.services.paper_service as paper_service_module
 import backend.utils.paper_utils as paper_utils
 from backend.services.paper_service import PaperService
 from backend.services.semantic_scholar_service import SemanticScholarUnavailableError
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils import pdf_utils
 
 
