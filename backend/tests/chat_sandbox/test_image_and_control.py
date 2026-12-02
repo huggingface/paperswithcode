@@ -18,7 +18,7 @@ from backend.chat_sandbox_worker.contract import (
     MODAL_APP_NAME,
 )
 from backend.config import Settings
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxSessionManager,
     create_isolated_sandbox,
     resolve_modal_image,
@@ -126,7 +126,7 @@ def test_persistent_control_uses_authenticated_connect_token(monkeypatch):
         return connection
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.websocket_connect", connect
+        "backend.services.chat_sandbox.service.websocket_connect", connect
     )
     manager = SandboxSessionManager(
         Settings(_env_file=None, chat_workspace_snapshots_enabled=False)
@@ -231,7 +231,7 @@ def test_immutable_modal_image_uses_supported_constructor(monkeypatch):
     sentinel = object()
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.Image.from_id",
+        "backend.services.chat_sandbox.service.modal.Image.from_id",
         lambda image_id: sentinel if image_id == "im-test" else None,
     )
 
@@ -270,15 +270,15 @@ def test_persistent_sandbox_uses_daemon_probe_and_request_limit_pairs(monkeypatc
         return Created()
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.App.lookup",
+        "backend.services.chat_sandbox.service.modal.App.lookup",
         SimpleNamespace(aio=lookup),
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.resolve_modal_image",
+        "backend.services.chat_sandbox.service.resolve_modal_image",
         image,
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.Sandbox.create",
+        "backend.services.chat_sandbox.service.modal.Sandbox.create",
         SimpleNamespace(aio=create),
     )
     settings = Settings(

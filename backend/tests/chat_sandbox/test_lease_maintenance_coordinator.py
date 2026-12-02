@@ -12,22 +12,22 @@ from sqlalchemy.pool import StaticPool
 
 from backend.config import Settings
 from backend.models.database import ChatSandboxLease, ChatSession
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
     LeaseEvictionOutcome,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.state_repository import (
     LEASE_MAINTENANCE_BATCH_SIZE,
     ChatSandboxStateRepository,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
 )
 

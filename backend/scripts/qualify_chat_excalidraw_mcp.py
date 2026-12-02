@@ -22,8 +22,8 @@ from backend.chat_sandbox_worker.mcp_app_registry import (
 )
 from backend.config import Settings
 from backend.services.chat_runtime_contract import dedicated_gateway_hostname
-from backend.services.chat_sandbox_provider import ModalSandboxProviderAdapter
-from backend.services.chat_sandbox_service import create_isolated_sandbox
+from backend.services.chat_sandbox.provider import ModalSandboxProviderAdapter
+from backend.services.chat_sandbox.service import create_isolated_sandbox
 from deploy.release import validate_manifest
 
 CONFIRMATION = "QUALIFY_EXCALIDRAW_MCP"

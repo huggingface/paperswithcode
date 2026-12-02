@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from sqlalchemy.dialects import postgresql
 
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     CAPACITY_LOCK_NAME,
     capacity_lock_key,
     lock_capacity,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     POOL_MAINTENANCE_LOCK_NAME,
     lock_pool_maintenance,
     pool_maintenance_lock_key,
@@ -78,7 +78,7 @@ def test_lock_capacity_try_variant_reports_contention():
 
 
 def test_lock_capacity_defaults_to_the_configured_environment(monkeypatch):
-    from backend.services import chat_sandbox_capacity_repository as module
+    from backend.services.chat_sandbox import capacity_repository as module
 
     class Settings:
         environment = "staging"

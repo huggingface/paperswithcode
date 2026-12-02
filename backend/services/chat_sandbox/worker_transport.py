@@ -22,12 +22,12 @@ from backend.chat_sandbox_worker.protocol import (
     encode_frame,
 )
 from backend.chat_sandbox_worker.supervisor import SUPERVISOR_PREFIX
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     SandboxError,
     sanitized_failure_class,
     sanitized_failure_stage,
 )
-from backend.services.chat_sandbox_state_repository import WorkerClaim
+from backend.services.chat_sandbox.state_repository import WorkerClaim
 
 logger = logging.getLogger(__name__)
 

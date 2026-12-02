@@ -20,14 +20,14 @@ from backend.models.database import (
     ChatSandboxLease,
     ChatSandboxPool,
 )
-from backend.services.chat_sandbox_pricing import (
+from backend.services.chat_sandbox.pricing import (
     CPU_MICROUSD_PER_CORE_SECOND,
     MEMORY_MICROUSD_PER_GIB_SECOND,
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     CAPACITY_LOCK_NAME as CAPACITY_LOCK_NAME,  # noqa: PLC0414
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     LIVE_LEASE_STATES,
     lock_capacity,
 )

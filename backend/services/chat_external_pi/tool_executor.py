@@ -19,7 +19,7 @@ from backend.services.chat_external_pi.executor_workspace import (
     ExternalExecutorWorkspace,
     MIN_EXECUTOR_CLAIM_SECONDS,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorContext,
     ExecutorExecutionLost,
     ExecutorExecutionResult,
@@ -29,7 +29,7 @@ from backend.services.chat_sandbox_executor import (
     PersistentExecutorChannel,
     SandboxExecutorClient,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     ModalSandboxProviderAdapter,
     SandboxError,
 )

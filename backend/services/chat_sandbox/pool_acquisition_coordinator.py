@@ -8,26 +8,26 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from backend.services.chat_sandbox_pool_creation_coordinator import (
+from backend.services.chat_sandbox.pool_creation_coordinator import (
     ChatSandboxPoolCreationCoordinator,
 )
-from backend.services.chat_sandbox_pool_maintenance_coordinator import (
+from backend.services.chat_sandbox.pool_maintenance_coordinator import (
     ChatSandboxPoolMaintenanceCoordinator,
     PoolHealthUnavailable,
 )
-from backend.services.chat_sandbox_pool_policy import ChatSandboxPoolPolicy
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_policy import ChatSandboxPoolPolicy
+from backend.services.chat_sandbox.pool_repository import (
     BlankPoolCandidate,
     BlankPoolClaim,
     ChatSandboxPoolRepository,
     PoolCompatibility,
 )
-from backend.services.chat_sandbox_provider import SandboxError
+from backend.services.chat_sandbox.provider import SandboxError
 from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
 )
 

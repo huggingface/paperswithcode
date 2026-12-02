@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.chat_sandbox_worker.executor_protocol import ProtocolError
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorExecutionLost,
     ExecutorExecutionResult,
 )

@@ -6,7 +6,7 @@ import pytest
 
 from backend.chat_sandbox_worker.prompt import render
 from backend.config import Settings
-from backend.services.chat_sandbox_provider import sandbox_environment
+from backend.services.chat_sandbox.provider import sandbox_environment
 
 SKILL = Path(__file__).resolve().parents[2] / "chat_sandbox_worker" / "HF_CLI_SKILL.md"
 

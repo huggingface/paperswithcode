@@ -2,25 +2,25 @@
 
 from __future__ import annotations
 
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import (
     ChatSandboxAcquisitionCoordinator,
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_pool_coordinator import ChatSandboxPoolCoordinator
-from backend.services.chat_sandbox_pool_repository import ChatSandboxPoolRepository
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.pool_coordinator import ChatSandboxPoolCoordinator
+from backend.services.chat_sandbox.pool_repository import ChatSandboxPoolRepository
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 
 class _Snapshots:

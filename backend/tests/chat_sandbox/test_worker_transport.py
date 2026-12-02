@@ -15,11 +15,11 @@ from backend.chat_sandbox_worker.protocol import (
 )
 from backend.chat_sandbox_worker.supervisor import SUPERVISOR_PREFIX
 from backend.config import Settings
-from backend.services.chat_sandbox_acquisition_coordinator import SandboxCreated
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_state_repository import WorkerClaim
-from backend.services.chat_sandbox_turn_coordinator import ChatSandboxTurnRequest
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.acquisition_coordinator import SandboxCreated
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_sandbox.state_repository import WorkerClaim
+from backend.services.chat_sandbox.turn_coordinator import ChatSandboxTurnRequest
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     RunningWorker,
     SessionControl,

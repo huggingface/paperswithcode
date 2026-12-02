@@ -27,17 +27,17 @@ from backend.scripts.manage_chat_sandbox_circuit import (
 from backend.scripts.manage_chat_sandbox_circuit import (
     parser as circuit_parser,
 )
-from backend.services import chat_sandbox_service
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox import service as chat_sandbox_service
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_service import SandboxError, SandboxSessionManager
+from backend.services.chat_sandbox.service import SandboxError, SandboxSessionManager
 from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
     billing_cycle,
 )
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
 from backend.utils.time import as_utc
 
 
@@ -1096,7 +1096,7 @@ def test_startup_rejects_interactive_provider_token(monkeypatch):
         return Client()
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     manager = SandboxSessionManager(configured, session_factory=factory())
     with pytest.raises(SandboxError, match="service identity"):
@@ -1145,13 +1145,13 @@ def test_startup_accepts_attested_starter_workspace_owner(monkeypatch):
         aio = lookup
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.App.lookup", Lookup()
+        "backend.services.chat_sandbox.service.modal.App.lookup", Lookup()
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.resolve_modal_image", resolve_image
+        "backend.services.chat_sandbox.service.resolve_modal_image", resolve_image
     )
     manager = SandboxSessionManager(configured, session_factory=factory())
     asyncio.run(manager.validate_image_reference())
@@ -1218,13 +1218,13 @@ def test_startup_accepts_service_user_visible_only_in_chat_environment(monkeypat
         aio = lookup
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.App.lookup", Lookup()
+        "backend.services.chat_sandbox.service.modal.App.lookup", Lookup()
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.resolve_modal_image", resolve_image
+        "backend.services.chat_sandbox.service.resolve_modal_image", resolve_image
     )
 
     manager = SandboxSessionManager(configured, session_factory=factory())

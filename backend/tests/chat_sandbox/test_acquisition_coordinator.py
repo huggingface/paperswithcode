@@ -5,11 +5,11 @@ import uuid
 
 import pytest
 
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import (
     LeaseReused,
     SandboxCreated,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     ExecutorLaunchBundle,
     SandboxLaunchMode,
 )

@@ -14,20 +14,20 @@ from sqlalchemy.orm import Session
 
 from backend.chat_sandbox_worker.protocol import ProtocolError
 from backend.config import Settings
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import (
     ChatSandboxAcquisitionCoordinator,
     LeaseReused,
     PoolAcquired,
     SandboxAcquisitionOutcome,
     SandboxCreated,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     ChatSandboxLeaseLifecycleCoordinator,
 )
-from backend.services.chat_sandbox_lease_maintenance_coordinator import (
+from backend.services.chat_sandbox.lease_maintenance_coordinator import (
     ChatSandboxLeaseMaintenanceCoordinator,
 )
-from backend.services.chat_sandbox_provider import SandboxError
+from backend.services.chat_sandbox.provider import SandboxError
 from backend.services.chat_spend.sandbox_access import (
     assert_chat_sandbox_spend_available,
 )
@@ -35,13 +35,13 @@ from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseUnavailable,
     WorkerClaim,
     WorkerGenerationUnavailable,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     WorkerCancelStatus,
     WorkerTurnDispatchOutcome,

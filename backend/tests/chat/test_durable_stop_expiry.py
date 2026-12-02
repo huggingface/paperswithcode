@@ -10,8 +10,8 @@ import pytest
 from backend.config import get_settings
 from backend.routers import chat as chat_router
 from backend.services import chat_session_service as chat_session_module
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_worker_transport import WorkerCancelStatus
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_sandbox.worker_transport import WorkerCancelStatus
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatServiceError,

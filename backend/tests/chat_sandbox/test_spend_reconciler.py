@@ -22,10 +22,10 @@ from backend.models.database import (
 )
 from backend.services.chat_spend import sandbox_reconciler as reconciler_module
 from backend.services.chat_spend import sandbox_spend as spend_service_module
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_repository import (
     ChatSandboxPoolRepository,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
+from backend.services.chat_sandbox.service import SandboxSessionManager
 from backend.services.chat_spend.sandbox_reconciler import (
     ChatSandboxSpendReconciler,
     ProviderReconciliationOutcome,

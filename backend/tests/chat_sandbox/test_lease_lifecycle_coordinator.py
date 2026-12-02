@@ -16,24 +16,24 @@ from backend.models.database import (
     ChatSandboxLease,
     ChatSession,
 )
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     MAX_LEASE_TERMINATION_CONCURRENCY,
     ChatSandboxLeaseLifecycleCoordinator,
     LeaseTerminationOutcome,
     SandboxCleanupUnverified,
 )
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxCleanupUnverified as LegacySandboxCleanupUnverified,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     WorkerClaim,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     SessionControl,
 )

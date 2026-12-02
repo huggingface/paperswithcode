@@ -22,7 +22,7 @@ from backend.models.database import (
     ChatSession,
     ChatTurnCapability,
 )
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     LeaseTerminationOutcome,
 )
 from backend.services.chat_spend.sandbox_cap_coordinator import (
@@ -31,8 +31,8 @@ from backend.services.chat_spend.sandbox_cap_coordinator import (
     SpendCapEnforcementResult,
 )
 from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_worker_transport import RunningWorker
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.worker_transport import RunningWorker
 
 
 @compiles(JSONB, "sqlite")

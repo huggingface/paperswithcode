@@ -14,7 +14,7 @@ from backend.services.chat_external_pi.worker_registry import (
     StaleWorkerClaim,
     WorkerLeaseUnavailable,
 )
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     LeaseUnavailable,
     WorkerGenerationUnavailable,
 )

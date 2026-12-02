@@ -6,7 +6,7 @@ import uuid
 import pytest
 
 from backend.models.database import ChatSandboxLease
-from backend.services.chat_sandbox_provider import SandboxError
+from backend.services.chat_sandbox.provider import SandboxError
 from backend.tests.chat_sandbox.capacity_harness import (
     _database,
     _manager,
