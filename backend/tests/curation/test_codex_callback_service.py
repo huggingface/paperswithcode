@@ -13,10 +13,10 @@ from backend.main import create_app
 from backend.models.curation import ApplyMutationRequest, EnrichPaperMutation
 from backend.models.evaluations import EvaluationCreateRequest
 from backend.tests.curation.curation_patches import job_row
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     CodexCurationEvaluationPaperMismatchError,
     CodexCurationEvaluationsNotAllowedError,
     CodexCurationMutationClosedError,
@@ -69,7 +69,7 @@ def _score_evidence(**overrides):
 @pytest.fixture(autouse=True)
 def _no_removed_leaderboards(monkeypatch):
     monkeypatch.setattr(
-        "backend.services.codex_curation_callback_service."
+        "backend.services.curation.callback_service."
         "CodexCurationCallbackService._removed_leaderboards",
         lambda _self, _paper_id: {},
     )
@@ -626,7 +626,7 @@ def test_rejected_scheduled_benchmark_gap_keeps_job_open_for_correction(
             return [], [{"index": 0, "error": "evidence source URL is not scoped"}]
 
     monkeypatch.setattr(
-        "backend.services.curation_callback_apply.BenchmarkGapService", Gaps
+        "backend.services.curation.callback_apply.BenchmarkGapService", Gaps
     )
     database = Database()
     service = _service(database, SimpleNamespace())
@@ -1785,7 +1785,7 @@ def test_thumbnail_source_queues_thumbnail_work_only_for_external_papers(
     )
     calls = []
     monkeypatch.setattr(
-        "backend.services.curation_callback_apply.queue_thumbnail",
+        "backend.services.curation.callback_apply.queue_thumbnail",
         calls.append,
     )
     row = SimpleNamespace(paper_id=42, trigger="admin")

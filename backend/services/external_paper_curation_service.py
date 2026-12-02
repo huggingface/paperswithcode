@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.models.database import Paper, PaperCurationJob, PaperCurationWorkflow
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
 )

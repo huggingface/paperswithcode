@@ -26,21 +26,21 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_canonical_markdown,
 )
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     PI_SHADOW_TRIGGER,
     deferred_workflows_for_release,
     operator_retryable,
 )
-from backend.services.curation_runner import daily_runner_outcomes
+from backend.services.curation.runner import daily_runner_outcomes
 from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_priority_service import (
+from backend.services.curation.priority import (
     DAILY_PRIORITY,
     X_TRENDING_PRIORITY,
     has_pending_daily_papers,
@@ -50,7 +50,7 @@ from backend.services.curation_priority_service import (
 )
 from backend.services.external_page_markdown_service import web_markdown_pending
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.curation_scheduler_pause import (
+from backend.services.curation.scheduler_pause import (
     clear_scheduler_pause,
     pause_scheduler,
 )

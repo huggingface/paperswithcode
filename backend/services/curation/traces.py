@@ -40,7 +40,7 @@ SECRET_PATTERNS = (
 MAX_TRACE_BYTES = 8_000_000
 MAX_EXPANDED_TRACE_BYTES = 32_000_000
 UPLOAD_TIMEOUT_SECONDS = 180
-UPLOAD_WORKER = Path(__file__).with_name("curation_trace_upload_worker.py")
+UPLOAD_WORKER = Path(__file__).with_name("trace_upload_worker.py")
 SESSION_OBJECT = "session.jsonl"
 HUB_BUCKET_URI_PREFIX = "hf://buckets/"
 
@@ -237,7 +237,7 @@ class CurationTraceService:
         proposal_bytes = trace_json(proposal)
         prompt_bytes = redact_trace(prompt.encode())
         schema_bytes = (
-            Path(__file__).parents[2] / "jobs/schemas/curation_proposal.schema.json"
+            Path(__file__).parents[3] / "jobs/schemas/curation_proposal.schema.json"
         ).read_bytes()
         objects = {
             "events.preapply.jsonl": events,
@@ -302,7 +302,7 @@ class CurationTraceService:
         }
         manifest["objects"]["prompt.txt"] = row.prompt_sha256
         schema_path = (
-            Path(__file__).parents[2] / "jobs/schemas/curation_proposal.schema.json"
+            Path(__file__).parents[3] / "jobs/schemas/curation_proposal.schema.json"
         )
         manifest["objects"]["output-schema.json"] = sha256(schema_path.read_bytes())
         manifest_bytes = json.dumps(manifest, sort_keys=True, indent=2).encode()

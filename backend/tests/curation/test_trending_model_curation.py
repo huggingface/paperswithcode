@@ -45,9 +45,9 @@ from backend.models.database import (
     TrendingModelCurationState,
 )
 from backend.models.curation_jobs import CodexPaperJob
-from backend.services.curation_runner import _curator_skill_digest
+from backend.services.curation.runner import _curator_skill_digest
 from backend.services.paper_curation_jobs import CodexPaperJobService
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.hf_trending_model_curation_service import (

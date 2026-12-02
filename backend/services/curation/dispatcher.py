@@ -23,8 +23,8 @@ from backend.models.database import (
     TrendingModelCandidate,
 )
 from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
-from backend.services.curation_autonomy import authorize_curation_launch
-from backend.services.curation_job_policy import (
+from backend.services.curation.autonomy import authorize_curation_launch
+from backend.services.curation.job_policy import (
     ACTIVE_STATUSES,
     BENCHMARK_GAP_MAX_ACTIVE,
     BENCHMARK_GAP_TRIGGER,
@@ -46,9 +46,9 @@ from backend.services.curation_job_policy import (
     curation_dispatch_lock,
     operator_retryable,
 )
-from backend.services.curation_pair_diff import curation_pair_diff
-from backend.services.curation_priority_service import is_priority_paper
-from backend.services.curation_runner import (
+from backend.services.curation.pair_diff import curation_pair_diff
+from backend.services.curation.priority import is_priority_paper
+from backend.services.curation.runner import (
     _curator_skill_digest,
     _git_revision,
     _launch_error,
@@ -57,7 +57,7 @@ from backend.services.curation_runner import (
     is_pi_shadow,
     live_runner,
 )
-from backend.services.curation_scheduler_pause import pause_scheduler
+from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -466,7 +466,7 @@ class CurationDispatcher:
                 shadow.finished_at = utc_now()
                 db.commit()
                 continue
-            from backend.services.curation_callback_rules import (
+            from backend.services.curation.callback_rules import (
                 CodexCurationPaperNotFoundError,
             )
 
@@ -486,7 +486,7 @@ class CurationDispatcher:
     def _shadow_context(
         self, db: Session, settings: Settings, codex_row: PaperCurationJob
     ) -> dict:
-        from backend.services.codex_curation_callback_service import (
+        from backend.services.curation.callback_service import (
             CodexCurationCallbackService,
         )
 
@@ -538,7 +538,7 @@ class CurationDispatcher:
         if active >= settings.curation_pi_shadow_max_active:
             logger.info("Pi shadow pool full; skipped pairing job %s", codex_row.id)
             return
-        from backend.services.curation_callback_rules import (
+        from backend.services.curation.callback_rules import (
             CodexCurationPaperNotFoundError,
         )
 

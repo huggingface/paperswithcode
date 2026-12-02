@@ -7,11 +7,11 @@ import threading
 from huggingface_hub import HfApi
 
 from backend.config import Settings
-from backend.services.curation_dispatcher import CurationDispatcher
-from backend.services.curation_job_lifecycle import CurationJobLifecycle
-from backend.services.curation_job_queue import CurationJobQueue
-from backend.services.curation_job_views import CurationJobViews
-from backend.services.curation_usage_budget import CurationUsageBudget
+from backend.services.curation.dispatcher import CurationDispatcher
+from backend.services.curation.job_lifecycle import CurationJobLifecycle
+from backend.services.curation.job_queue import CurationJobQueue
+from backend.services.curation.job_views import CurationJobViews
+from backend.services.curation.usage_budget import CurationUsageBudget
 
 
 class CodexPaperJobService(

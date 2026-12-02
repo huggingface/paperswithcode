@@ -25,15 +25,15 @@ from backend.models.database import (
     PaperRelation,
 )
 from backend.services import model_release_signal_service as signals
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     RADAR_POLICY_VERSION,
     RADAR_TRIGGER,
 )
 from backend.services.paper_curation_jobs import CodexPaperJobService
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_autonomy import curation_primary_authorization
+from backend.services.curation.autonomy import curation_primary_authorization
 from backend.services.autonomous_capabilities import (
     CAPABILITY_RESOURCE_KINDS,
     Capability,

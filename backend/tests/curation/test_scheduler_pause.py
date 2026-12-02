@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from backend.models.database import PaperCurationSchedulerState
-from backend.services.curation_scheduler_pause import (
+from backend.services.curation.scheduler_pause import (
     clear_scheduler_pause,
     pause_scheduler,
 )

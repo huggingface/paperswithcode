@@ -23,7 +23,7 @@ from backend.models.database import (
     PaperCurationBootstrapBundle,
     PaperCurationJob,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     CURATOR_BOOTSTRAP_PATHS,
     PI_LIVE_TRIGGER,
     PI_SHADOW_TRIGGER,
@@ -32,7 +32,7 @@ from backend.utils.time import utc_now
 
 
 def _curator_skill_digest(kind: JobKind) -> str:
-    root = Path(__file__).parents[2]
+    root = Path(__file__).parents[3]
     skill_name = (
         "resolve-model-paper"
         if kind == "resolve-model-paper"
@@ -48,7 +48,7 @@ def _curator_skill_digest(kind: JobKind) -> str:
 
 
 def _curator_bootstrap_bundle(revision: str) -> dict:
-    root = Path(__file__).parents[2]
+    root = Path(__file__).parents[3]
     files = []
     for relative in CURATOR_BOOTSTRAP_PATHS:
         content = (root / relative).read_bytes()
@@ -236,7 +236,7 @@ def _git_revision() -> str:
     configured_revision = os.getenv("PWC_CODEX_JOBS_GIT_SHA", "").strip()
     if configured_revision:
         return configured_revision
-    root = Path(__file__).parents[2]
+    root = Path(__file__).parents[3]
     release_revision = _release_git_revision(root)
     if release_revision:
         return release_revision

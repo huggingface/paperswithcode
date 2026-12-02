@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.config import get_settings
 from backend.models.database import Paper, PaperCurationJob
 from backend.routers import codex_add_evals, codex_enrich_paper
-from backend.services.codex_paper_job_admin_service import (
+from backend.services.curation.paper_job_admin import (
     CodexPaperJobAdminService,
     CodexPaperJobNotFoundError,
     CodexPaperJobsDisabledError,

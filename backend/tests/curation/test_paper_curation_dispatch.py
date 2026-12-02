@@ -31,7 +31,7 @@ from backend.services.autonomous_operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )
-from backend.services.curation_job_policy import curation_dispatch_lock
+from backend.services.curation.job_policy import curation_dispatch_lock
 from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row, patch_everywhere
 
@@ -106,7 +106,7 @@ def test_hf_dispatch_retries_with_bounded_exponential_backoff(monkeypatch):
     service = CodexPaperJobService()
     monkeypatch.setattr(service, "_api", lambda _settings: Hub())
     monkeypatch.setattr(
-        "backend.services.curation_dispatcher.time.sleep", sleeps.append
+        "backend.services.curation.dispatcher.time.sleep", sleeps.append
     )
     row = job_row(
         id=uuid.uuid4(),
@@ -553,7 +553,7 @@ def test_scheduled_dispatch_fails_closed_before_remote_launch_when_curation_is_d
 
 
 def test_bootstrap_bundle_is_allowlisted_hashed_and_release_bound(monkeypatch):
-    from backend.services import curation_runner as service_module
+    from backend.services.curation import runner as service_module
 
     revision = "d" * 40
     patch_everywhere(monkeypatch, "_git_revision", lambda: revision)

@@ -9,10 +9,10 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_autonomy import curation_run_context
+from backend.services.curation.autonomy import curation_run_context
 from backend.services.pending_edits.mutations import PendingEditMutationService
 
 

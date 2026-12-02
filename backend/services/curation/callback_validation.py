@@ -26,7 +26,7 @@ from backend.models.database import (
     TaskDatasetMetric,
     TrendingModelCandidate,
 )
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     CodexCurationEnrichmentNotAllowedError,
     CodexCurationEnrichmentRequiredError,
     CodexCurationEvaluationPaperMismatchError,
@@ -34,7 +34,7 @@ from backend.services.curation_callback_rules import (
     CodexCurationMutationClosedError,
     promoted_dataset_id,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     BENCHMARK_GAP_KINDS,
 )
 from backend.services.leaderboard_ranking_service import parse_metric_value

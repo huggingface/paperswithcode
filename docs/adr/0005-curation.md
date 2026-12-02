@@ -20,7 +20,7 @@ Code: `backend/services/new_benchmark_recheck_service.py::NewBenchmarkRecheckSer
 
 Admin add-evals and enrich-paper jobs that ran before the paper had any Markdown text are parked in an awaiting-Markdown state outside the dispatch queue. Hourly reconciliation releases them once the paper's Markdown exists, so they neither block the queue nor rerun pointlessly without text.
 
-Code: `backend/services/curation_job_policy.py::ADMIN_MARKDOWN_KINDS`
+Code: `backend/services/curation/job_policy.py::ADMIN_MARKDOWN_KINDS`
 
 ## Automatic external-paper curation runs behind interactive admin jobs
 
@@ -44,7 +44,7 @@ Code: `backend/routers/codex_curation_callbacks.py::_autonomous_callback_context
 
 When a finished job is parked awaiting Markdown, its callback_token_hash is cleared so the finished attempt's runner can no longer call back. Releasing the job later issues a fresh token for the new attempt.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.complete`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.complete`
 
 ## Awaiting-Markdown scan rotates unavailable rows to the back
 
@@ -68,7 +68,7 @@ Code: `backend/services/autonomous_capabilities.py::CAPABILITY_MANIFESTS`
 
 A review-benchmark-gaps job is authorized at launch against the review queue as a whole, because its candidates are not known per-capability up front. Each per-candidate decision the overseer makes is authorized again when applied, so the launch grant alone never creates a benchmark.
 
-Code: `backend/services/curation_autonomy.py::curation_primary_authorization`
+Code: `backend/services/curation/autonomy.py::curation_primary_authorization`
 
 ## Benchmark mention matching prefilters lines by surface head token
 
@@ -118,19 +118,19 @@ Reconciliation commits its session before the namespace-wide HF Jobs list call. 
 
 After the slow HF Jobs list call, reconciliation re-reads the active job rows because a runner callback may have completed a job while the call was in flight; acting on the stale snapshot would overwrite that completion.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.reconcile`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.reconcile`
 
 ## Commit job completion before dispatching the next job
 
 complete() commits the terminal job state before calling dispatch_next. Queued rows are the durable dispatch backlog, so if dispatch fails after the commit the successor stays queued and is picked up later, instead of a terminal job being stranded without its successor.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.complete`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.complete`
 
 ## Completed legacy curation jobs satisfy scheduled curation
 
 Before scheduled curation workflows existed, papers were curated through manual PaperCurationJob rows. When deciding which priority papers are still pending, completed jobs of each stage count alongside completed or satisfied workflows, so papers curated by hand are not re-curated.
 
-Code: `backend/services/curation_priority_service.py::pending_daily_papers`
+Code: `backend/services/curation/priority.py::pending_daily_papers`
 
 ## Curation HF Jobs are launched with an explicit short name
 
@@ -142,7 +142,7 @@ Code: `backend/tests/curation/test_paper_curation_dispatch.py::test_hf_dispatch_
 
 huggingface_hub 1.33 and later derive an HF Job name from the image reference when none is given; for the digest-pinned curator image that name exceeds the Hub's 100-character limit and the launch fails. Curation jobs therefore always pass an explicit name pwc-<kind>-<id>.
 
-Code: `backend/services/curation_dispatcher.py::CurationDispatcher._run_job_with_retry`
+Code: `backend/services/curation/dispatcher.py::CurationDispatcher._run_job_with_retry`
 
 ## Curation Jobs namespace has no default
 
@@ -154,7 +154,7 @@ Code: `backend/config.py::Settings.codex_jobs_namespace`
 
 Historical evaluation rows have no trustworthy author or source provenance column. When a curation job changes an existing evaluation row, it is conservatively flagged as manual-or-legacy and the job marked requires_prominent_review, so automatic corrections to possibly hand-curated data are prominent in the dashboard and trace instead of assumed to be automation-owned.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._apply_authorized`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._apply_authorized`
 
 ## Curation jobs get a larger leaderboard-lookup budget than taxonomy searches
 
@@ -166,25 +166,25 @@ Code: `backend/routers/codex_curation_callbacks.py::QUERY_LIMITS`
 
 If a paper had a row deleted from a leaderboard, curators removed it as incompatible and told the authors. Automatic curation skips new evaluations for that paper on that board and reports the skip instead of putting the row back.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._apply_evaluations`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._apply_evaluations`
 
 ## Curation of external papers waits for prepared Markdown
 
 First-party release sites often refuse the curation runner's own fetches, so external (non-arXiv) papers are read from a prepared Markdown copy. Admin Markdown job kinds, including enrichment, wait until that Markdown is ready; otherwise enrichment would tag the paper without having read the page.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService.context`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService.context`
 
 ## Curation org lookups fail fast with two attempts
 
 Organization lookups against the Hugging Face API run inside the curator's synchronous apply request. The client is built with attempts=2 so a rate-limited lookup fails quickly and the organization is skipped, instead of holding the request open through long rate-limit backoffs.
 
-Code: `backend/services/curation_organization_service.py::CurationOrganizationService.hf_client`
+Code: `backend/services/curation/organizations.py::CurationOrganizationService.hf_client`
 
 ## Curation queue runs lower priority numbers first
 
 Paper curation workflows are ordered by an integer priority where lower runs first. The unprioritized backlog uses the column default of 100, HF daily papers use 10 and arXiv papers trending on X use 5, so X-trending papers are curated ahead of daily papers and both ahead of the backlog.
 
-Code: `backend/services/curation_priority_service.py::X_TRENDING_PRIORITY`
+Code: `backend/services/curation/priority.py::X_TRENDING_PRIORITY`
 
 ## Curation scheduler lanes, caps and pause scopes
 
@@ -202,7 +202,7 @@ The single daily review-benchmark-gaps overseer job takes any free worker slot a
 
 A scheduler pause only holds back queued jobs with a scheduled trigger; admin jobs and benchmark-promotion jobs continue to dispatch during a pause. Status reporting marks only those held scheduled jobs as paused.
 
-Code: `backend/services/curation_job_policy.py::RADAR_TRIGGER`, `backend/services/curation_job_policy.py::SCHEDULED_TRIGGERS`, `backend/services/curation_job_policy.py::SCHEDULED_HEALTH_PAUSES`, `backend/services/curation_job_policy.py::EXTERNAL_PAPER_MAX_ACTIVE`, `backend/services/curation_job_policy.py::NEW_BENCHMARK_MAX_ACTIVE`, `backend/services/curation_dispatcher.py::CurationDispatcher._dispatch_next_locked`, `backend/services/curation_job_views.py::CurationJobViews.paper_history`
+Code: `backend/services/curation/job_policy.py::RADAR_TRIGGER`, `backend/services/curation/job_policy.py::SCHEDULED_TRIGGERS`, `backend/services/curation/job_policy.py::SCHEDULED_HEALTH_PAUSES`, `backend/services/curation/job_policy.py::EXTERNAL_PAPER_MAX_ACTIVE`, `backend/services/curation/job_policy.py::NEW_BENCHMARK_MAX_ACTIVE`, `backend/services/curation/dispatcher.py::CurationDispatcher._dispatch_next_locked`, `backend/services/curation/job_views.py::CurationJobViews.paper_history`
 
 ## Curator image is digest-pinned per deployment
 
@@ -238,25 +238,25 @@ Code: `backend/services/hf_trending_model_curation_service.py::HFTrendingModelCu
 
 Scheduled evaluation proposals need score evidence per task/dataset/metric. Identical repeated entries and entries for rows the curator later dropped are harmless and accepted; only conflicting or missing source cells are rejected, so agent formatting noise does not trip validation.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
 
 ## Evaluation change detection treats None as omitted
 
 EvaluationService's legacy update fields have no explicit set sentinel: None means omitted, not clear. best_rank is recalculated after writes, and external_source_url is an API alias of source_url (#1106). Change detection therefore ignores proposed None values for methodology, best_rank, evaluated_on, source_url and external_source_url so post-write verification accepts the derived catalog values.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._evaluation_changes`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._evaluation_changes`
 
 ## Every remote curation attempt is its own immutable job row
 
 Automatic retries of failed curation jobs enqueue a new PaperCurationJob row rather than resetting the failed one, so every remote attempt, its error and its trace remain preserved as history.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle._advance_workflow`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle._advance_workflow`
 
 ## External release merge is retried after add-evals
 
 The merge of an external release paper into its arXiv duplicate can be skipped while the launch page is still being dispatched. It is retried when the add-evals stage completes, so scores add-evals skipped as duplicates are moved onto the canonical paper.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle._advance_workflow`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle._advance_workflow`
 
 ## Failed or canceled re-checks free their cap slot
 
@@ -268,13 +268,13 @@ Code: `backend/services/new_benchmark_recheck_service.py::_HELD`
 
 Curation sessions run without autoflush. After applying a profile to a handleless row, the service flushes immediately so later proposals in the same call see the row as handled and do not claim it again or create duplicates.
 
-Code: `backend/services/curation_organization_service.py::CurationOrganizationService._resolve`
+Code: `backend/services/curation/organizations.py::CurationOrganizationService._resolve`
 
 ## Flush before canary eligibility queries
 
 Production database sessions run with autoflush disabled. _release_canary_backlog flushes first so that its eligibility queries see the workflow transition that triggered the release.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle._release_canary_backlog`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle._release_canary_backlog`
 
 ## Image revision applies only to legacy Docker Space images
 
@@ -286,7 +286,7 @@ Code: `backend/config.py::Settings.codex_jobs_image_revision`
 
 complete() refreshes the job row with SELECT ... FOR UPDATE before inspecting it, because authentication may have loaded the row before another callback finished the job. The lock serializes the complete terminal transition, not just the final status write, so concurrent callbacks cannot both complete a job.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.complete`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.complete`
 
 ## LLM-suggested release links are cross-checked against page HTML
 
@@ -298,13 +298,13 @@ Code: `backend/genai_steps/extract_external_resource_metadata.py::extract_extern
 
 If an enrich-paper job finishes after its workflow's add-evals stage already completed (a late or admin re-run), the workflow is marked completed instead of moved back to running. retry() is responsible for reopening a workflow explicitly before a re-run starts.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle._advance_workflow`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle._advance_workflow`
 
 ## Mistyped gap-review ids are proposal errors
 
 In review-benchmark-gaps jobs, a decision that references a candidate outside the job's review scope raises a ValueError (a fixable, retryable proposal error) rather than an AutonomousCapabilityDenied. A capability denial would count as a security event and pause the scheduler over what is usually an agent typo.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._validate_scheduled_capability_boundary`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._validate_scheduled_capability_boundary`
 
 ## Model-paper resolution may create external papers only from first-party sources
 
@@ -328,7 +328,7 @@ Code: `backend/services/new_benchmark_recheck_service.py::MAX_PER_BENCHMARK`
 
 When matching an HF organization profile to the catalog by name, only a row without an hf_slug can be that organization's entry; a same-named row with another handle is a look-alike or a different organization and is left alone.
 
-Code: `backend/services/curation_organization_service.py::CurationOrganizationService._resolve`
+Code: `backend/services/curation/organizations.py::CurationOrganizationService._resolve`
 
 ## Only the curation operator may create benchmarks from gaps
 
@@ -340,13 +340,13 @@ Code: `backend/tests/curation/test_policy.py::test_curation_capabilities_are_iso
 
 When the judge grades disagreements between paired Codex and Pi shadow proposals, candidates are ordered by a hash of the pair id, field, value and origin, never by origin alone. A fixed origin order would let the judge infer which agent produced each candidate and bias the grading.
 
-Code: `backend/services/curation_pair_judge.py::disagreement_candidates`
+Code: `backend/services/curation/pair_judge.py::disagreement_candidates`
 
 ## Paperless curation contexts still include paper.id
 
 The pinned curation runner image prints context paper.id unconditionally. Benchmark-gap jobs have no paper, so their context carries paper: {id: null}; omitting the key would crash the pinned runner.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService.context`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService.context`
 
 ## Pi curation token is limited to Inference Providers scope
 
@@ -382,13 +382,13 @@ Code: `backend/models/database/curation.py::PaperCurationJob.__table_args__`
 
 A Pi shadow job is given the context_snapshot captured when its paired Codex job first saw the paper, rather than fresh catalog state. Otherwise catalog changes made by the Codex job would leak into the shadow job and make the comparison between the two proposals unfair.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService.context`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService.context`
 
 ## Pi shadow jobs use their own trigger
 
 Pi shadow jobs mirror a sampled daily curation stage on the Pi harness for comparison. They carry the dedicated pi-shadow trigger so they are excluded from every scheduled lane, health breaker and daily token guardrail and cannot affect production curation scheduling.
 
-Code: `backend/services/curation_job_policy.py::PI_SHADOW_TRIGGER`
+Code: `backend/services/curation/job_policy.py::PI_SHADOW_TRIGGER`
 
 ## Pi shadow runs are sampled, comparison-only and never queued
 
@@ -400,19 +400,19 @@ Code: `backend/config.py::Settings.curation_pi_shadow_sample_rate`
 
 The curation scheduler trips a breaker on consecutive Codex trace failures. Pi runs are shadow traffic, so their trace successes and failures neither reset nor increment consecutive_trace_failures; only rows with runner 'codex' do. Otherwise shadow runs could mask or cause Codex breaker pauses.
 
-Code: `backend/services/curation_trace_service.py::CurationTraceService.preapply`, `backend/services/curation_trace_service.py::CurationTraceService.finalize`
+Code: `backend/services/curation/traces.py::CurationTraceService.preapply`, `backend/services/curation/traces.py::CurationTraceService.finalize`
 
 ## Admin model shadows reuse the pi-shadow trigger
 
 An admin add-evals job may name a `shadow_model` to compare another OpenAI model before `PWC_CODEX_JOBS_MODEL` is switched. The comparison job is a Codex-runner row on the pi-shadow trigger, paired with the admin job. Reusing that trigger keeps it read-only, out of every scheduled lane and breaker, and inside the existing trigger check and one-active-stage index, so no migration is needed. The shadow is queued with the admin job and launched only once that job is running, from the same frozen starting context; if the admin job never runs, the shadow is canceled. Pi-only counts (the Pi slot pool, the runner summary and the gate report) filter on runner 'pi', so model shadows neither fill the Pi pool nor enter the Pi cutover gates, while `pwc curation judge-pairs` grades both kinds of pair.
 
-Code: `backend/services/curation_dispatcher.py::CurationDispatcher._release_model_shadows`
+Code: `backend/services/curation/dispatcher.py::CurationDispatcher._release_model_shadows`
 
 ## Promoted-benchmark re-checks may write only that benchmark
 
 When a re-check job runs after a benchmark is promoted from a gap candidate, its context names promoted_benchmark and the job may write evaluation rows only for that benchmark, keeping the re-check from changing unrelated leaderboards.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService.context`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService.context`
 
 ## Re-check requires two Markdown mentions or one abstract mention
 
@@ -424,7 +424,7 @@ Code: `backend/services/new_benchmark_recheck_service.py::MIN_MARKDOWN_MENTIONS`
 
 Admin pages poll curation job status every few seconds, and reconciliation lists every remote HF Job in the namespace. Read paths therefore share a single reconcile call per process per READ_RECONCILE_INTERVAL_SECONDS (30 s) instead of calling the Hub on every poll.
 
-Code: `backend/services/curation_job_policy.py::READ_RECONCILE_INTERVAL_SECONDS`
+Code: `backend/services/curation/job_policy.py::READ_RECONCILE_INTERVAL_SECONDS`
 
 ## Reconcile commits admin releases before the cohort fetch
 
@@ -442,7 +442,7 @@ Code: `backend/tests/curation/test_codex_add_evals.py::test_remote_curation_read
 
 The pinned resolve-model-paper runner reads the same candidate fields (id, repo_id, readme_sha, model_card_url) for every resolution job. A release-radar lead is a page about the release rather than a model card, but its lead URL is still passed as model_card_url and the lab/model name as repo_id so the pinned image keeps working without a runner change.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._release_signal_context`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._release_signal_context`
 
 ## Remote curation Jobs use dedicated credentials
 
@@ -454,7 +454,7 @@ Code: `backend/config.py::Settings.codex_jobs_token`
 
 The catalog already holds a few look-alike organization rows, for example a second "Stanford University" under a squatted handle. Curation therefore fetches the Hugging Face profile and settles on the canonical handle before consulting the catalog, so proposals do not attach papers to an impostor row.
 
-Code: `backend/services/curation_organization_service.py::CurationOrganizationService._resolve`
+Code: `backend/services/curation/organizations.py::CurationOrganizationService._resolve`
 
 ## Resolved trending models are revisited until their paper's workflow ends
 
@@ -466,49 +466,49 @@ Code: `backend/services/hf_trending_model_curation_service.py::HFTrendingModelCu
 
 When an operator retries a terminal job that belongs to a workflow, the workflow is set back to running and flushed before the new job is enqueued, so the workflow-ownership check runs against the reopened workflow before enqueue can commit a new job row.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.retry`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.retry`
 
 ## Runner callback transport errors are not curation failures
 
 Remote runner failures named after network or decoding errors (URLError, RemoteDisconnected, TimeoutError, ConnectionResetError, IncompleteRead, HTTPError, JSONDecodeError) on the runner's own callbacks to the site are classified as transport failures: they are usually Cloudflare 5xx or empty/HTML edge responses and say nothing about the curation. Applies run inside Codex, whose rejections never use these names. Transport failures are excluded from the daily-stage failure breakers, while a separate transport breaker still pauses scheduling when they dominate, catching systemic issues such as a release that cannot serve its bootstrap bundle.
 
-Code: `backend/services/curation_job_policy.py::_TRANSPORT_FAILURE`
+Code: `backend/services/curation/job_policy.py::_TRANSPORT_FAILURE`
 
 ## Runner transport breaker pauses all scheduled lanes
 
 Individually retried transport failures are noise, but when more than half of the latest 25 scheduled stages lost their callbacks the runners cannot reach the site at all. That runner_transport_failures pause holds every scheduled lane and takes precedence over the daily-only failure breakers.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle._evaluate_scheduled_health`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle._evaluate_scheduled_health`
 
 ## Scheduled applies must match the pre-apply trace exactly
 
 Scheduled curation jobs first store a durable pre-apply trace, which is the reviewable record of what the job intends to change. The apply request is rejected unless its proposal is exactly equal to that stored pre-apply proposal, so nothing is written that reviewers could not see in the trace.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
 
 ## Scheduled curation gets one retry after a validation rejection
 
 A scheduled curation worker gets one chance to correct an ordinary proposal-validation error: the mutation stays open after the first rejection and the error is returned as retry feedback. A second rejected proposal closes the job, bounding agent retries.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._apply_authorized`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._apply_authorized`
 
 ## Scheduled curation requires HTTPS for new project pages only
 
 Scheduled curation rejects project-page links that are not HTTPS, but legacy imported HTTP pages already attached to the paper may be retained unchanged. Rejecting them would make every enrich proposal for such papers fail validation or force removal of legitimate legacy links.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
 
 ## Scheduled evaluations get the paper route as source URL
 
 Scheduled jobs do not choose the catalog source URL of evaluations; the paper route is the only accepted value. Rather than rejecting a mismatched URL and counting a harmless agent formatting mistake toward the circuit breaker, validation overwrites source_url with the expected paper route. Primary arXiv or HF URLs remain in validation evidence and traces.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._validate_scheduled_policy`
 
 ## Scheduled token usage loads only summed columns
 
 The scheduled token-usage snapshot queries only finished_at, input_tokens and output_tokens. Loading full PaperCurationJob rows pulled about 1,300 completed jobs with their bootstrap bundles into memory on every dispatch, which is unaffordable on the 16 GB VPS.
 
-Code: `backend/services/curation_usage_budget.py::CurationUsageBudget._scheduled_usage_snapshot`
+Code: `backend/services/curation/usage_budget.py::CurationUsageBudget._scheduled_usage_snapshot`
 
 ## Scoped query-limit 429s state that the limit is final
 
@@ -538,34 +538,34 @@ Code: `backend/services/hf_daily_curation_service.py::HFDailyCurationService.rec
 
 The VPS queues thumbnail generation at enqueue time. Scheduled runners are told not to wait for it, so for scheduled triggers (and resolve-model-paper jobs) a missing or failed thumbnail does not block completion; only admin jobs treat thumbnail failure as a completion error.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.complete`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.complete`
 
 ## Token guardrail never replaces an operator or security pause
 
 When daily scheduled token usage exceeds the threshold the scheduler pauses with condition daily_token_guardrail, but only if no other pause condition is set. An operator or security pause takes precedence and is never overwritten by a usage observation, so it cannot be silently lifted when the token pause later expires at UTC rollover.
 
-Code: `backend/services/curation_usage_budget.py::CurationUsageBudget._scheduled_usage_allowed`
+Code: `backend/services/curation/usage_budget.py::CurationUsageBudget._scheduled_usage_allowed`
 
 ## Trace decompression is bounded separately from wire size
 
 Curation traces arrive gzip-compressed and are checked against MAX_TRACE_BYTES, but tool output can expand far beyond the compressed size. decode_events reads at most MAX_EXPANDED_TRACE_BYTES + 1 bytes from the gzip stream and rejects anything larger, so an oversized or malicious payload cannot exhaust API worker memory.
 
-Code: `backend/services/curation_trace_service.py::CurationTraceService.decode_events`
+Code: `backend/services/curation/traces.py::CurationTraceService.decode_events`
 
 ## Trace finalization failure does not undo an applied curation
 
 If a curation job's apply succeeded but final trace storage failed, the job is not marked failed, rolled back or rerun. The trace stays retryable and visible to operators, so a storage hiccup never reverts or duplicates a valid catalog mutation.
 
-Code: `backend/services/curation_job_lifecycle.py::CurationJobLifecycle.complete`
+Code: `backend/services/curation/job_lifecycle.py::CurationJobLifecycle.complete`
 
 ## Trace finalize re-reads the job row under a lock after upload
 
 The server may apply and commit a curation result while the trace upload is running. finalize therefore refreshes the job row with SELECT ... FOR UPDATE after uploading, so the subsequent checks see any result recorded meanwhile and do not overwrite it with stale state.
 
-Code: `backend/services/curation_trace_service.py::CurationTraceService.finalize`
+Code: `backend/services/curation/traces.py::CurationTraceService.finalize`
 
 ## Workers may only fill an empty mutation result
 
 A curation job's mutation_result may be recorded by the server while it applies the result, including the resolved paper that the thumbnail queue targets. The worker's own account goes into result.json in the trace, and finalize only sets mutation_result when it is empty. This prevents a holder of the job's bearer token from replacing a server-recorded result.
 
-Code: `backend/services/curation_trace_service.py::CurationTraceService.finalize`
+Code: `backend/services/curation/traces.py::CurationTraceService.finalize`

@@ -38,13 +38,13 @@ from backend.models.curation_jobs import (
     CodexPaperJobsResponse,
     PaperCurationHistoryResponse,
 )
-from backend.services.curation_job_policy import BENCHMARK_GAP_KINDS
-from backend.services.curation_runner import is_pi_shadow
+from backend.services.curation.job_policy import BENCHMARK_GAP_KINDS
+from backend.services.curation.runner import is_pi_shadow
 from backend.services.paper_curation_jobs import codex_paper_job_service
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_callback_rules import (
+from backend.services.curation.callback_rules import (
     CodexCurationEnrichmentNotAllowedError,
     CodexCurationEnrichmentRequiredError,
     CodexCurationEvaluationPaperMismatchError,
@@ -53,13 +53,13 @@ from backend.services.curation_callback_rules import (
     CodexCurationPaperNotFoundError,
 )
 from backend.services.paper_thumbnails.curation_queue import serialize_thumbnail
-from backend.services.curation_autonomy import ensure_curation_run
-from backend.services.curation_trace_service import CurationTraceService
+from backend.services.curation.autonomy import ensure_curation_run
+from backend.services.curation.traces import CurationTraceService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
 from backend.services.paper_association_service import PaperAssociationService
 from backend.services.paper_service import PaperService
-from backend.services.curation_scheduler_pause import pause_scheduler
+from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.auth import require_hf_admin
 
 router = APIRouter(prefix="/admin/codex-curation/jobs", tags=["admin"])

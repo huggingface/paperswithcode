@@ -26,11 +26,11 @@ from backend.models.curation_jobs import (
     CodexPaperJobCounts,
     CodexPaperJobsResponse,
 )
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     CURATOR_BOOTSTRAP_PATHS,
     CURATOR_COMMAND,
 )
-from backend.services.curation_runner import (
+from backend.services.curation.runner import (
     _git_revision,
     _launch_error,
     _release_git_revision,
@@ -127,7 +127,7 @@ def test_curator_bootstrap_allowlist_matches_service_bundle(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_removed_leaderboards(monkeypatch):
     monkeypatch.setattr(
-        "backend.services.codex_curation_callback_service."
+        "backend.services.curation.callback_service."
         "CodexCurationCallbackService._removed_leaderboards",
         lambda _self, _paper_id: {},
     )
@@ -1082,7 +1082,7 @@ def test_polled_reads_share_one_reconcile_per_interval(monkeypatch):
     monkeypatch.setattr(service, "reconcile", lambda *_args: calls.append(1))
     clock = iter([100.0, 100.0, 110.0, 131.0, 131.0])
     monkeypatch.setattr(
-        "backend.services.curation_job_lifecycle.time.monotonic",
+        "backend.services.curation.job_lifecycle.time.monotonic",
         lambda: next(clock),
     )
 
