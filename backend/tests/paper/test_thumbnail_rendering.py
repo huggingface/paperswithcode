@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from PIL import Image, ImageDraw
 
-from backend.services.thumbnail_service import (
+from backend.services.paper_thumbnails.service import (
     CARD_THUMB_ASPECT,
     EXPECTED_THUMBNAIL_HEIGHT,
     EXPECTED_THUMBNAIL_WIDTH,
@@ -264,7 +264,7 @@ def test_external_pdf_from_any_public_host_is_rendered(monkeypatch, url: str):
         return SafeFetchResult(fetched_url, 200, "application/pdf", b"%PDF-example")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     result = asyncio.run(service._download_external_pdf(url))
@@ -280,7 +280,7 @@ def test_html_source_with_permanent_probe_failure_falls_back_to_artwork(monkeypa
         raise SafeOutboundHttpError(415, "The outbound content type is not allowed")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     result = asyncio.run(
@@ -310,7 +310,7 @@ def test_html_source_transient_probe_failure_is_retried(
         raise error
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
@@ -326,7 +326,7 @@ def test_html_source_probe_ignores_non_pdf_bytes(monkeypatch):
         return SafeFetchResult(url, 200, "application/octet-stream", b"<html>")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     result = asyncio.run(
@@ -380,7 +380,7 @@ def test_generic_binary_external_pdf_is_checked_by_magic_bytes(
         return SafeFetchResult(url, 200, content_type, body)
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     result = asyncio.run(
@@ -414,7 +414,7 @@ def test_permanent_external_pdf_error_writes_no_thumbnail(
         )
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", missing
+        "backend.services.paper_thumbnails.service.fetch_public_resource", missing
     )
 
     with pytest.raises(ThumbnailUnavailableError, match="no PDF or page artwork"):
@@ -449,7 +449,7 @@ def test_external_thumbnail_prefers_pdf_url_over_landing_page(
         return SimpleNamespace(body=b"%PDF-example")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     asyncio.run(
@@ -489,7 +489,7 @@ def test_external_thumbnail_fetches_pdf_url_without_pdf_suffix(
         return SimpleNamespace(body=b"%PDF-example")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     asyncio.run(
@@ -513,7 +513,7 @@ def test_transient_pdf_url_error_falls_back_to_source_pdf(tmp_path: Path, monkey
         return SimpleNamespace(body=b"%PDF-source")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     asyncio.run(
@@ -539,7 +539,7 @@ def test_external_thumbnail_uses_archived_pdf_when_source_is_gone(
         )
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", gone
+        "backend.services.paper_thumbnails.service.fetch_public_resource", gone
     )
 
     asyncio.run(
@@ -561,7 +561,7 @@ def test_external_thumbnail_prefers_live_pdf_over_archive(tmp_path: Path, monkey
         return SimpleNamespace(body=b"%PDF-live")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     asyncio.run(
@@ -597,7 +597,7 @@ def test_read_archived_external_pdf(monkeypatch, archive, expected):
         return iter(chunks), size
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.stream_external_paper_pdf", stream
+        "backend.services.paper_thumbnails.service.stream_external_paper_pdf", stream
     )
 
     assert service._read_archived_external_pdf(42) == expected
@@ -612,7 +612,7 @@ def test_transient_pdf_url_error_does_not_cache_metadata_card(
         raise SafeOutboundHttpError(502, "bad gateway", origin_status_code=503)
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
 
     with pytest.raises(ThumbnailGenerationError):
@@ -638,7 +638,7 @@ def test_permanent_safe_fetch_error_uses_metadata_fallback(
         raise SafeOutboundHttpError(safe_status_code, "permanent")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", rejected
+        "backend.services.paper_thumbnails.service.fetch_public_resource", rejected
     )
 
     result = asyncio.run(
@@ -662,7 +662,7 @@ def test_transient_external_pdf_error_remains_retryable(
         )
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", unavailable
+        "backend.services.paper_thumbnails.service.fetch_public_resource", unavailable
     )
 
     with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
@@ -720,7 +720,7 @@ def test_transient_source_probe_still_uses_archived_pdf(tmp_path: Path, monkeypa
         )
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", unavailable
+        "backend.services.paper_thumbnails.service.fetch_public_resource", unavailable
     )
 
     asyncio.run(
@@ -744,7 +744,7 @@ def test_transient_source_probe_without_archive_is_retried(tmp_path: Path, monke
         raise SafeOutboundHttpError(502, "The outbound request failed")
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", unavailable
+        "backend.services.paper_thumbnails.service.fetch_public_resource", unavailable
     )
 
     with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):

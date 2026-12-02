@@ -12,7 +12,7 @@ import backend.utils.paper_utils as paper_utils
 from backend.routers import thumbnails as thumbnails_router
 from backend.services.arxiv_service import ArxivService
 from backend.services.cron.log_parser import get_cron_job_status
-from backend.services.thumbnail_service import is_thumbnail_valid
+from backend.services.paper_thumbnails.service import is_thumbnail_valid
 from backend.utils.exceptions import ThumbnailGenerationError
 from backend.utils.github_utils import parse_github_url
 

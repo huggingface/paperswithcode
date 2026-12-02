@@ -28,7 +28,7 @@ from backend.services.curation_job_policy import (
 from backend.services.curation_runner import (
     runner_summary,
 )
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.paper_thumbnails.curation_queue import (
     serialize_thumbnail,
 )
 from backend.services.curation_trace_service import agent_trace_url, trace_folder_url

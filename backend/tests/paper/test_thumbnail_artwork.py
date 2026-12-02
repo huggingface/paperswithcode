@@ -12,7 +12,7 @@ from backend.services.safe_outbound_http_service import (
     SafeFetchResult,
     SafeOutboundHttpError,
 )
-from backend.services.thumbnail_artwork import (
+from backend.services.paper_thumbnails.artwork import (
     CARD_HEIGHT,
     CARD_WIDTH,
     TRANSPARENT_BACKGROUND,
@@ -22,7 +22,10 @@ from backend.services.thumbnail_artwork import (
     load_artwork_image,
     site_root_url,
 )
-from backend.services.thumbnail_service import ThumbnailService, is_thumbnail_valid
+from backend.services.paper_thumbnails.service import (
+    ThumbnailService,
+    is_thumbnail_valid,
+)
 from backend.utils.exceptions import ThumbnailGenerationError, ThumbnailUnavailableError
 
 PAGE_URL = "https://example.com/blog/model-launch"
@@ -144,7 +147,7 @@ def _install_fetch(monkeypatch, responses: dict[str, object]) -> list[str]:
         return SafeFetchResult(url, 200, "text/html", response)
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
     return fetched
 

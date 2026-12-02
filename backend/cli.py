@@ -60,7 +60,7 @@ from backend.services.paper_lineage_service import (
     get_paper_lineage,
     remove_lineage_edge,
 )
-from backend.services.paper_thumbnail_service import regenerate_paper_thumbnail
+from backend.services.paper_thumbnails.regeneration import regenerate_paper_thumbnail
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -20,7 +20,7 @@ from backend.services.curation_job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
 )
-from backend.services.curation_thumbnail_queue_service import supplied_thumbnail_source
+from backend.services.paper_thumbnails.curation_queue import supplied_thumbnail_source
 from backend.services.paper_curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import Paper
 
-from backend.services.thumbnail_service import (
+from backend.services.paper_thumbnails.service import (
     EXPECTED_THUMBNAIL_WIDTH,
     ThumbnailService,
     build_custom_thumbnail_url,

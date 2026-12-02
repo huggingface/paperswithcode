@@ -30,7 +30,7 @@ from backend.services.safe_outbound_http_service import (
     SafeOutboundHttpError,
     fetch_public_resource,
 )
-from backend.services.thumbnail_artwork import (
+from backend.services.paper_thumbnails.artwork import (
     compose_artwork_thumbnail,
     find_page_artwork_urls,
     is_platform_card_url,

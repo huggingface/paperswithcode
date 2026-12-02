@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from backend.config import get_settings
 from backend.services.paper_curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.paper_thumbnails.curation_queue import (
     CurationThumbnailQueueService,
     ThumbnailClaim,
 )
@@ -247,7 +247,7 @@ def test_stale_processing_claim_can_be_recovered():
 
 
 def test_worker_records_success(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     db = _Database(row=row)
@@ -282,7 +282,7 @@ def test_worker_records_success(monkeypatch):
 
 
 def test_worker_records_bounded_failure(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     db = _Database(row=row)
@@ -481,7 +481,7 @@ def test_claim_carries_the_agent_supplied_source():
 
 
 def test_worker_publishes_the_supplied_source_instead_of_regenerating(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     db = _Database(row=row)
@@ -520,7 +520,7 @@ def test_worker_publishes_the_supplied_source_instead_of_regenerating(monkeypatc
 
 
 def test_successful_retry_completes_a_job_that_failed_on_its_thumbnail(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=2)
     row.status = "failed"
@@ -555,7 +555,7 @@ def test_successful_retry_completes_a_job_that_failed_on_its_thumbnail(monkeypat
 
 
 def test_successful_thumbnail_keeps_a_job_that_failed_for_another_reason(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     row.status = "failed"

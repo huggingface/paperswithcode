@@ -36,7 +36,7 @@ from backend.services.paper_seo_service import (
     render_bibliographic_meta,
     render_thumbnail_preload,
 )
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils.exceptions import ThumbnailGenerationError
 from backend.utils.latex_text import latex_to_plain_text
 

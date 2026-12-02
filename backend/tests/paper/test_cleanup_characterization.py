@@ -17,7 +17,7 @@ from backend.models.database import (
     PaperRelation as DBPaperRelation,
 )
 from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.paper_thumbnails.service import ThumbnailService
 
 
 class _Rows:

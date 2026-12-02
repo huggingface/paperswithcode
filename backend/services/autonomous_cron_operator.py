@@ -285,7 +285,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/organization_trending_service.py",
     ),
     "refresh_paper_embeddings": ("backend/services/incremental_paper_embeddings.py",),
-    "preload_thumbnails": ("backend/services/thumbnail_service.py",),
+    "preload_thumbnails": ("backend/services/paper_thumbnails/service.py",),
     "link_methods_by_references": ("backend/services/paper_method_link_service.py",),
     "backfill_method_keywords": ("backend/services/method_backfill_service.py",),
     "backfill_method_references": (
@@ -301,7 +301,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/chat_operational_alert_service.py",
     ),
     "process_curation_thumbnails": (
-        "backend/services/curation_thumbnail_queue_service.py",
+        "backend/services/paper_thumbnails/curation_queue.py",
     ),
 }
 
