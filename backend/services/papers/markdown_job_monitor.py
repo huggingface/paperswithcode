@@ -17,11 +17,11 @@ from huggingface_hub.errors import EntryNotFoundError, HfHubHTTPError
 
 from backend.config import Settings, get_settings
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_budget_service import (
+from backend.services.papers.markdown_budget import (
     PAPER_MARKDOWN_GPU_HOURLY_RATE_USD,
     paper_markdown_budget_snapshot,
 )
-from backend.services.paper_markdown_job_profile import (
+from backend.services.papers.markdown_job_profile import (
     PAPER_MARKDOWN_BACKFILL_JOB_PROFILE,
     paper_markdown_job_profile,
 )

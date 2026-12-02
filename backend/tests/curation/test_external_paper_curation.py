@@ -19,7 +19,7 @@ from backend.models.database import (
     PaperCurationWorkflow,
 )
 from backend.services.curation.job_policy import THUMBNAIL_ARTWORK_POLICY_VERSION
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,

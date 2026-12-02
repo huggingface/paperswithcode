@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from backend.models.database import Paper as DBPaper
-from backend.services.paper_implementation_service import (
+from backend.services.papers.implementations import (
     HF_ARTIFACTS_EXIST_SQL,
     family_repository_exists_clause,
     family_repository_exists_sql,

@@ -9,7 +9,7 @@ import pytest
 from backend.models.database import PaperXThread
 from backend.services.x_social import threads as x_thread_service
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import payload_is_noop, validate_payload
 from backend.services.x_social.threads import (

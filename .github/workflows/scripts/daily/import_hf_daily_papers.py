@@ -38,7 +38,7 @@ from backend.database.paper_merge import (
 from backend.services.organization_sync_service import (
     link_daily_paper_organizations,
 )
-from backend.services.paper_tldr_service import generate_paper_tldr
+from backend.services.papers.tldr import generate_paper_tldr
 from backend.utils.hf_daily_papers import fetch_hf_daily_papers
 from scripts.utils.cron_helpers import DatabaseCronJob
 from scripts.utils.hf_paper_importer import HuggingFacePaperImporterMixin

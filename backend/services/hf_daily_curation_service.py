@@ -33,7 +33,7 @@ from backend.services.curation.job_policy import (
     operator_retryable,
 )
 from backend.services.curation.runner import daily_runner_outcomes
-from backend.services.paper_curation_jobs import (
+from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

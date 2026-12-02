@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from backend.models.papers import Paper, PaperDateRange
 from backend.routers.paper_date_range import get_paper_date_range
-from backend.services.paper_cursor import (
+from backend.services.papers.cursor import (
     CURSOR_ORDER_FIELDS,
     InvalidPaperCursorError,
     PaperCursor,

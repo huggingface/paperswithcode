@@ -14,7 +14,7 @@ Code: `backend/routers/authors.py::get_author_photo`
 
 Benchmark results pages rank for '<model> benchmarks' queries. Their titles cap the model name at 40 characters and the whole title at 75 so the name and benchmark list stay within what search engines display before the ' | Papers with Code' suffix.
 
-Code: `backend/services/paper_seo_service.py`
+Code: `backend/services/papers/seo.py`
 
 ## CSP report endpoint is exempt from CSRF origin checks
 
@@ -134,7 +134,7 @@ Code: `backend/tests/paper/test_cleanup_characterization.py::FRONTEND_PAPER_FIEL
 
 Paper card relations include author links only for the first CARD_AUTHOR_LINKS (3) authors, matching the three names the frontend PaperCard shows. This keeps long author lists out of feed and list payloads; detail endpoints request the full list. Changing how many names PaperCard displays requires changing the constant.
 
-Code: `backend/services/paper_relation_loader.py::CARD_AUTHOR_LINKS`, `backend/services/paper_relation_loader.py::PaperRelationLoader._load_card_relations`
+Code: `backend/services/papers/relation_loader.py::CARD_AUTHOR_LINKS`, `backend/services/papers/relation_loader.py::PaperRelationLoader._load_card_relations`
 
 ## Paper detail suggested_questions is always a list
 

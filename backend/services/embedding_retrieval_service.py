@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.models.database import Paper, PaperTask
-from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.query_embedding_client import (
     QueryEmbeddingClient,
     QueryEmbeddingContract,

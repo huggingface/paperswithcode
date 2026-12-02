@@ -8,7 +8,7 @@ from pathlib import Path
 
 from backend.database.connection import db_manager
 from backend.services.embedding_contracts import sha256_file
-from backend.services.paper_summary_pipeline import (
+from backend.services.papers.summary_pipeline import (
     MANIFEST_SCHEMA_VERSION,
     configure_summary_snapshot,
     count_words,

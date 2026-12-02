@@ -14,7 +14,7 @@ import json
 import logging
 
 from backend.database.connection import get_database_session
-from backend.services.paper_author_order_service import (
+from backend.services.papers.author_order import (
     AuthorListClient,
     bare_arxiv_id,
     iter_unordered_papers,

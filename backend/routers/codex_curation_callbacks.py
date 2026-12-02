@@ -40,7 +40,7 @@ from backend.models.curation_jobs import (
 )
 from backend.services.curation.job_policy import BENCHMARK_GAP_KINDS
 from backend.services.curation.runner import is_pi_shadow
-from backend.services.paper_curation_jobs import codex_paper_job_service
+from backend.services.papers.curation_jobs import codex_paper_job_service
 from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
@@ -57,7 +57,7 @@ from backend.services.curation.autonomy import ensure_curation_run
 from backend.services.curation.traces import CurationTraceService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.services.paper_service import PaperService
 from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.auth import require_hf_admin

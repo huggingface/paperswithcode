@@ -17,7 +17,7 @@ from backend.models.database import (
     TrendingModelCandidate,
     TrendingModelCurationState,
 )
-from backend.services.paper_curation_jobs import (
+from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

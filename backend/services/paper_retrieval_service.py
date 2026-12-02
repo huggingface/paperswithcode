@@ -35,8 +35,8 @@ from backend.services.embedding_retrieval_service import (
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
-from backend.services.paper_lookup import resolve_paper_row
+from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.papers.lookup import resolve_paper_row
 from backend.services.paper_presenter import PaperPresenter
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,

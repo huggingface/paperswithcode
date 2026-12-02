@@ -14,7 +14,7 @@ from backend.models.papers import (
     Repository,
     TaskSummary,
 )
-from backend.services.paper_seo_service import (
+from backend.services.papers.seo import (
     build_paper_seo_document,
     build_scholarly_json_ld,
     inject_initial_document,

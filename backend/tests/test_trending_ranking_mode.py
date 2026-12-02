@@ -6,7 +6,7 @@ unset/invalid value safely falls back to GitHub.
 """
 
 from backend.models.papers import Papers
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.filters import PaperFilters
 from backend.services.paper_service import PaperService
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 from huggingface_hub.errors import HfHubHTTPError
 
-from backend.services import paper_bucket_service as bucket_service
+from backend.services.papers import bucket as bucket_service
 
 
 class FakeHfApi:

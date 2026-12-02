@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.database import paper_merge
 from backend.models.database import Base, Paper
-from backend.services.paper_lookup import resolve_paper_row
+from backend.services.papers.lookup import resolve_paper_row
 from backend.utils.exceptions import PaperNotFoundError
 
 

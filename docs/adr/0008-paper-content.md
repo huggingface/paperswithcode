@@ -8,19 +8,19 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 Provider job attempts for a Markdown shard are grouped by run and shard and arrive newest first. If any attempt has a complete canonical checkpoint, the logical shard counts as successful even when an earlier or late provider attempt reported an error.
 
-Code: `backend/services/paper_markdown_job_monitor.py::_logical_shards`
+Code: `backend/services/papers/markdown_job_monitor.py::_logical_shards`
 
 ## A fresh lane converts newly indexed papers in small shards
 
 Papers indexed in the last day go to a separate live-mode slot pair with at most 10 papers per shard, so reader chat gets page-tagged layout within minutes instead of waiting behind a 100-paper live shard of about three hours. A five-paper shard measured 10 minutes including model start-up, so the 2-hour hard bound leaves ample margin at a $3.60 reservation.
 
-Code: `backend/services/paper_markdown_job_profile.py`
+Code: `backend/services/papers/markdown_job_profile.py`
 
 ## Budget snapshot planned_* keys report the admitted plan
 
 The budget snapshot keeps the legacy planned_jobs and planned_reserved_usd keys for consumers, but they report the affordable (admitted) plan that the scheduler will actually reserve and launch, not desired_jobs. Setting them to the desired plan would overstate exposure and misreport what the scheduler does.
 
-Code: `backend/services/paper_markdown_budget_service.py::paper_markdown_budget_snapshot`
+Code: `backend/services/papers/markdown_budget.py::paper_markdown_budget_snapshot`
 
 ## Detect failed arXiv HTML conversions before accepting scraped Markdown
 
@@ -68,13 +68,13 @@ Code: `backend/services/paper_markdown_service.py::read_paper_markdown_chunk`
 
 Among retained successful production shards, the slowest 100-paper run took 17,220 seconds (4.78 hours). The live profile sets a 7-hour hard timeout, 2.22 hours above that maximum, and a 6.5-hour worker deadline that leaves 30 minutes for checkpoint and cleanup, with a $12.60 worst-case reservation.
 
-Code: `backend/services/paper_markdown_job_profile.py`
+Code: `backend/services/papers/markdown_job_profile.py`
 
 ## Markdown monitor tracks the latest run per lane
 
 The latest Markdown run is tracked per lane (the run-id prefix). Otherwise the 5-minute live-fresh runs would always be newest and hide the status of the latest hourly live run.
 
-Code: `backend/services/paper_markdown_job_monitor.py::_fetch`
+Code: `backend/services/papers/markdown_job_monitor.py::_fetch`
 
 ## Paper Markdown is uploaded after its layout files
 
@@ -110,7 +110,7 @@ Code: `backend/scripts/generate_missing_paper_markdown.py::normalize_external_pd
 
 The paper Markdown GPU budget computes spend from job timing. When a job is terminal but its timing is missing, the budget charges the full per-job reservation as spent and counts it separately as unknown terminal reservation. Failing conservatively prevents the scheduler from overspending the GPU ceiling when HF Jobs metadata is incomplete.
 
-Code: `backend/services/paper_markdown_budget_service.py::paper_markdown_budget_snapshot`
+Code: `backend/services/papers/markdown_budget.py::paper_markdown_budget_snapshot`
 
 ## Truncated unversioned Markdown is versioned by exactly its servable bytes
 
@@ -130,4 +130,4 @@ Code: `backend/services/paper_markdown_service.py::PAPER_MARKDOWN_UNVERSIONED_CH
 
 Replacement attempts share the logical shard's progress path. A provider-confirmed volume mount failure never reached that path, so a later replacement's checkpoint must not retroactively turn the failed provider attempt into a success; such attempts keep their failure outcome.
 
-Code: `backend/services/paper_markdown_job_monitor.py::_fetch`
+Code: `backend/services/papers/markdown_job_monitor.py::_fetch`

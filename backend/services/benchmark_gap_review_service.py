@@ -47,7 +47,7 @@ from backend.services.external_resource_service import (
     ExternalResourceInput,
     ExternalResourceService,
 )
-from backend.services.paper_ingestion_service import PaperIngestionService
+from backend.services.papers.ingestion import PaperIngestionService
 from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
 )
@@ -125,7 +125,7 @@ def _paper_url(paper: Paper) -> str:
 class BenchmarkGapReviewService:
     def __init__(self, db: Session, settings: Settings, job_service=None) -> None:
         if job_service is None:
-            from backend.services.paper_curation_jobs import codex_paper_job_service
+            from backend.services.papers.curation_jobs import codex_paper_job_service
 
             job_service = codex_paper_job_service
         self.db = db

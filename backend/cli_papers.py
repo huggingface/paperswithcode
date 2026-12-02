@@ -15,7 +15,7 @@ from backend.services.external_resource_service import (
     ExternalResourceError,
     ExternalResourceService,
 )
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.services.paper_markdown_service import read_paper_markdown
 from backend.services.paper_service import PaperService
 from backend.utils.paper_reference import normalize_paper_reference, resolve_paper

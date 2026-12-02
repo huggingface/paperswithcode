@@ -9,7 +9,7 @@ from backend.cli import build_parser
 from backend.cli_submissions import _validate_terminal_review
 from backend.models.database import PendingPaperEdit
 from backend.routers.papers import PaperSubmitRequest, submit_paper
-from backend.services import paper_submission_service as paper_submission_module
+from backend.services.papers import submissions as paper_submission_module
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import validate_payload
 from backend.services.paper_thumbnails.service import ThumbnailService

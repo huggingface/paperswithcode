@@ -42,7 +42,7 @@ from backend.models.database import (
     Repository,
 )
 from backend.services.catalog_errors import CatalogError
-from backend.services.paper_curation_service import PaperCurationService
+from backend.services.papers.curation import PaperCurationService
 from backend.services.x_social.thread_review import ReviewVerdict
 
 X_SEARCH_URL = "https://api.x.com/2/tweets/search/recent"

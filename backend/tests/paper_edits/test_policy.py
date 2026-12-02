@@ -17,7 +17,7 @@ from backend.services.catalog_errors import (
     CatalogPermissionError,
     CatalogRateLimitError,
 )
-from backend.services.paper_edit_access import PaperEditAccess, token_hash
+from backend.services.papers.edit_access import PaperEditAccess, token_hash
 
 
 @compiles(JSONB, "sqlite")

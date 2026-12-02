@@ -15,7 +15,7 @@ from backend.services.cron.dashboard_snapshot import (
 from backend.services.cron.log_parser import get_cron_job_status
 from backend.services.cron.health import build_cron_dashboard, to_iso8601
 from backend.services.cron.registry import get_cron_job
-from backend.services.paper_markdown_job_monitor import (
+from backend.services.papers.markdown_job_monitor import (
     get_paper_markdown_job_monitor,
 )
 from backend.utils.auth import require_admin

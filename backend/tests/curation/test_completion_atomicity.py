@@ -20,7 +20,7 @@ from backend.models.database import (
     PaperXTrending,
     TrendingModelCandidate,
 )
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import patch_everywhere
 
 

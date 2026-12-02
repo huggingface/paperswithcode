@@ -11,7 +11,7 @@ from backend.models.database import UserBookmark
 from backend.routers import bookmarks
 from backend.services import bookmark_service
 from backend.services.bookmark_service import BookmarkRefListing, BookmarkService
-from backend.services.paper_bucket_service import PaperBucketError
+from backend.services.papers.bucket import PaperBucketError
 from backend.services.saved_papers_bucket_service import SavedPaperRef
 
 

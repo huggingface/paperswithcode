@@ -52,7 +52,7 @@ from backend.models.papers import (
     RepositoryTrendingPaper,
     PaperSuggestedQuestionsResponse,
 )
-from backend.services.paper_suggested_questions_service import (
+from backend.services.papers.suggested_questions import (
     get_suggested_questions,
 )
 from backend.services.paper_service import (
@@ -61,10 +61,10 @@ from backend.services.paper_service import (
     PaperService,
 )
 from backend.services.method_service import MethodService
-from backend.services.paper_citation_refresh_service import PaperCitationRefreshService
+from backend.services.papers.citation_refresh import PaperCitationRefreshService
 from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_reference_service import PaperReferenceService
-from backend.services.paper_trending_rank_service import with_trending_rank
+from backend.services.papers.references import PaperReferenceService
+from backend.services.papers.trending_rank import with_trending_rank
 from backend.services.x_social.trending import XTrendingService
 from backend.models.x_trending import XTrendingDayInput, XTrendingDayResult
 from backend.models.public_paper_metadata import PublicPaperMetadata
@@ -76,7 +76,7 @@ from backend.services.badge_service import (
     render_leaderboard_badge,
     resolve_leaderboard_badge_target,
 )
-from backend.services.paper_ingestion_service import (
+from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )
@@ -87,8 +87,8 @@ from backend.utils.auth import (
     require_contributor,
     require_user,
 )
-from backend.services.paper_curation_service import PaperCurationService
-from backend.services.paper_submission_service import (
+from backend.services.papers.curation import PaperCurationService
+from backend.services.papers.submissions import (
     PaperSubmissionArxivMetadataError,
     PaperSubmissionCommand,
     PaperSubmissionDatabaseError,
@@ -99,7 +99,7 @@ from backend.services.paper_submission_service import (
     PaperSubmissionValidationError,
 )
 from backend.services.hf_inference_billing_service import decrypt_oauth_credential
-from backend.services.paper_bucket_service import (
+from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     BUCKET_OAUTH_COOKIE_NAME,
     HubArtifact,

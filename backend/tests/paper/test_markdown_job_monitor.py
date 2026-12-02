@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from backend.services import paper_markdown_job_monitor as monitor
+from backend.services.papers import markdown_job_monitor as monitor
 from backend.services.cron.registry import SchedulePolicy, get_cron_job
 
 

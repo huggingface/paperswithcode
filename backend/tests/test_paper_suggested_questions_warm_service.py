@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 
 from backend.services.paper_list_query import PaperListQuery
-from backend.services import paper_suggested_questions_warm_service as warm
+from backend.services.papers import suggested_questions_warm as warm
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
 

@@ -48,7 +48,7 @@ from backend.services.leaderboard_sync.ownership import is_sync_managed
 from backend.services.model_release_signal_service import (
     ReleaseSignalResolutionService,
 )
-from backend.services.paper_method_link_service import upsert_evidence_links
+from backend.services.papers.method_links import upsert_evidence_links
 from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
 )

@@ -467,11 +467,11 @@ def test_paper_markdown_monitor_snapshot_refreshes_only_a_cold_cache():
     }
     with (
         patch(
-            "backend.services.paper_markdown_job_monitor.get_cached_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_cached_paper_markdown_job_monitor",
             return_value={"available": False, "jobs": [], "summary": {}, "error": None},
         ),
         patch(
-            "backend.services.paper_markdown_job_monitor.get_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_paper_markdown_job_monitor",
             return_value=fresh,
         ) as refresh,
     ):
@@ -481,11 +481,11 @@ def test_paper_markdown_monitor_snapshot_refreshes_only_a_cold_cache():
     cached = {**fresh, "summary": {"active_jobs": 2}}
     with (
         patch(
-            "backend.services.paper_markdown_job_monitor.get_cached_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_cached_paper_markdown_job_monitor",
             return_value=cached,
         ),
         patch(
-            "backend.services.paper_markdown_job_monitor.get_paper_markdown_job_monitor"
+            "backend.services.papers.markdown_job_monitor.get_paper_markdown_job_monitor"
         ) as refresh,
     ):
         assert _paper_markdown_monitor_snapshot() == cached

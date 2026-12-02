@@ -49,7 +49,7 @@ from backend.services.hf_inference_billing_service import (
     HfInferenceCredential,
     encrypt_oauth_credential,
 )
-from backend.services.paper_bucket_service import (
+from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     BUCKET_OAUTH_COOKIE_NAME,
 )

@@ -10,7 +10,7 @@ from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 from backend.services.discovery_page_service import DiscoveryPage
 from backend.services.discovery_text_service import markdown_plain_text
-from backend.services.paper_seo_service import NamedLink, PaperSeoDocument
+from backend.services.papers.seo import NamedLink, PaperSeoDocument
 from backend.services.sitemap_service import PRODUCTION_ORIGIN, ArchivePage
 
 _MARKDOWN_CONTROL_RE = re.compile(r"([\\`*_{}\[\]()#+.!>|~-])")

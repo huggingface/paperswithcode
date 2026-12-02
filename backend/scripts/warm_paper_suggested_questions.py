@@ -18,7 +18,7 @@ import httpx
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.paper_suggested_questions_warm_service import (
+from backend.services.papers.suggested_questions_warm import (
     visible_paper_ids,
     warm_suggested_questions,
 )

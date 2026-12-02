@@ -188,7 +188,7 @@ Code: `backend/services/x_social/thread_discovery.py::build_query`
 
 Paper X thread rows are rebuilt from stored snapshots that may predate newer columns in X_THREAD_FIELDS. Restoration reads each field with row.get so absent fields become NULL instead of raising. Switching to strict key access would break restoring or reverting older snapshots.
 
-Code: `backend/services/paper_association_service.py::PaperAssociationService.replace_x_threads`
+Code: `backend/services/papers/association.py::PaperAssociationService.replace_x_threads`
 
 ## X thread video previews cap bitrate at 1 Mbps
 

@@ -433,7 +433,7 @@ def test_cvpr_finalists_use_curated_order_other_conferences_use_title(entity_fee
 
 @pytest.mark.parametrize("order_dir", ["desc", "asc"])
 def test_cursor_walks_every_paper_once_including_undated(feeds, order_dir):
-    from backend.services.paper_cursor import PaperCursor
+    from backend.services.papers.cursor import PaperCursor
 
     db, _ = feeds
     db.add(
@@ -471,7 +471,7 @@ def test_cursor_walks_every_paper_once_including_undated(feeds, order_dir):
 
 
 def test_cursor_rejects_a_token_for_another_order(feeds):
-    from backend.services.paper_cursor import InvalidPaperCursorError, PaperCursor
+    from backend.services.papers.cursor import InvalidPaperCursorError, PaperCursor
 
     token = PaperCursor("date_published", "desc", "2026-01-02", 3).encode()
     with pytest.raises(InvalidPaperCursorError):

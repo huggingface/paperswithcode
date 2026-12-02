@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
-from backend.services.paper_cursor import PaperCursor
+from backend.services.papers.cursor import PaperCursor
 
 
 @dataclass(frozen=True)

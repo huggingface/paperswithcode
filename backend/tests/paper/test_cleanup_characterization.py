@@ -16,7 +16,7 @@ from backend.models.database import (
     PaperConference as DBPaperConference,
     PaperRelation as DBPaperRelation,
 )
-from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
+from backend.services.papers.relation_loader import PaperRelationLoader, PaperRelations
 from backend.services.paper_thumbnails.service import ThumbnailService
 
 

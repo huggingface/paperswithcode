@@ -32,7 +32,7 @@ from backend.models.database import (
     Task as DBTask,
 )
 from backend.models.papers import PaperReferenceQuery
-from backend.services.paper_reference_service import PaperReferenceService
+from backend.services.papers.references import PaperReferenceService
 from backend.services.paper_retrieval_service import PaperRetrievalService
 from backend.services.paper_service import PaperService
 

@@ -20,7 +20,7 @@ from backend.services.evaluation_commands import (
 )
 from backend.services.evaluation_curation_service import EvaluationCurationService
 from backend.services.evaluation_service import EvaluationService
-from backend.services.paper_edit_service import PaperEditService
+from backend.services.papers.edits import PaperEditService
 from backend.services.pending_edits.mutations import PendingEditMutationService
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import validate_payload

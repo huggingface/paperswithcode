@@ -1,7 +1,7 @@
 -- Optional reader-facing document type of a paper, such as "Technical Report".
 -- Paper pages use it in the search title and lead sentence; NULL means an
 -- ordinary paper. Replaces the hard-coded DOCUMENT_TYPE_OVERRIDES map in
--- backend/services/paper_seo_service.py. Additive and idempotent; apply as
+-- backend/services/papers/seo.py. Additive and idempotent; apply as
 -- postgres before deploying code that maps the column.
 
 ALTER TABLE papers ADD COLUMN IF NOT EXISTS document_type VARCHAR(50);

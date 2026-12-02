@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from backend.config import get_settings
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperSuggestedQuestions
-from backend.services.paper_tldr_service import RESPONSES_URL
+from backend.services.papers.tldr import RESPONSES_URL
 
 logger = logging.getLogger(__name__)
 

@@ -29,7 +29,7 @@ from backend.services.curation.job_policy import (
     RADAR_POLICY_VERSION,
     RADAR_TRIGGER,
 )
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
