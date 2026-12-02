@@ -10,8 +10,6 @@ Spec: a JSON list of
 where to find each number. Every result is checked before anything is written: the task id exists
 in the benchmark's eval.yaml, the repo is not a personal account, the benchmark is not already
 declared on main or in an open PR, and the result would rank in the visible top 50 of some view.
-
-All results of a PR go into one `.eval_results` file (see `target_file`), which may mix benchmarks.
 """
 
 import argparse
@@ -20,7 +18,7 @@ import json
 import re
 import urllib.error
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from huggingface_hub import CommitOperationAdd, HfApi
@@ -63,26 +61,6 @@ def result_yaml(r, source_url, source_name):
         f"- dataset:\n    id: {r['dataset']}\n    task_id: {r['task_id']}\n  value: {r['value']}\n"
         f"{notes}  source:\n    url: {source_url}\n    name: {source_name}\n"
     )
-
-
-def target_file(repo):
-    """(path, current text) of the single `.eval_results` file this PR writes all its results to.
-
-    Appends to the repo's only file on main, or to `<model>.yaml` when main has several;
-    otherwise creates `<model>.yaml`.
-    """
-    own = f".eval_results/{repo.split('/')[1]}.yaml"
-    info = hub.fetch(f"{hub.HUB}/api/models/{repo}/revision/main") or {}
-    files = [
-        s["rfilename"]
-        for s in info.get("siblings", [])
-        if re.fullmatch(r"\.eval_results/[^/]+\.ya?ml", s["rfilename"])
-    ]
-    path = files[0] if len(files) == 1 else own
-    if path not in files:
-        return path, ""
-    text = hub.fetch(f"{hub.HUB}/{repo}/raw/main/{path}", raw=True) or ""
-    return path, text if not text or text.endswith("\n") else text + "\n"
 
 
 def model_card(url):
@@ -171,17 +149,17 @@ def main():
             continue
         spec, views = checked
         title, body = render(spec["repo"], spec["origin"], spec["results"], views)
-        path, existing = target_file(spec["repo"])
-        content = existing + "".join(
-            result_yaml(r, spec["source_url"], spec["source_name"])
-            for r in spec["results"]
-        )
-        ops = [CommitOperationAdd(path, content.encode())]
-        if existing:
-            print(
-                f"  {spec['repo']}: appends to {path}; the Hub shows main's version of an edited "
-                "file, so these results appear on the leaderboards only once the PR is merged"
+        files = defaultdict(
+            str
+        )  # one file per benchmark dataset, one list entry per task
+        for r in spec["results"]:
+            files[f".eval_results/{r['dataset'].split('/')[1].lower()}.yaml"] += (
+                result_yaml(r, spec["source_url"], spec["source_name"])
             )
+        ops = [
+            CommitOperationAdd(path, content.encode())
+            for path, content in files.items()
+        ]
         if not args.apply:
             print(f"## {spec['repo']}\n{title}\n\n{body}\n")
             for op in ops:

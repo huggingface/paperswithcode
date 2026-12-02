@@ -5,7 +5,6 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
 import hub_leaderboard as hub  # noqa: E402
 import open_eval_prs  # noqa: E402
-import sweep_eval_prs  # noqa: E402
 
 
 def test_task_ids_reads_eval_yaml_tasks():
@@ -105,38 +104,3 @@ def test_model_card_accepts_card_variants_only():
         "https://arxiv.org/abs/2606.23321",
     ):
         assert open_eval_prs.model_card(url) is None
-
-
-def test_target_file_appends_to_the_only_file(monkeypatch):
-    pages = {
-        "https://huggingface.co/api/models/org/M-2/revision/main": {
-            "siblings": [
-                {"rfilename": "README.md"},
-                {"rfilename": ".eval_results/M-2.yaml"},
-            ]
-        },
-        "https://huggingface.co/org/M-2/raw/main/.eval_results/M-2.yaml": "- dataset:\n    id: a/b",
-    }
-    monkeypatch.setattr(hub, "fetch", lambda url, raw=False: pages.get(url))
-    assert open_eval_prs.target_file("org/M-2") == (
-        ".eval_results/M-2.yaml",
-        "- dataset:\n    id: a/b\n",
-    )
-
-
-def test_target_file_creates_model_file_beside_several(monkeypatch):
-    info = {
-        "siblings": [
-            {"rfilename": ".eval_results/gpqa.yaml"},
-            {"rfilename": ".eval_results/hle.yaml"},
-        ]
-    }
-    monkeypatch.setattr(hub, "fetch", lambda url, raw=False: info)
-    assert open_eval_prs.target_file("org/M-2") == (".eval_results/M-2.yaml", "")
-
-
-def test_without_entries_keeps_other_results():
-    keep = "- dataset:\n    id: a/b\n    task_id: t\n  value: 1.5\n"
-    gone = '- dataset:\n    id: "c/d"\n    task_id: u\n  value: 70\n  notes: "x"\n'
-    assert sweep_eval_prs.without_entries(keep + gone, {("c/d", "u", 70.0)}) == keep
-    assert sweep_eval_prs.without_entries(gone, {("c/d", "u", 70.0)}) == ""
