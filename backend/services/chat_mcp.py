@@ -14,8 +14,8 @@ from sqlalchemy import desc
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.services.paper_presenter import PaperPresenter
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.database.connection import db_manager
 from backend.config import Settings
 from backend.models.chat import ChatPaperHit, ChatPaperMetadata

@@ -45,8 +45,8 @@ from backend.services.autonomous.codex_runner import (
     VerifiedCredentialReservation,
     codex_result_schema,
 )
-from backend.services.autonomous_operations_repository import Operator, RunContext
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import Operator, RunContext
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     BudgetReservationUnavailable,
 )

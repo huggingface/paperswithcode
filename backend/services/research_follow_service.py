@@ -720,7 +720,7 @@ def feed_entries(
     ``added_after`` lists exactly the papers ``new_paper_count`` counts, newest first,
     in place of the publication-date window.
     """
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     if added_after is not None:
         cutoff, until = new_paper_cutoff(now, added_after), now.date()

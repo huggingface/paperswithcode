@@ -7,7 +7,7 @@ from backend.models.chat import CitationSnapshot
 from backend.chat_sandbox_worker.prompt import TEMPLATE
 from backend.services import chat_citation_service
 from backend.services.chat_stream_service import ChatTurnProjection
-from backend.services.paper_service import PaperNotFoundError
+from backend.services.papers.service import PaperNotFoundError
 
 
 def test_citation_snapshot_remains_compatible_with_legacy_rows():

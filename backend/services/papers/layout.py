@@ -19,7 +19,7 @@ from typing import Any
 from huggingface_hub.errors import EntryNotFoundError
 
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     normalize_markdown_paper_id,
     paper_markdown_bucket_key,
     read_paper_markdown_bounded,

@@ -52,7 +52,7 @@ from backend.models.database import (
 )
 from backend.routers.pending_edits import _to_response
 from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,

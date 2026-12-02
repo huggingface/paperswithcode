@@ -40,7 +40,7 @@ from backend.services.papers.seo import (
     inject_initial_document,
     render_initial_paper_document,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.public_page_markdown_service import render_paper_markdown
 from backend.services.social_meta_service import (
     build_paper_meta,

@@ -14,7 +14,7 @@ from sqlalchemy.engine import make_url
 
 from backend.services.autonomous.capabilities import Capability
 from backend.models.database import AutonomousReleaseConsumption
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     ManualModeEnabled,
     Operator,
     RepairLease,

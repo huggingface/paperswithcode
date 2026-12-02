@@ -76,7 +76,7 @@ Code: `backend/services/paper_thumbnails/artwork.py`, `backend/services/paper_th
 
 Legacy catalog arXiv identifiers can be malformed, making thumbnail path construction raise ThumbnailGenerationError. Because the thumbnail is optional, _resolve_thumbnail_url returns None in that case so a single bad identifier cannot fail hydration of the paper or of a whole card batch.
 
-Code: `backend/services/paper_service.py::PaperService._resolve_thumbnail_url`
+Code: `backend/services/papers/service.py::PaperService._resolve_thumbnail_url`
 
 ## Thumbnail validation only rejects landscape or square renders
 

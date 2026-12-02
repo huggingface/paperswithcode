@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import ChatExecutorTransportAlert, ChatMessageRecord
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
 
 PROVIDER_ERROR_CODES = frozenset(
     {

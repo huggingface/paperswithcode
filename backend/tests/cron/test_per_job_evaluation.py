@@ -2,7 +2,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 
-from backend.services.autonomous_cron_probe import AutonomousCronProbe
+from backend.services.autonomous.cron_probe import AutonomousCronProbe
 from backend.services.cron import evaluation
 from backend.services.cron.registry import get_cron_job, list_cron_jobs
 
@@ -26,7 +26,7 @@ def test_probe_job_evaluates_only_the_job_and_its_dependency(monkeypatch):
         return [], None
 
     monkeypatch.setattr(
-        "backend.services.autonomous_cron_probe.evaluate_jobs", fake_evaluate_jobs
+        "backend.services.autonomous.cron_probe.evaluate_jobs", fake_evaluate_jobs
     )
     findings = AutonomousCronProbe().probe_job("calculate_paper_trending_scores", NOW)
 
@@ -55,7 +55,7 @@ def test_dependency_status_reaches_the_dependent_job(monkeypatch):
 
 def test_probe_does_not_import_the_dashboard():
     code = (
-        "import sys, backend.services.autonomous_cron_probe; "
+        "import sys, backend.services.autonomous.cron_probe; "
         "print('backend.services.cron.dashboard' in sys.modules, "
         "'backend.services.cron.health' in sys.modules)"
     )

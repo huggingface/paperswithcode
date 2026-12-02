@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import AutonomousAlertDelivery
 from backend.services.autonomous.digest import render_daily_digest
-from backend.services.autonomous_operations_repository import Operator
+from backend.services.autonomous.operations_repository import Operator
 
 
 _CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")

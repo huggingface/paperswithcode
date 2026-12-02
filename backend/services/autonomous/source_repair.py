@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from backend.services.autonomous.capabilities import Capability, ResourceKind
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,

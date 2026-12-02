@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 
-from backend.services.autonomous_operations_repository import Operator
+from backend.services.autonomous.operations_repository import Operator
 
 
 class Capability(StrEnum):

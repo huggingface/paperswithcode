@@ -14,8 +14,8 @@ from backend.services.papers.cursor import (
     InvalidPaperCursorError,
     PaperCursor,
 )
-from backend.services.paper_list_query import PaperListQuery
-from backend.services.paper_service import MAX_AUTHOR_FILTERS
+from backend.services.papers.list_query import PaperListQuery
+from backend.services.papers.service import MAX_AUTHOR_FILTERS
 
 MAX_PAGE = 100
 

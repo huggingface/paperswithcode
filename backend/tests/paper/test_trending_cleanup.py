@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.routers import papers as papers_router
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils.exceptions import DatabaseError
 

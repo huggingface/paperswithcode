@@ -15,7 +15,7 @@ from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.pending_edits.service import (
     PendingEditError,
     PendingEditService,

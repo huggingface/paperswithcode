@@ -11,7 +11,7 @@ import re
 import fitz
 import httpx
 
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     normalize_markdown_arxiv_id,
     stream_external_paper_pdf,
 )

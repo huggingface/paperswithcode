@@ -37,7 +37,7 @@ from backend.services.embedding_retrieval_service import (
 )
 from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
 from backend.services.papers.lookup import resolve_paper_row
-from backend.services.paper_presenter import PaperPresenter
+from backend.services.papers.presenter import PaperPresenter
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,
     get_query_embedding_client,

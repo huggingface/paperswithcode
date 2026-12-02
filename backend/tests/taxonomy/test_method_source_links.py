@@ -15,7 +15,7 @@ from backend.models.database import (
     PaperMethod,
 )
 from backend.services.method_service import MethodService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.database.methods_setup.check_method_source_links import (
     apply_source_link_plan,
     build_source_link_plan,

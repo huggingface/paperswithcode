@@ -172,7 +172,7 @@ Code: `backend/utils/hf_utils.py::classify_hf_artifact_url`
 
 The Hugging Face Spaces catalog has no working other=arxiv: filter, unlike models and datasets. When Spaces are a paper's dominant artifact kind, the summary links to huggingface.co/papers/<arxiv id without version>, which lists linked Spaces, instead of a filtered catalog URL.
 
-Code: `backend/services/paper_service.py::PaperService._build_hf_artifact_summary`
+Code: `backend/services/papers/service.py::PaperService._build_hf_artifact_summary`
 
 ## Space metric refresh never expands downloads
 

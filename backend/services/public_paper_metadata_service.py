@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from backend.models.papers import Paper
 from backend.services.arxiv_service import citation_author_display_name
 from backend.models.public_paper_metadata import PublicPaperLink, PublicPaperMetadata
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.exceptions import PaperNotFoundError
 from backend.utils.urls import (
     get_paper_route_identifier,

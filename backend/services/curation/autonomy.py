@@ -22,7 +22,7 @@ from backend.services.autonomous.capabilities import (
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,

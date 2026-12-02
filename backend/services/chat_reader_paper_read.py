@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import ChatMessageRecord
-from backend.services.paper_layout_service import (
+from backend.services.papers.layout import (
     citable_markdown,
     read_paged_markdown_bounded,
     read_paper_layout,

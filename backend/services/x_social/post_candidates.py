@@ -40,7 +40,7 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.config import get_settings
 from backend.models.database import (
     Author,
@@ -62,9 +62,9 @@ from backend.models.database import (
 )
 from backend.models.database import Method as DBMethod
 from backend.services.method_service import MethodService
-from backend.services.paper_service import PaperService
-from backend.services.paper_markdown_service import stream_external_paper_pdf
-from backend.services.paper_pdf_text_service import _download_arxiv_pdf
+from backend.services.papers.service import PaperService
+from backend.services.papers.markdown import stream_external_paper_pdf
+from backend.services.papers.pdf_text import _download_arxiv_pdf
 from backend.services.paper_thumbnails.service import fetch_page_artwork
 from backend.utils.exceptions import ThumbnailGenerationError
 from backend.services.x_social.insight_cards import (

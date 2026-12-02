@@ -30,7 +30,7 @@ from backend.models.database import (
     PaperCurationSchedulerState,
 )
 from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import RunContext
+from backend.services.autonomous.operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.benchmark_gap_service import BenchmarkGapService
 from backend.models.curation_jobs import (
@@ -58,7 +58,7 @@ from backend.services.curation.traces import CurationTraceService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
 from backend.services.papers.association import PaperAssociationService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.auth import require_hf_admin
 

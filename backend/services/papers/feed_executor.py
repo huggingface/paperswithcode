@@ -26,7 +26,7 @@ from backend.services.papers.cursor import CURSOR_ORDER_FIELDS, PaperCursor
 from backend.services.papers.filters import PaperFilters
 
 if TYPE_CHECKING:
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
 
 @dataclass(frozen=True)

@@ -22,7 +22,7 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_external_pdf_network_target,
 )
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_service import PAPER_PDF_MAX_BYTES
+from backend.services.papers.markdown import PAPER_PDF_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 

@@ -22,7 +22,7 @@ from backend.models.database import (
     PendingPaperEdit,
 )
 from backend.services.autonomous.capabilities import HUMAN_ONLY_EDIT_TYPES
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )

@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 from backend.models.papers import Paper, PaperSummary
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 class FakeRetrieval:

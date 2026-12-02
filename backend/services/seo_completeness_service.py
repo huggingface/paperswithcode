@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.papers import Paper
 from backend.models.database import Evaluation, Paper as DBPaper
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.urls import get_paper_route_identifier
 
 

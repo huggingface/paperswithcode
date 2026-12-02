@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.database.connection import db_manager, get_database_session
 from backend.models.database import Paper as DBPaper
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.paper_thumbnails.service import (
     ThumbnailService,
     build_custom_thumbnail_url,

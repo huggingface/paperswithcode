@@ -12,7 +12,7 @@ from backend.database.connection import db_manager
 from backend.models.taxonomy import TaskCreateRequest
 from backend.models.database import Author, Paper, PaperAuthor
 from backend.services.arxiv_service import ArxivService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")

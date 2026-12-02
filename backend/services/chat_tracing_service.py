@@ -26,7 +26,7 @@ from backend.services.chat_trackio_service import (
     TrackioClient,
     configured_trackio_client,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
 
 logger = logging.getLogger(__name__)
 

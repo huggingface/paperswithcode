@@ -47,7 +47,7 @@ from backend.services.papers.markdown_job_profile import (
     PAPER_MARKDOWN_FRESH_JOB_PROFILE,
     paper_markdown_job_profile,
 )
-from backend.services.paper_markdown_service import paper_markdown_bucket_key
+from backend.services.papers.markdown import paper_markdown_bucket_key
 from scripts.utils.cron_helpers import CronJobBase
 
 ARXIV_ID = re.compile(r"^(?P<base>\d{4}\.\d{4,5})(?:v\d+)?$")

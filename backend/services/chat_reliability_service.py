@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.config import Settings
 from backend.models.database import ChatMessageRecord, ChatTurnLatency
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
 from backend.services.chat_tracing_service import SafeChatTurnObservation
 
 CONTRACTS = (

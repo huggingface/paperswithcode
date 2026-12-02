@@ -25,11 +25,11 @@ from backend.services.autonomous.codex_runner import (
     codex_result_schema,
     run_codex,
 )
-from backend.services.autonomous_cron_probe import (
+from backend.services.autonomous.cron_probe import (
     FindingState,
     HealthFinding,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     DryRunMutation,
     ManualModeEnabled,
     OperatorDisabled,
@@ -62,7 +62,7 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/papers/markdown_job_profile.py",
     ),
     "update_github_stars": ("backend/services/repository_service.py",),
-    "update_citations": ("backend/services/paper_service.py",),
+    "update_citations": ("backend/services/papers/service.py",),
     "update_hf_artifacts": ("backend/services/hf_artifact_service.py",),
     "sync_3d_arena": (
         "backend/services/leaderboard_sync/three_d_arena.py",

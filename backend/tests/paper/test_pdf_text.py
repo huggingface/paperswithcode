@@ -2,8 +2,8 @@ import fitz
 import httpx
 import pytest
 
-from backend.services import paper_pdf_text_service
-from backend.services.paper_pdf_text_service import (
+from backend.services.papers import pdf_text as paper_pdf_text_service
+from backend.services.papers.pdf_text import (
     extract_pdf_text_bounded,
     read_paper_pdf_text_bounded,
 )

@@ -30,7 +30,7 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_canonical_markdown,
 )
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     paper_markdown_bucket_key,
     paper_markdown_content_key,
     paper_markdown_manifest_key,

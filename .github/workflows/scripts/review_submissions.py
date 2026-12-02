@@ -16,7 +16,7 @@ from pathlib import Path
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import AutonomousRun
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,

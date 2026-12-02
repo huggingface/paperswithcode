@@ -15,7 +15,7 @@ from backend.services.author_service import (
     get_or_create_author_by_name,
     normalize_arxiv_author_name,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 class PaperIngestionError(RuntimeError):

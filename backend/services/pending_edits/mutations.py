@@ -39,7 +39,7 @@ from backend.services.autonomous.capabilities import (
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_operations_repository import RunContext
+from backend.services.autonomous.operations_repository import RunContext
 from backend.services.autonomous.policy import AutonomousPolicy
 from backend.services.dataset_service import DatasetService
 from backend.services.evaluation_service import EvaluationService
@@ -50,7 +50,7 @@ from backend.services.external_resource_service import (
 from backend.services.method_service import MethodService
 from backend.services.metric_service import MetricService
 from backend.services.papers.association import PaperAssociationService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import (
     Payload,
