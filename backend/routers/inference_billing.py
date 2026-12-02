@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.config import Settings, get_settings
-from backend.services.hf_inference_billing_service import (
+from backend.services.chat_spend.hf_inference_billing import (
     COOKIE_NAME,
     HF_INFERENCE_SETTINGS_URL,
     HF_TOKEN_SETTINGS_URL,

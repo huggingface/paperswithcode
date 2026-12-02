@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from backend.services.openrouter_user_budget_service import parse_provider_cost_microusd
+from backend.services.chat_spend.openrouter_user_budget import (
+    parse_provider_cost_microusd,
+)
 
 MAX_ACCOUNTING_EVENT_BYTES = 256 * 1024
 

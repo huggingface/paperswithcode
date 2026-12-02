@@ -55,19 +55,19 @@ from backend.services.chat_sandbox.provider import (
 from backend.services.chat_sandbox.provider import (
     sandbox_environment as _sandbox_environment,
 )
-from backend.services.chat_sandbox_spend_alert_dispatcher import (
+from backend.services.chat_spend.sandbox_alert_dispatcher import (
     ChatSandboxSpendAlertDispatcher,
 )
-from backend.services.chat_sandbox_spend_cap_coordinator import (
+from backend.services.chat_spend.sandbox_cap_coordinator import (
     ChatSandboxSpendCapCoordinator,
     SpendCapPublicResult,
 )
-from backend.services.chat_sandbox_spend_reconciler import (
+from backend.services.chat_spend.sandbox_reconciler import (
     ChatSandboxSpendReconciler,
     PoolBudgetStatus,
     ProviderReconciliationOutcome,
 )
-from backend.services.chat_sandbox_spend_reporter import (
+from backend.services.chat_spend.sandbox_reporter import (
     ModalProviderSpendReporter,
     ProviderSpendReporter,
 )

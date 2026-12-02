@@ -25,12 +25,12 @@ from backend.models.database import (
 from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     LeaseTerminationOutcome,
 )
-from backend.services.chat_sandbox_spend_cap_coordinator import (
+from backend.services.chat_spend.sandbox_cap_coordinator import (
     MAX_SPEND_CAP_TERMINATION_CONCURRENCY,
     ChatSandboxSpendCapCoordinator,
     SpendCapEnforcementResult,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox.service import SandboxSessionManager
 from backend.services.chat_sandbox.worker_transport import RunningWorker
 

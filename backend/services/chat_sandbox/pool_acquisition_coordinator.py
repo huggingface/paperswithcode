@@ -23,7 +23,7 @@ from backend.services.chat_sandbox.pool_repository import (
     PoolCompatibility,
 )
 from backend.services.chat_sandbox.provider import SandboxError
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )

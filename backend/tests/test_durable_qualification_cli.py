@@ -63,7 +63,7 @@ def test_synthetic_transport_rejects_declared_cap_below_live_cost_ceiling():
 
 def test_live_spend_ceiling_uses_enforced_provider_and_lifecycle_limits():
     from backend.config import Settings
-    from backend.services.chat_openai_budget_service import (
+    from backend.services.chat_spend.openai_budget import (
         MAX_REQUEST_BYTES,
         OpenAIRequestBounds,
         safe_maximum_microusd,

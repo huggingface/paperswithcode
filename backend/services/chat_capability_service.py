@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import ChatTurnCapability
-from backend.services.hf_inference_billing_service import (
+from backend.services.chat_spend.hf_inference_billing import (
     HfInferenceCredential,
     decrypt_credential,
     encrypt_credential,

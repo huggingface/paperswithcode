@@ -36,7 +36,7 @@ from backend.services.chat_sandbox.pool_repository import (
     PoolTerminationClaim,
 )
 from backend.services.chat_sandbox.provider import SandboxError
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox.worker_transport import (
     BlankStartupMetrics,
 )

@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_openai_budget_service import ChatOpenAIBudgetService
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.openai_budget import ChatOpenAIBudgetService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_turn_admission import ChatTurnAdmissionService
 
 

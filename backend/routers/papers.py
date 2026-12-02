@@ -98,7 +98,7 @@ from backend.services.papers.submissions import (
     PaperSubmissionService,
     PaperSubmissionValidationError,
 )
-from backend.services.hf_inference_billing_service import decrypt_oauth_credential
+from backend.services.chat_spend.hf_inference_billing import decrypt_oauth_credential
 from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     BUCKET_OAUTH_COOKIE_NAME,

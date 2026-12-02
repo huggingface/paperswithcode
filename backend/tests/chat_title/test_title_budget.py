@@ -13,7 +13,7 @@ from backend.models.database import (
     ChatTitleBudgetState,
     ChatTitleProviderCall,
 )
-from backend.services.chat_title_budget_service import (
+from backend.services.chat_spend.title_budget import (
     ChatTitleBudgetService,
     ChatTitleBudgetUnavailable,
 )

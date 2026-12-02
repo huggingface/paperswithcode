@@ -24,8 +24,11 @@ from backend.services.durable_external_qualification_contract import (
     DURABLE_QUALIFICATION_OPENAI_GLOBAL_CONCURRENCY,
     DURABLE_QUALIFICATION_OPENAI_REQUEST_LIMIT,
 )
-from backend.services.chat_openai_usage_extractor import ExtractedOpenAIUsage
-from backend.services.openrouter_user_budget_service import usd_to_microusd, utc_month
+from backend.services.chat_spend.openai_usage_extractor import ExtractedOpenAIUsage
+from backend.services.chat_spend.openrouter_user_budget import (
+    usd_to_microusd,
+    utc_month,
+)
 
 MAX_REQUEST_BYTES = MAX_PROVIDER_REQUEST_BYTES
 MAX_BILLABLE_INPUT_TOKENS = 1_050_000

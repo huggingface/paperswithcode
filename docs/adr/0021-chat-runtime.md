@@ -102,7 +102,7 @@ Code: `backend/services/durable_external_qualification_contract.py::COLD_QUALIFI
 
 Each compute interval stores its CPU and memory request and is priced from that, so later policy changes cannot rewrite historical spend.
 
-Code: `backend/services/chat_sandbox_spend_service.py::ChatSandboxSpendService.refresh`
+Code: `backend/services/chat_spend/sandbox_spend.py::ChatSandboxSpendService.refresh`
 
 ## Compute-disabled circuit events are committed before raising
 
@@ -126,7 +126,7 @@ Code: `backend/services/deployment_lifecycle.py::DeploymentLifecycle.request`
 
 Deployed repository sessions run with autoflush off. Code that mutates a row and then queries for it in the same transaction (spend reconciliation, provider identity on compute intervals, qualification checks) must call db.flush() explicitly, or the later query will not see the change.
 
-Code: `backend/scripts/qualify_chat_sandbox_spend.py::main`, `backend/services/chat_sandbox_spend_service.py::ChatSandboxSpendService.provider_created`
+Code: `backend/scripts/qualify_chat_sandbox_spend.py::main`, `backend/services/chat_spend/sandbox_spend.py::ChatSandboxSpendService.provider_created`
 
 ## Discovery pages router is registered last
 
@@ -254,7 +254,7 @@ Code: `backend/tests/deployment/test_build_sandbox.py::test_lend_lets_the_build_
 
 Modal bills the greater of the resource request and actual usage, not the configured burst limit. Local accrual uses the request-based rate, and provider reconciliation raises it when actual usage was higher.
 
-Code: `backend/services/chat_sandbox_spend_service.py::ChatSandboxSpendService._interval_rate`
+Code: `backend/services/chat_spend/sandbox_spend.py::ChatSandboxSpendService._interval_rate`
 
 ## Lost lease reports 'starting' and keeps the lost generation
 
@@ -390,7 +390,7 @@ Code: `backend/loadtests/durable_chat_transport.py::HttpSSEDurableChatTransport.
 
 Modal enforces at most a 24-hour timeout on every sandbox, so spend accounting assumes no provider instance bills past creation plus 86,400 seconds.
 
-Code: `backend/services/chat_sandbox_spend_service.py::PROVIDER_MAX_SANDBOX_LIFETIME_SECONDS`
+Code: `backend/services/chat_spend/sandbox_spend.py::PROVIDER_MAX_SANDBOX_LIFETIME_SECONDS`
 
 ## Sandbox cost per second uses pinned region pricing
 
@@ -420,7 +420,7 @@ Code: `backend/services/chat_sandbox/capacity_repository.py::ChatSandboxCapacity
 
 Provider reconciliation persists the provider-authoritative floor and coverage boundary before recomputing state, so orphan estimates from already-closed billing hours are not counted on top of the provider floor.
 
-Code: `backend/services/chat_sandbox_spend_service.py::ChatSandboxSpendService._reconcile_provider_floor`
+Code: `backend/services/chat_spend/sandbox_spend.py::ChatSandboxSpendService._reconcile_provider_floor`
 
 ## Spend-cap termination counts differ by source
 

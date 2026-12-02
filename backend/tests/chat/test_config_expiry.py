@@ -14,7 +14,7 @@ from backend.services.chat_config_expiry import (
     chat_config_expiries,
     expiring_chat_config,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterPricingUnavailable,
     RequestBounds,
     safe_maximum_microusd,

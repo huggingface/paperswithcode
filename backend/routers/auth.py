@@ -44,7 +44,7 @@ from pydantic import BaseModel
 
 from backend.config import Settings, get_settings
 from backend.services import auth_session_service
-from backend.services.hf_inference_billing_service import (
+from backend.services.chat_spend.hf_inference_billing import (
     OAUTH_COOKIE_NAME,
     HfInferenceCredential,
     encrypt_oauth_credential,

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import ChatOpenRouterProviderCall
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     ChatOpenAIBudgetService,
     OpenAIBudgetError,
     OpenAIBudgetExhausted,
@@ -25,20 +25,22 @@ from backend.services.chat_openai_budget_service import (
     OpenAIRequestBounds,
     actual_usage_microusd,
 )
-from backend.services.chat_openai_usage_extractor import ExtractedOpenAIUsage
+from backend.services.chat_spend.openai_usage_extractor import ExtractedOpenAIUsage
 from backend.services.chat_provider_gateway.lifecycle import (
     ProviderError,
     ProviderReservationRejected,
     UsageStream,
 )
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetExceeded,
     OpenRouterBudgetUnavailable,
     require_openrouter_budget,
 )
-from backend.services.openrouter_byok_service import OpenRouterBYOKService
-from backend.services.openrouter_usage_extractor import ExtractedOpenRouterUsage
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_byok import OpenRouterBYOKService
+from backend.services.chat_spend.openrouter_usage_extractor import (
+    ExtractedOpenRouterUsage,
+)
+from backend.services.chat_spend.openrouter_user_budget import (
     PUBLIC_SUPPORT_URL,
     OpenRouterAbuseLimitExceeded,
     OpenRouterMonthlyBudgetExhausted,

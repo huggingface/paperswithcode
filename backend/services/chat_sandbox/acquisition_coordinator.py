@@ -38,10 +38,10 @@ from backend.services.chat_sandbox.provider import (
     SandboxLaunchMode,
     SandboxProvider,
 )
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     assert_chat_sandbox_spend_available,
 )
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )

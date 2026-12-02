@@ -25,7 +25,7 @@ from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
 )
 from backend.services.chat_sandbox.pool_coordinator import ChatSandboxPoolCoordinator
 from backend.services.chat_sandbox.provider import SandboxProvider
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 MAX_SPEND_CAP_TERMINATION_CONCURRENCY = 8

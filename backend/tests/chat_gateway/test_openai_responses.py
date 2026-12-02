@@ -18,10 +18,10 @@ from backend.services.chat_provider_gateway.openai_responses import (
     trusted_openai_payload as _trusted_openai_payload,
 )
 from backend.config import Settings
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     MAX_REQUEST_BYTES,
 )
-from backend.services.chat_openai_usage_extractor import (
+from backend.services.chat_spend.openai_usage_extractor import (
     OpenAIResponsesUsageExtractor,
     classify_openai_error,
 )

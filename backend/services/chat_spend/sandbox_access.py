@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.services.chat_sandbox.capacity_repository import lock_capacity
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )

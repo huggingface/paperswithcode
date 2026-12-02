@@ -13,16 +13,16 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.services.chat_session_service import ChatServiceError
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetExceeded,
     OpenRouterBudgetUnavailable,
     require_openrouter_budget,
 )
-from backend.services.openrouter_byok_service import (
+from backend.services.chat_spend.openrouter_byok import (
     OpenRouterBYOKService,
     OpenRouterCredentialUnavailable,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     PUBLIC_SUPPORT_URL,
     OpenRouterUserBudgetService,
 )
