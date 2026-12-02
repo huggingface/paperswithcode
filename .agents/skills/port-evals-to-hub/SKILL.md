@@ -19,8 +19,8 @@ All scripts live in `.agents/skills/port-evals-to-hub/scripts/` and run from the
 | --- | --- |
 | `hub_leaderboard.py` | Library: leaderboard views, predicted and live ranks, view links, exact benchmark names, eval.yaml task ids, org vs personal account, benchmarks already declared on a repo. |
 | `find_candidates.py OUT.csv` | Read-only DB query. Lists PwC evals with an `hf_model_url` on the mapped leaderboards, with status `candidate`, `on_board`, `already_declared`, `personal_account`, `discussions_disabled`, or `repo_missing`; candidates from major labs first, newest models first. |
-| `open_eval_prs.py SPEC.json [--apply]` | Checks every result in a spec, prints the PRs, and with `--apply` opens them and appends them to the registry. Each PR writes all its results to one `.eval_results` file. |
-| `sweep_eval_prs.py [--apply]` | Re-checks every registered PR: repoints links to a view where the result is visible, removes invisible results from their file, closes PRs left with none. |
+| `open_eval_prs.py SPEC.json [--apply]` | Checks every result in a spec, prints the PRs, and with `--apply` opens them and appends them to the registry. |
+| `sweep_eval_prs.py [--apply]` | Re-checks every registered PR: repoints links to a view where the result is visible, removes invisible results, closes PRs left with none. |
 
 Run `find_candidates.py` with `uv run --env-file backend/keys.env python …`; the Hub-only scripts need just `uv run python …`. The two use different tokens: the `HF_TOKEN` in keys.env can read gated `eval.yaml` files (GPQA) but cannot open PRs, while the default `hf` token can write but may lack access to the gated file. If a gated benchmark is skipped with "task_id … not in eval.yaml", check it with `--env-file`, open the PR without it, then commit that benchmark's file to `refs/pr/<num>`. The registry defaults to `reports/hf-eval-results-prs.json` (local, not committed).
 
@@ -68,7 +68,7 @@ The leaderboard UI shows ranks 1–50 of the selected view only. A view is a "Pa
 Gotchas:
 - A model without safetensors `num_parameters` drops out of every size-filtered view. A wrong count misplaces it: tmax-27b-v1.1's index claims 2.6M parameters, so it lands in the ≤1B view. Mention metadata bugs like this to the user.
 - A card that lists itself as its own `base_model` is hidden in the default view.
-- A PR that edits an existing `.eval_results` file previews main's version until merged, so its results are not on the board yet and `visible_view` cannot confirm them. That doesn't make them invisible: report the predicted rank, and never close such a PR in a sweep.
+- A PR that edits an existing `.eval_results` file previews main's version until merged, so its result is not on the board yet. That doesn't make it invisible: never close such a PR in a sweep.
 - `task_id` must be a task in the benchmark's `eval.yaml` (`terminalbench_2`, `swe_bench_%_resolved`), not the split name. A wrong id returns an empty board, which looks like rank 1. `open_eval_prs.py` refuses unknown ids.
 
 ## 5. Open the PRs
@@ -84,8 +84,6 @@ The PR format follows [meta-models/Muse-Glimmer-30B discussion 8](https://huggin
 - Title: "Add community evaluation results for <exact benchmark names>".
 - Body: one bold link per benchmark to the leaderboard view with the result highlighted (`eval_result=<repo>`), followed by "These results were extracted from <origin>." and the feature link and automated-PR note.
 - Benchmark names are written the way their authors write them: `SWE-Bench Pro`, `olmOCR-Bench`, `Terminal-Bench 2.0`. Add new names to `NAMES` in `hub_leaderboard.py` when the `eval.yaml` name differs.
-
-One `.eval_results` file can hold results for any number of benchmarks, so each PR writes all its results to a single file, as in [thinkingmachines/Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/.eval_results/Inkling-2-Mini.yaml). `open_eval_prs.py` appends them to the repo's file when main has exactly one, so the model keeps one list (adding a separate `ifbench.yaml` beside `Inkling-2-Mini.yaml`, as in [Inkling-2-Mini discussion 80](https://huggingface.co/thinkingmachines/Inkling-2-Mini/discussions/80), is the mistake to avoid). Otherwise it writes `.eval_results/<model>.yaml`, appending when that file already exists among several. Follow the same rule for PRs you write by hand.
 
 To change a file in an existing PR (for example pointing `.eval_results/terminal_bench_2_1.yaml` at the right dataset), commit to `refs/pr/<num>` with `HfApi.create_commit(revision=…)`. Don't open a second PR.
 

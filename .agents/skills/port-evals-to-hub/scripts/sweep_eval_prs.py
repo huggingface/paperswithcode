@@ -2,8 +2,7 @@
 
 Ranks drift as other results land. For each open PR, point each benchmark link at the broadest view
 where its result is still in the top 50, remove results that are visible nowhere, and close a PR only
-when it had previewable results and all of them were removed. A result is removed from its file
-entry by entry, so the other results of a single-file PR stay. A PR whose results are not tagged with
+when it had previewable results and all of them were removed. A PR whose results are not tagged with
 its number (it edits an existing file, so the Hub previews main until merge) is reported, never closed.
 """
 
@@ -13,7 +12,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
+from huggingface_hub import CommitOperationDelete, HfApi
 
 import hub_leaderboard as hub
 
@@ -21,20 +20,6 @@ BULLET = re.compile(
     r"^- \*\*\[([^\]]+)\]\((https://huggingface\.co/datasets/([^/?]+/[^/?]+)\?[^)]*)\)\*\*$",
     re.M,
 )
-
-
-def without_entries(text, gone):
-    """`.eval_results` YAML text minus the list entries whose (dataset, task_id, value) is in `gone`."""
-    entries = re.split(r"(?m)^(?=- )", text)
-    kept = []
-    for entry in entries:
-        ds = re.search(r"^\s*id:\s*['\"]?([^'\"\s]+)", entry, re.M)
-        task = re.search(r"^\s*task_id:\s*['\"]?([^'\"\s]+)", entry, re.M)
-        value = re.search(r"^  value:\s*([-0-9.eE+]+)", entry, re.M)
-        key = ds and task and value and (ds[1], task[1], float(value[1]))
-        if key not in gone:
-            kept.append(entry)
-    return "".join(kept)
 
 
 def main():
@@ -83,14 +68,12 @@ def main():
             if found:
                 keep[ds, task] = (hub.link(repo, ds, task, found[0]), found)
             else:
-                drop.append((r["filename"], ds, task, value))
+                drop.append((r["filename"], ds, value))
         summary = ", ".join(
             f"{hub.bench_name(ds)} {task} rank {rank} ({hub.describe(view)})"
             for (ds, task), (_, (view, rank)) in keep.items()
         )
-        print(
-            f"{repo}#{num}: keep [{summary}] drop {[(ds, v) for _, ds, _, v in drop]}"
-        )
+        print(f"{repo}#{num}: keep [{summary}] drop {[(ds, v) for _, ds, v in drop]}")
 
         first = next(e for e in d.events if e.type == "comment")
         body = first.content
@@ -120,23 +103,20 @@ def main():
             print("  closed")
             continue
         if drop:
-            ops = []
-            for filename in dict.fromkeys(f for f, *_ in drop):
-                text = hub.fetch(
-                    f"{hub.HUB}/{repo}/raw/refs%2Fpr%2F{num}/{filename}", raw=True
-                )
-                gone = {
-                    (ds, task, float(v)) for f, ds, task, v in drop if f == filename
-                }
-                rest = without_entries(text, gone)
-                ops.append(
-                    CommitOperationAdd(filename, rest.encode())
-                    if rest.strip()
-                    else CommitOperationDelete(filename)
-                )
+            # A file may still hold a kept task of the same benchmark; then leave the file for a manual edit.
+            kept_files = {
+                r["filename"]
+                for r in ours
+                if (r["data"]["dataset"]["id"], r["data"]["dataset"]["task_id"]) in keep
+            }
+            drop = [d for d in drop if d[0] not in kept_files]
+        if drop:
             api.create_commit(
                 repo,
-                operations=ops,
+                operations=[
+                    CommitOperationDelete(f)
+                    for f in dict.fromkeys(f for f, _, _ in drop)
+                ],
                 revision=f"refs/pr/{num}",
                 commit_message="Remove results outside the visible leaderboard top 50",
             )
