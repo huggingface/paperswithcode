@@ -201,7 +201,7 @@ class ChatExternalExecutorWorkspaceManager:
         executor_runtime = None
         acquisition = owner._acquisition_coordinator()
         if settings.chat_executor_remote_transport_enabled:
-            from backend.services.chat_executor_runtime import ChatExecutorRuntime
+            from backend.services.chat_executor.runtime import ChatExecutorRuntime
 
             executor_runtime = ChatExecutorRuntime(
                 settings, session_factory=owner.session_factory
@@ -423,7 +423,7 @@ class ChatExternalExecutorWorkspaceManager:
     ) -> None:
         if self.executor_runtime is None:
             return
-        from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+        from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
         from backend.services.chat_turn_admission import ChatTurnAdmissionService
 
         def mark(session: Session) -> None:

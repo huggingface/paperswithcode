@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from backend.models.database import ChatExternalWorker
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ChatExternalWorkerRegistry,
     ChatExternalWorkerRepository,
     ExternalWorkerClaim,

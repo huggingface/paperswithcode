@@ -11,7 +11,7 @@ from backend.config import Settings
 from backend.services.chat_sandbox_acquisition_coordinator import PoolAcquired
 from backend.services.chat_sandbox_provider import SandboxError
 from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
 from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
 from backend.services.chat_sandbox_turn_coordinator import (
     ChatSandboxTurnCoordinator,

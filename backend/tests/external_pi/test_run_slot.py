@@ -6,10 +6,10 @@ from backend.scripts.run_external_pi_slot import (
     _lifecycle_completed,
     _status_update,
 )
-from backend.services.chat_external_pi_supervisor_runtime_service import (
+from backend.services.chat_external_pi.supervisor_runtime import (
     ExternalPiSupervisorRunResult,
 )
-from backend.services.chat_external_worker_registry import ExternalWorkerClaim
+from backend.services.chat_external_pi.worker_registry import ExternalWorkerClaim
 
 CLAIM = ExternalWorkerClaim(
     "worker-1",

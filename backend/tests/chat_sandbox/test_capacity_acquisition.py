@@ -40,7 +40,7 @@ from backend.services.chat_sandbox_capacity_repository import (
 )
 from backend.services.chat_sandbox_provider import SandboxError
 from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
 from backend.tests.chat_sandbox.capacity_harness import (
     _Provider,

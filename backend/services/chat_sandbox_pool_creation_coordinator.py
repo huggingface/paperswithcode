@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from backend.services.chat_executor_runtime import ChatExecutorRuntime
+    from backend.services.chat_executor.runtime import ChatExecutorRuntime
 
 from sqlalchemy.orm import Session
 
@@ -35,7 +35,7 @@ from backend.services.chat_sandbox_provider import (
     SandboxLaunchMode,
     SandboxProvider,
 )
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )

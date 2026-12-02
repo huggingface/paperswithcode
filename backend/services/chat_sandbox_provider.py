@@ -30,7 +30,7 @@ from backend.chat_sandbox_worker.mcp_app_registry import (
     sandbox_outbound_domains,
 )
 from backend.config import Settings
-from backend.services.chat_executor_timing import executor_stage
+from backend.services.chat_executor.timing import executor_stage
 from backend.services.chat_modal_metadata import executor_metadata
 
 ImageResolver = Callable[[str], Awaitable[object]]

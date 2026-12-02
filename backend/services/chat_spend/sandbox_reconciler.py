@@ -11,8 +11,8 @@ from typing import TypedDict
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_sandbox_spend_reporter import ProviderSpendReporter
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_reporter import ProviderSpendReporter
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 
 logger = logging.getLogger(__name__)
 

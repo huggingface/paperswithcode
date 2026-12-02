@@ -49,7 +49,7 @@ from backend.services.chat_citation_service import (
 )
 from backend.services.chat_latency_service import ChatLatencyService
 from backend.services.chat_local_turn_lease import ChatLocalTurnLeaseService
-from backend.services.chat_pi_transcript_service import ChatPiTranscriptService
+from backend.services.chat_external_pi.transcripts import ChatPiTranscriptService
 from backend.services.chat_sandbox_service import SandboxError
 from backend.services.chat_sandbox_executor import ExecutorExecutionLost
 from backend.services.chat_scope_guardrail_service import (
@@ -64,7 +64,7 @@ from backend.services.chat_session_service import (
     ChatSessionService,
     TurnAdmission,
 )
-from backend.services.chat_title_budget_service import (
+from backend.services.chat_spend.title_budget import (
     ChatTitleBudgetService,
     ChatTitleBudgetUnavailable,
 )
@@ -114,7 +114,9 @@ from backend.services.chat_turn_event_service import (
     from_legacy_event,
 )
 from backend.services.chat_turn_runner import ChatTurnRunner, create_chat_turn_runner
-from backend.services.openrouter_user_budget_service import OpenRouterUserBudgetService
+from backend.services.chat_spend.openrouter_user_budget import (
+    OpenRouterUserBudgetService,
+)
 from backend.services.postgres_sdk_session_store import PostgresSDKSessionStore
 from backend.utils.urls import parse_arxiv_url
 

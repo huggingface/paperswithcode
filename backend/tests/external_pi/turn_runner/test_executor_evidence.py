@@ -8,7 +8,7 @@ import uuid
 import pytest
 
 from backend.config import get_settings
-from backend.services.chat_external_pi_tool_executor import (
+from backend.services.chat_external_pi.tool_executor import (
     ExternalPiToolWorkspaceExecutor,
 )
 from backend.services.chat_sandbox_executor import (

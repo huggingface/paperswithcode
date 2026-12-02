@@ -6,9 +6,9 @@ import httpx
 import pytest
 
 from backend.config import Settings
-from backend.services import chat_admission_billing as chat_billing
+from backend.services.chat_spend import admission_billing as chat_billing
 from backend.services.chat_session_service import ChatServiceError
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetExceeded,
     OpenRouterBudgetUnavailable,
     openrouter_budget_status,
@@ -192,7 +192,7 @@ def test_budget_guard_fails_closed_at_reserve(monkeypatch: pytest.MonkeyPatch):
             return await openrouter_budget_status(_settings, client=client)
 
     monkeypatch.setattr(
-        "backend.services.openrouter_budget_service.openrouter_budget_status",
+        "backend.services.chat_spend.openrouter_budget.openrouter_budget_status",
         exhausted,
     )
 

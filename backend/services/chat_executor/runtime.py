@@ -20,21 +20,23 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.chat_executor_timing import executor_stage
+from backend.services.chat_executor.timing import executor_stage
 from backend.models.database import (
     ChatExecutorCell,
     ChatExecutorManifest,
     ChatExecutorRegistration,
     ChatExecutorShard,
 )
-from backend.services.chat_executor_admission import (
+from backend.services.chat_executor.admission import (
     AdmissionManifest,
     AdmissionSigningKey,
     issue_launch_admission,
 )
-from backend.services.chat_executor_registry import ChatExecutorRegistry, WorkspaceClaim
-from backend.services.chat_executor_transport_circuit import ExecutorTransportCircuit
-from backend.services.chat_external_executor_workspace import ExternalExecutorWorkspace
+from backend.services.chat_executor.registry import ChatExecutorRegistry, WorkspaceClaim
+from backend.services.chat_executor.transport_circuit import ExecutorTransportCircuit
+from backend.services.chat_external_pi.executor_workspace import (
+    ExternalExecutorWorkspace,
+)
 from backend.services.chat_sandbox_executor_channel import (
     ExecutorAttachment,
     PersistentSandboxExecutorChannel,
