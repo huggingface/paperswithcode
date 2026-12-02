@@ -16,7 +16,7 @@ from backend.services.autonomous.acceptance import (
     AutonomousAcceptanceService,
 )
 from backend.services.autonomous.capabilities import CAPABILITY_MANIFESTS
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )
@@ -234,7 +234,7 @@ def test_global_manual_mode_still_blocks_mutation_after_acceptance(db):
         now=NOW,
     )
 
-    from backend.services.autonomous_operations_repository import (
+    from backend.services.autonomous.operations_repository import (
         ManualModeEnabled,
         RunContext,
     )

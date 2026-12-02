@@ -7,8 +7,8 @@ from fastapi import HTTPException
 
 from backend.config import Settings
 from backend.routers import paper_reader
-from backend.services import paper_layout_service
-from backend.services.paper_layout_service import (
+from backend.services.papers import layout as paper_layout_service
+from backend.services.papers.layout import (
     PaperLayoutNotFoundError,
     citable_markdown,
     read_paper_layout,

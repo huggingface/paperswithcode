@@ -62,7 +62,7 @@ Code: `backend/scripts/generate_missing_paper_markdown.py::process`
 
 Older Markdown uploads only have the mutable compatibility alias that the plain Markdown route serves, with no versioned manifest. Chunked reads fall back to a bounded in-process copy of that alias so agents can still read those papers, and the content hash of the copy versions the cursor.
 
-Code: `backend/services/paper_markdown_service.py::read_paper_markdown_chunk`
+Code: `backend/services/papers/markdown.py::read_paper_markdown_chunk`
 
 ## Live paper Markdown jobs use a 7h hard bound and 6.5h deadline
 
@@ -118,13 +118,13 @@ When an unversioned Markdown document exceeds the byte bound, it is truncated, a
 
 Bytes beyond the unversioned Markdown bound are never served, so the content version is the SHA-256 of the truncated bytes only. A reader resuming with a version hash is thus checked against exactly what it could read.
 
-Code: `backend/services/paper_markdown_service.py::_read_unversioned_markdown_chunk`
+Code: `backend/services/papers/markdown.py::_read_unversioned_markdown_chunk`
 
 ## Unversioned Markdown chunking is capped at 2 MB per paper
 
 Papers without a versioned Markdown manifest are chunked from a full in-process copy held in the 128-entry lru_cache of _read_paper_markdown_bytes. The per-paper bound is kept at 2 MB so the cache cannot grow to hundreds of megabytes on the 16 GB VPS.
 
-Code: `backend/services/paper_markdown_service.py::PAPER_MARKDOWN_UNVERSIONED_CHUNK_MAX_BYTES`
+Code: `backend/services/papers/markdown.py::PAPER_MARKDOWN_UNVERSIONED_CHUNK_MAX_BYTES`
 
 ## Volume-mount failures stay failures despite a replacement's checkpoint
 

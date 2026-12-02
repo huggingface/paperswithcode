@@ -11,7 +11,7 @@ from starlette.requests import Request
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.services import public_paper_metadata_service as service
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.client_ip import get_proxied_client_ip
 from backend.utils.exceptions import PaperNotFoundError
 

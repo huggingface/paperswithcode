@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.config import get_settings
-from backend.services.autonomous_cron_probe import (
+from backend.services.autonomous.cron_probe import (
     FindingState,
     build_job_findings,
 )

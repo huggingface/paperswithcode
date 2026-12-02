@@ -22,7 +22,7 @@ from sqlalchemy import select
 from backend.config import get_settings
 from backend.database.connection import get_engine
 from backend.models.database import Paper as DBPaper
-from backend.services.paper_markdown_service import normalize_markdown_arxiv_id
+from backend.services.papers.markdown import normalize_markdown_arxiv_id
 
 LAYOUT_BUCKET_ID = "huggingface/pwc-papers-pages"
 JOB_SCRIPT = Path(__file__).with_name("generate_paper_layout_markdown.py")

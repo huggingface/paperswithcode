@@ -424,7 +424,7 @@ class ConferenceService:
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )
-            from backend.services.paper_service import PaperService
+            from backend.services.papers.service import PaperService
 
             result = PaperFeedExecutor(PaperService(self.db)).execute(
                 query,

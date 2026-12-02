@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from backend.services.autonomous_cron_probe import (
+from backend.services.autonomous.cron_probe import (
     AutonomousCronProbe,
     FindingState,
 )

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.paper_presenter import PaperPresenter
+from backend.services.papers.presenter import PaperPresenter
 from backend.services.paper_thumbnails.service import ThumbnailService
 
 

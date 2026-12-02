@@ -26,8 +26,8 @@ from backend.services.autonomous.cron_operator import (
     RepairResult,
     build_cron_repair_contracts,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.operations_repository import (
     Operator,
     OperatorDisabled,
     RunContext,

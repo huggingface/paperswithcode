@@ -28,7 +28,7 @@ from backend.services.autonomous.digest import (
     AutonomousDigestService,
     BudgetLimits,
 )
-from backend.services.autonomous_operations_repository import Operator
+from backend.services.autonomous.operations_repository import Operator
 
 
 NOW = datetime(2026, 8, 28, 12, tzinfo=UTC)

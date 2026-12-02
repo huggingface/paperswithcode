@@ -10,7 +10,7 @@ from backend.services.leaderboard_metric_service import LeaderboardMetricService
 from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.exceptions import DatabaseError
 
 

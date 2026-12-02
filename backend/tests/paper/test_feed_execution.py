@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.models.database import (
     Base,
     Paper,
@@ -21,8 +21,8 @@ from backend.models.database import (
     PaperHfArtifact,
 )
 from backend.models.papers import Paper as PaperCard
-from backend.services.paper_presenter import PaperPresenter
-from backend.services.paper_service import PaperService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 

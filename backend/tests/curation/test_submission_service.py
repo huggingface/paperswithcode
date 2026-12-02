@@ -30,8 +30,8 @@ from backend.models.database import (
 from backend.config import Settings, get_settings
 from backend.database.connection import get_database_session
 from backend.routers import pending_edits
-from backend.services.autonomous_operations_repository import ManualModeEnabled
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import ManualModeEnabled
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,

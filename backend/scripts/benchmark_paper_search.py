@@ -16,7 +16,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.config import get_settings
 
 

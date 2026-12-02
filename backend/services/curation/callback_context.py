@@ -35,7 +35,7 @@ from backend.models.database import (
 from backend.services.autonomous.capabilities import (
     AutonomousCapabilityDenied,
 )
-from backend.services.autonomous_operations_repository import RunContext
+from backend.services.autonomous.operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.curation.callback_rules import (
     CodexCurationPaperNotFoundError,

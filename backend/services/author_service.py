@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, asc, or_
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.services.paper_presenter import PaperPresenter
+from backend.services.papers.presenter import PaperPresenter
 from backend.models.database import (
     Author as DBAuthor,
     AuthorAlias,

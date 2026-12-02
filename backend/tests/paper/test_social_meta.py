@@ -27,7 +27,7 @@ from backend.models.papers import Paper
 from backend.routers import paper_pages
 from backend.services.legacy_url_service import LegacyUrlService
 from backend.services import default_og_image, social_meta_service, spa_shell_service
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.social_meta_service import (
     PRODUCTION_ORIGIN,
     build_paper_meta,

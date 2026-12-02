@@ -17,7 +17,7 @@ from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 class CodexCurationCallbackService(

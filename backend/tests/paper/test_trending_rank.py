@@ -5,7 +5,7 @@ from sqlalchemy.exc import OperationalError
 
 from backend.models.papers import Paper
 from backend.services.papers import trending_rank as service
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 @pytest.fixture

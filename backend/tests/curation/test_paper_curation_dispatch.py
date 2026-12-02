@@ -27,7 +27,7 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationSchedulerState,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )

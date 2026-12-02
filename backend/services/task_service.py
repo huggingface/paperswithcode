@@ -1019,7 +1019,7 @@ class TaskService:
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )
-            from backend.services.paper_service import PaperService
+            from backend.services.papers.service import PaperService
 
             return PaperFeedExecutor(PaperService(self.db)).execute(
                 query,

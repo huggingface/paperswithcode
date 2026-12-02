@@ -185,7 +185,7 @@ def topic_papers(
 
     ``start_date``/``end_date`` bound the publication date, inclusive.
     """
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     visible_topic(db, topic_id, viewer)
     matched = (

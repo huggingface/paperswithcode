@@ -12,7 +12,7 @@ from backend.services.autonomous.alerts import (
     AutonomousAlert,
     AutonomousAlertService,
 )
-from backend.services.autonomous_operations_repository import Operator
+from backend.services.autonomous.operations_repository import Operator
 
 
 def build_alert_payload(settings: Settings) -> dict[str, str]:

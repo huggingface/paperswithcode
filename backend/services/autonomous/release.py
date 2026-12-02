@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 
 from backend.services.autonomous.capabilities import Capability, ResourceKind
-from backend.services.autonomous_operations_repository import Operator, RunContext
+from backend.services.autonomous.operations_repository import Operator, RunContext
 
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")

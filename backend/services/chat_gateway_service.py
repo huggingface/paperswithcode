@@ -17,11 +17,11 @@ from backend.services.evaluation_service import EvaluationService
 from backend.services.framework_service import FrameworkService
 from backend.services.method_service import MethodService
 from backend.services.organization_service import OrganizationService
-from backend.services.paper_lineage_service import get_paper_lineage
-from backend.services.paper_markdown_service import read_paper_markdown_bounded
-from backend.services.paper_list_query import PaperListQuery
-from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_service import PaperService
+from backend.services.papers.lineage import get_paper_lineage
+from backend.services.papers.markdown import read_paper_markdown_bounded
+from backend.services.papers.list_query import PaperListQuery
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 CATALOG_OPERATIONS = frozenset(

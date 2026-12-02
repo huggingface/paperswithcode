@@ -22,7 +22,7 @@ from backend.models.database import (
     ChatReliabilityBaseline,
 )
 from backend.routers import autonomous_operations
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )

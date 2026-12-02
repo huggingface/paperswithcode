@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import create_app
 from backend.routers import research_catalog
-from backend.services import paper_markdown_service
+from backend.services.papers import markdown as paper_markdown_service
 
 
 @pytest.fixture(autouse=True)

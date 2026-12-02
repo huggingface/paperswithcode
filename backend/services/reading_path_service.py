@@ -20,7 +20,7 @@ from backend.models.reading_paths import (
     ReadingPathStep,
     TaskReadingPath,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 SURVEY_TITLE_PATTERN = r"(^|[^a-z])(survey|review)"

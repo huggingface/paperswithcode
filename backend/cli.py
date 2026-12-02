@@ -34,7 +34,7 @@ from backend.services.autonomous.codex_runner import (
     codex_result_schema,
     run_codex,
 )
-from backend.services.autonomous_operations_repository import Operator, RunContext
+from backend.services.autonomous.operations_repository import Operator, RunContext
 from backend.services.cron.health import build_cron_dashboard
 from backend.services.cron.registry import get_cron_job, list_cron_jobs
 from backend.services.cron.token_probe import TOKEN_PROBES, probe_cron_token
@@ -55,7 +55,7 @@ from backend.services.papers.embedding_pipeline import (
     import_embeddings,
     mark_generation_ready,
 )
-from backend.services.paper_lineage_service import (
+from backend.services.papers.lineage import (
     add_lineage_chain,
     get_paper_lineage,
     remove_lineage_edge,

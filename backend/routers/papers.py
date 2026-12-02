@@ -55,14 +55,14 @@ from backend.models.papers import (
 from backend.services.papers.suggested_questions import (
     get_suggested_questions,
 )
-from backend.services.paper_service import (
+from backend.services.papers.service import (
     AmbiguousAuthorError,
     InvalidAuthorFilterError,
     PaperService,
 )
 from backend.services.method_service import MethodService
 from backend.services.papers.citation_refresh import PaperCitationRefreshService
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.services.papers.references import PaperReferenceService
 from backend.services.papers.trending_rank import with_trending_rank
 from backend.services.x_social.trending import XTrendingService

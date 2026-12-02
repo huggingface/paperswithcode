@@ -30,7 +30,7 @@ from backend.services.chat_paper_context_service import (
     PreparedPaper,
     _bounded_info,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 def _request(message: str, mentions: list[dict]) -> ChatRequest:

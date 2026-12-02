@@ -7,8 +7,8 @@ import asyncio
 import json
 from datetime import date
 
-from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.services.external_resource_service import (
@@ -16,8 +16,8 @@ from backend.services.external_resource_service import (
     ExternalResourceService,
 )
 from backend.services.papers.association import PaperAssociationService
-from backend.services.paper_markdown_service import read_paper_markdown
-from backend.services.paper_service import PaperService
+from backend.services.papers.markdown import read_paper_markdown
+from backend.services.papers.service import PaperService
 from backend.utils.paper_reference import normalize_paper_reference, resolve_paper
 from backend.utils.urls import validate_arxiv_id
 

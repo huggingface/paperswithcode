@@ -25,7 +25,7 @@ from PIL import Image
 from backend.config import get_settings
 from backend.services.arxiv_service import ArxivPdfUnavailableError, ArxivService
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_service import stream_external_paper_pdf
+from backend.services.papers.markdown import stream_external_paper_pdf
 from backend.services.safe_outbound_http_service import (
     SafeOutboundHttpError,
     fetch_public_resource,

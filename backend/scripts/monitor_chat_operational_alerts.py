@@ -34,7 +34,7 @@ from backend.services.chat_operational_alert_service import (
     runtime_failure_counts,
     settle_executor_transport_alert,
 )
-from backend.services.autonomous_cron_probe import FindingState
+from backend.services.autonomous.cron_probe import FindingState
 from backend.services.chat_reliability_service import (
     probe_chat_aggregates,
     release_probe_triggers,

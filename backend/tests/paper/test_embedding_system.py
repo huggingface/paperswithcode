@@ -20,7 +20,7 @@ from backend.services.embedding_contracts import (
     content_hash,
     sha256_file,
 )
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.services.embedding_retrieval_service import (
     ActiveGeneration,
     EmbeddingRetrievalService,

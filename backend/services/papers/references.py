@@ -7,7 +7,7 @@ from typing import Iterable, Sequence
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from backend.services.paper_presenter import PaperPresenter
+from backend.services.papers.presenter import PaperPresenter
 from backend.models.database import Paper as DBPaper
 from backend.models.papers import (
     Paper,

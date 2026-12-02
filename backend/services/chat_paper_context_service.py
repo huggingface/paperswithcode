@@ -31,15 +31,15 @@ from backend.models.database import ChatMessageRecord, ChatSession
 from backend.models.database import Paper as DBPaper
 from backend.services.chat_edit_service import INACTIVE_STATUSES
 from backend.services.chat_session_service import ChatServiceError
-from backend.services.paper_layout_service import (
+from backend.services.papers.layout import (
     PaperLayoutNotFoundError,
     citable_markdown,
     drop_partial_marker,
     read_paged_markdown_bounded,
 )
-from backend.services.paper_markdown_service import read_paper_markdown_bounded
-from backend.services.paper_pdf_text_service import read_paper_pdf_text_bounded
-from backend.services.paper_service import PaperNotFoundError, PaperService
+from backend.services.papers.markdown import read_paper_markdown_bounded
+from backend.services.papers.pdf_text import read_paper_pdf_text_bounded
+from backend.services.papers.service import PaperNotFoundError, PaperService
 
 logger = logging.getLogger(__name__)
 

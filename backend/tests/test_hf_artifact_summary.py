@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from backend.services.paper_presenter import build_hf_artifact_summary
+from backend.services.papers.presenter import build_hf_artifact_summary
 
 
 def _paper(arxiv_id=None, models=None, datasets=None, spaces=None):

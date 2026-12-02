@@ -60,10 +60,10 @@ from backend.utils.exceptions import (
 )
 from backend.config import get_settings
 from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.services.papers.feed_executor import PaperFeedExecutor, GENERAL_ORDERING
-from backend.services.paper_presenter import PaperPresenter
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.services.papers.version_refresh import (
     ArxivPaperRefreshResult,
     PaperVersionRefreshService,

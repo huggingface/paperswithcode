@@ -15,11 +15,11 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperMethod, PaperSuggestedQuestions, PaperTask
 from backend.services.method_service import MethodService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.papers.suggested_questions import (
     generate_suggested_questions,
     store_suggested_questions,
