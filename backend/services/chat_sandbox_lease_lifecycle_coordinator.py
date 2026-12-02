@@ -18,7 +18,7 @@ from backend.services.chat_sandbox_lease_eviction_coordinator import (
     ChatSandboxLeaseEvictionCoordinator,
 )
 from backend.services.chat_sandbox_provider import SandboxProvider
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_sandbox_state_repository import (
     ChatSandboxStateRepository,
     IdleLeaseCandidate,

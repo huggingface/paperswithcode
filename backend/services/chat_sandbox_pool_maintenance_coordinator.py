@@ -29,7 +29,7 @@ from backend.services.chat_sandbox_pool_repository import (
     ProviderPoolInspection,
 )
 from backend.services.chat_sandbox_provider import SandboxProvider
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )

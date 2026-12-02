@@ -264,8 +264,8 @@ def _validate_chat_openrouter_policy(settings: Settings) -> None:
         raise RuntimeError("OpenRouter abuse circuit policy is invalid")
     if not settings.chat_openrouter_user_tracking_secret:
         raise RuntimeError("OpenRouter user tracking HMAC is required")
-    from backend.services.openrouter_byok_service import credential_keyring
-    from backend.services.openrouter_user_budget_service import (
+    from backend.services.chat_spend.openrouter_byok import credential_keyring
+    from backend.services.chat_spend.openrouter_user_budget import (
         RequestBounds,
         safe_maximum_microusd,
     )
@@ -293,7 +293,7 @@ def _validate_chat_openrouter_policy(settings: Settings) -> None:
         raise RuntimeError(
             "OpenRouter minimum request bound exceeds the per-user hard budget"
         )
-    from backend.services.openrouter_budget_service import (
+    from backend.services.chat_spend.openrouter_budget import (
         OpenRouterBudgetUnavailable,
         validate_openrouter_guardrail,
     )

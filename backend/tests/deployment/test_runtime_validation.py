@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import deploy.configure_host_env as configure_host_env
-from backend.services import openrouter_budget_service as deploy_openrouter
+from backend.services.chat_spend import openrouter_budget as deploy_openrouter
 from backend.services.runtime_validation import (
     validate_chat_capacity_and_spend_policy,
     validate_runtime,
@@ -186,7 +186,7 @@ def test_staging_allows_budgeted_server_funded_openrouter(
     settings = deployed_settings(tmp_path, release, "staging")
     settings.chat_openrouter_server_funded_enabled = True
     monkeypatch.setattr(
-        "backend.services.openrouter_budget_service.validate_openrouter_guardrail",
+        "backend.services.chat_spend.openrouter_budget.validate_openrouter_guardrail",
         lambda _settings: None,
     )
 
@@ -202,7 +202,7 @@ def test_staging_rejects_openrouter_workspace_budget_other_than_200(
     settings.chat_openrouter_server_funded_enabled = True
     settings.chat_openrouter_workspace_monthly_budget_usd = budget
     monkeypatch.setattr(
-        "backend.services.openrouter_budget_service.validate_openrouter_guardrail",
+        "backend.services.chat_spend.openrouter_budget.validate_openrouter_guardrail",
         lambda _settings: None,
     )
 

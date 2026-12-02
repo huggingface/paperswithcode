@@ -18,10 +18,10 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import ChatTurnCapability
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     MAX_REQUEST_BYTES as MAX_OPENAI_REQUEST_BYTES,
 )
-from backend.services.chat_openai_usage_extractor import (
+from backend.services.chat_spend.openai_usage_extractor import (
     ExtractedOpenAIUsage,
     OpenAIResponsesUsageExtractor,
     classify_openai_error,

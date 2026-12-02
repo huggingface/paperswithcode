@@ -423,7 +423,7 @@ class ChatExternalExecutorWorkspaceManager:
     ) -> None:
         if self.executor_runtime is None:
             return
-        from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+        from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
         from backend.services.chat_turn_admission import ChatTurnAdmissionService
 
         def mark(session: Session) -> None:

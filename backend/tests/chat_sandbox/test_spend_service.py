@@ -32,7 +32,7 @@ from backend.services.chat_sandbox_capacity_repository import (
     ChatSandboxCapacityRepository,
 )
 from backend.services.chat_sandbox_service import SandboxError, SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
     billing_cycle,

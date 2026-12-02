@@ -12,7 +12,7 @@ from typing import AsyncIterator, Literal
 from backend.config import Settings
 from backend.database.connection import db_manager
 from backend.models.chat import ChatRequest
-from backend.services.chat_admission_billing import authorize_openrouter
+from backend.services.chat_spend.admission_billing import authorize_openrouter
 from backend.services.chat_admission_service import (
     PreparedAdmission,
     admit_prepared_turn,
@@ -30,10 +30,10 @@ from backend.services.chat_paper_context_service import (
     ChatPaperContextService,
     PreparedPaperTurn,
 )
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     assert_chat_sandbox_spend_available,
 )
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatServiceError,

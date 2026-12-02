@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.config import Settings
-from backend.services import openrouter_budget_service
+from backend.services.chat_spend import openrouter_budget as openrouter_budget_service
 from backend.services import runtime_validation
 from backend.tests.deployment.harness import deployed_settings, make_bundle
 from deploy.release import profile_features

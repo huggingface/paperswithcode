@@ -15,17 +15,17 @@ from backend.services.chat_durable_lifecycle_observer import (
     durable_lifecycle_observer,
 )
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.chat_title_budget_service import (
+from backend.services.chat_spend.title_budget import (
     deliver_title_budget_alerts,
     reconcile_stale_title_calls,
 )
 from backend.services.chat_turn_runner import shared_sandbox_manager
 from backend.services.deployment_lifecycle import deployment_lifecycle
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetUnavailable,
     openrouter_budget_status,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterUserBudgetService,
 )
 from backend.utils.time import utc_now
@@ -171,7 +171,7 @@ class ChatMaintenanceService:
         )
 
     async def reconcile_openai_accounting(self) -> None:
-        from backend.services.chat_openai_usage_reconciler import (
+        from backend.services.chat_spend.openai_usage_reconciler import (
             ChatOpenAIUsageReconciler,
         )
 

@@ -14,11 +14,11 @@ from backend.chat_execution_policy import (
     MAX_PROVIDER_REQUESTS,
     MAX_PROVIDER_TURN_TOKENS,
 )
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     OpenAIRequestBounds,
     safe_maximum_microusd as safe_openai_maximum_microusd,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     RequestBounds,
     safe_maximum_microusd as safe_openrouter_maximum_microusd,
 )
@@ -27,7 +27,7 @@ from backend.services.chat_executor_transport_circuit import (
     ROUTE_HEALTH_MAX_SECONDS,
     ExecutorTransportCircuit,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_turn_admission import (
     ChatTurnAdmissionService,
     TurnReservation,

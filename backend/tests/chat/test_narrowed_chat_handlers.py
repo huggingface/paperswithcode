@@ -6,12 +6,12 @@ import pytest
 from cryptography.exceptions import InvalidTag
 from sqlalchemy.exc import OperationalError
 
-import backend.services.chat_admission_billing as billing
+import backend.services.chat_spend.admission_billing as billing
 import backend.services.chat_mcp as chat_mcp
 import backend.services.chat_web_search_service as web_search
 from backend.services.chat_session_service import ChatServiceError
-from backend.services.openrouter_byok_service import OpenRouterCredentialUnavailable
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_byok import OpenRouterCredentialUnavailable
+from backend.services.chat_spend.openrouter_user_budget import (
     parse_provider_cost_microusd,
 )
 from backend.utils.exceptions import DatabaseError
