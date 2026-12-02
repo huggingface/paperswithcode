@@ -11,14 +11,14 @@ import pytest
 from backend.config import get_settings
 from backend.chat_sandbox_worker.executor_daemon import ExecutorServer
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiWorkerControlRejected,
     ExternalPiWorkerUnavailable,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
 )
 from backend.services.chat_sandbox_executor import (

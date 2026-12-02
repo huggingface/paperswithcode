@@ -8,13 +8,13 @@ import httpx
 
 from backend.config import Settings
 from backend.database.connection import db_manager
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerControlClient
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerControlClient
+from backend.services.chat_external_pi.worker_registry import (
     ChatExternalWorkerRepository,
     ExternalWorkerClaim,
     WorkerLeaseUnavailable,
 )
-from backend.services.chat_external_worker_capacity import external_worker_endpoints
+from backend.services.chat_external_pi.worker_capacity import external_worker_endpoints
 from backend.services.runtime_validation import (
     validate_external_worker_reservation_schema,
 )

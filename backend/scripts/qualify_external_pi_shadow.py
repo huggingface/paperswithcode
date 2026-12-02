@@ -14,7 +14,7 @@ from typing import Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiShadowCapacity,
     ExternalPiShadowClient,
     ExternalPiShadowRequest,

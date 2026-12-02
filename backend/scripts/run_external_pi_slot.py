@@ -13,11 +13,11 @@ import httpx
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.scripts.run_external_pi_supervisor import build_runtime
-from backend.services.chat_external_pi_supervisor_runtime_service import (
+from backend.services.chat_external_pi.supervisor_runtime import (
     ExternalPiSupervisorRunResult,
     LifecycleEvent,
 )
-from backend.services.chat_external_worker_registry import ExternalWorkerClaim
+from backend.services.chat_external_pi.worker_registry import ExternalWorkerClaim
 
 
 def _write_status(path: Path, value: dict) -> None:

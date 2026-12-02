@@ -2,7 +2,7 @@
 
 import pytest
 
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
 

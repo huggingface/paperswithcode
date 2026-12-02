@@ -12,7 +12,7 @@ from backend.services.chat_runtime_contract import (
     EXTERNAL_PI_WORKER_CONTRACT,
     require_external_admission_contract,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
     external_worker_endpoints,
     require_ordinary_research_mode,

@@ -18,7 +18,7 @@ from backend.services.chat_capability_service import (
     ChatCapabilityService,
     IssuedCapability,
 )
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
     ExternalProviderFallback,
 )

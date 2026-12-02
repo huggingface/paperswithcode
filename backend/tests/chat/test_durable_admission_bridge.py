@@ -10,11 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from backend.config import get_settings
 from backend.models.database import ChatMessageRecord
 from backend.services import chat_session_service as chat_session_module
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ExternalWorkerEndpoint,
     ExternalWorkerReservation,
 )
-from backend.services.chat_external_worker_registry import ExternalWorkerClaim
+from backend.services.chat_external_pi.worker_registry import ExternalWorkerClaim
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatServiceError,

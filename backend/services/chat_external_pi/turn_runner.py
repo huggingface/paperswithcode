@@ -23,32 +23,32 @@ from backend.services.chat_capability_service import (
     ChatCapabilityService,
     IssuedCapability,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ChatExternalWorkerRepository,
     ExternalWorkerClaim,
     StaleWorkerClaim,
     WorkerLeaseUnavailable,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ChatExternalWorkerCapacityRepository,
     ExternalWorkerEndpoint,
     external_worker_endpoints,
     require_ordinary_research_mode,
 )
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiWorkerControlClient,
     ExternalPiWorkerControlRejected,
     ExternalPiWorkerStatus,
     ExternalPiWorkerUnavailable,
 )
-from backend.services.chat_external_executor_workspace import (
+from backend.services.chat_external_pi.executor_workspace import (
     ChatExternalExecutorWorkspaceManager,
 )
-from backend.services.chat_external_pi_tool_executor import (
+from backend.services.chat_external_pi.tool_executor import (
     ChannelFactory,
     ExternalPiToolWorkspaceExecutor,
 )
-from backend.services.chat_external_pi_lifecycle import ExternalPiTurnLifecycle
+from backend.services.chat_external_pi.lifecycle import ExternalPiTurnLifecycle
 from backend.services.chat_sandbox_executor import (
     ExecutorContext,
     ExecutorExecutionLost,
