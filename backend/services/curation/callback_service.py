@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.policy import AutonomousPolicy
 from backend.services.curation.callback_apply import CurationCallbackApply
 from backend.services.curation.callback_context import CurationCallbackContext
 from backend.services.curation.callback_validation import CurationCallbackValidation

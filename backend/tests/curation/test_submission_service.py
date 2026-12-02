@@ -36,18 +36,18 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_codex_runner import (
+from backend.services.autonomous.codex_runner import (
     AutonomousCodexRunner,
     CodexResult,
     ProposedAction,
     UsageSummary,
 )
-from backend.services.autonomous_submission_service import (
+from backend.services.autonomous.submissions import (
     AutonomousSubmissionCallbackError,
     AutonomousSubmissionDecision,
     AutonomousSubmissionService,

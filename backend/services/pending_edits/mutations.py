@@ -32,7 +32,7 @@ from backend.services.hf_organization_service import (
     HFOrganizationError,
     HFOrganizationProfile,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     AUTONOMOUS_PENDING_EDIT_CAPABILITIES,
     HUMAN_ONLY_EDIT_TYPES,
     AutonomousCapabilityDenied,
@@ -40,7 +40,7 @@ from backend.services.autonomous_capabilities import (
     ResourceRef,
 )
 from backend.services.autonomous_operations_repository import RunContext
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.policy import AutonomousPolicy
 from backend.services.dataset_service import DatasetService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.external_resource_service import (

@@ -16,7 +16,7 @@ import pytest
 import httpx
 
 from backend.config import Settings
-from backend.services.autonomous_submission_job_service import (
+from backend.services.autonomous.submission_jobs import (
     REMOTE_SUBMISSION_WORKER,
     AutonomousSubmissionJobError,
     AutonomousSubmissionJobService,

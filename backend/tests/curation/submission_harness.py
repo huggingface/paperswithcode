@@ -12,7 +12,7 @@ from backend.models.database import (
     AutonomousRun,
     AutonomousOperatorState,
 )
-from backend.services.autonomous_submission_service import (
+from backend.services.autonomous.submissions import (
     AutonomousSubmissionService,
 )
 

@@ -18,12 +18,12 @@ from backend.models.database import (
     AutonomousRepairLease,
     AutonomousRun,
 )
-from backend.services.autonomous_alert_service import (
+from backend.services.autonomous.alerts import (
     AlertDeliveryError,
     AutonomousAlert,
     AutonomousAlertService,
 )
-from backend.services.autonomous_digest_service import (
+from backend.services.autonomous.digest import (
     AutonomousBudgetService,
     AutonomousDigestService,
     BudgetLimits,

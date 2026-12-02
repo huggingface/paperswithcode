@@ -13,16 +13,16 @@ from urllib.request import urlopen
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.autonomous_alert_service import (
+from backend.services.autonomous.alerts import (
     AutonomousAlert,
     AutonomousAlertService,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_cron_operator import (
+from backend.services.autonomous.cron_operator import (
     AutonomousCronOperator,
     CronCandidateEditor,
     CronCandidateReviewer,
@@ -40,10 +40,10 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.autonomous_policy import AutonomousPolicy
-from backend.services.autonomous_digest_service import AutonomousDigestService
-from backend.services.autonomous_release_service import AutonomousReleaseService
-from backend.services.autonomous_source_repair import AutonomousSourceRepairService
+from backend.services.autonomous.policy import AutonomousPolicy
+from backend.services.autonomous.digest import AutonomousDigestService
+from backend.services.autonomous.release import AutonomousReleaseService
+from backend.services.autonomous.source_repair import AutonomousSourceRepairService
 from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotService,
 )

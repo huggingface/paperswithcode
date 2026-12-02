@@ -13,12 +13,12 @@ from decimal import Decimal
 from pathlib import PurePosixPath
 from typing import Literal, Protocol
 
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_codex_runner import (
+from backend.services.autonomous.codex_runner import (
     CodexRequest,
     EvidenceRef,
     ProposedAction,
@@ -35,8 +35,8 @@ from backend.services.autonomous_operations_repository import (
     OperatorDisabled,
     RunContext,
 )
-from backend.services.autonomous_release_service import ReleaseVerificationError
-from backend.services.autonomous_source_repair import (
+from backend.services.autonomous.release import ReleaseVerificationError
+from backend.services.autonomous.source_repair import (
     AutonomousSourceRepairService,
     RepairCandidate,
     RepairProposal,
@@ -294,8 +294,8 @@ _OWNED_SERVICE_PATHS: Mapping[str, tuple[str, ...]] = {
         "backend/services/openalex_reference_service.py",
     ),
     "review_submissions": (
-        "backend/services/autonomous_submission_job_service.py",
-        "backend/services/autonomous_submission_service.py",
+        "backend/services/autonomous/submission_jobs.py",
+        "backend/services/autonomous/submissions.py",
     ),
     "monitor_chat_operational_alerts": (
         "backend/services/chat_operational_alert_service.py",

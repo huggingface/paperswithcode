@@ -29,7 +29,7 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationSchedulerState,
 )
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
 from backend.services.autonomous_operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.benchmark_gap_service import BenchmarkGapService

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from hashlib import sha256
 
-from backend.services.autonomous_capabilities import Capability, ResourceKind
+from backend.services.autonomous.capabilities import Capability, ResourceKind
 from backend.services.autonomous_operations_repository import Operator, RunContext
 
 

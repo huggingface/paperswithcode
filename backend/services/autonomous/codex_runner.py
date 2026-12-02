@@ -24,13 +24,13 @@ from urllib.parse import urlparse
 from sqlalchemy.orm import Session
 
 from backend.models.database import AutonomousRun
-from backend.services.autonomous_alert_service import send_budget_threshold_alert
-from backend.services.autonomous_budget_gateway import (
+from backend.services.autonomous.alerts import send_budget_threshold_alert
+from backend.services.autonomous.budget_gateway import (
     AutonomousBudgetGateway,
     GatewayConfigurationError,
 )
-from backend.services.autonomous_digest_service import AutonomousBudgetService
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.digest import AutonomousBudgetService
+from backend.services.autonomous.capabilities import (
     CAPABILITY_MANIFESTS,
     CAPABILITY_RESOURCE_KINDS,
     Capability,
@@ -43,7 +43,7 @@ from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.autonomous_prompt_builder import (
+from backend.services.autonomous.prompt_builder import (
     build_codex_envelope,
     build_codex_prompt,
 )

@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.models.database import AutonomousAlertDelivery
-from backend.services.autonomous_digest_service import render_daily_digest
+from backend.services.autonomous.digest import render_daily_digest
 from backend.services.autonomous_operations_repository import Operator
 
 

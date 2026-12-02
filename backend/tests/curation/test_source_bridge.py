@@ -20,7 +20,7 @@ from deploy.install_deploy_tools import (
     autonomous_source_wrapper,
     autonomous_sudoers,
 )
-from backend.services.autonomous_source_repair import (
+from backend.services.autonomous.source_repair import (
     AutonomousSourceRepairService,
     RepairTarget,
 )

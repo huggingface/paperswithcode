@@ -32,7 +32,7 @@ Code: `backend/services/external_paper_curation_service.py::EXTERNAL_PAPER_PRIOR
 
 Model aliases such as diagnosis intentionally differ from model slugs. Pricing environment variables are selected by the same closed server-side alias that selects the model, so the price applied always matches the model actually run and cannot be chosen by a client-provided slug.
 
-Code: `backend/services/autonomous_codex_runner.py::_pricing`
+Code: `backend/services/autonomous/codex_runner.py::_pricing`
 
 ## Autonomous curation run context is committed before write policy checks
 
@@ -62,7 +62,7 @@ Code: `backend/services/hf_daily_curation_service.py::HFDailyCurationService.rec
 
 Taxonomy creation (tasks, methods, benchmarks) is otherwise reserved for humans. The autonomous curation operator is granted CREATE_BENCHMARK_FROM_GAP as the single exception, and only for benchmark-gap candidates reported by at least three papers, so agents cannot invent taxonomy from thin evidence.
 
-Code: `backend/services/autonomous_capabilities.py::CAPABILITY_MANIFESTS`
+Code: `backend/services/autonomous/capabilities.py::CAPABILITY_MANIFESTS`
 
 ## Benchmark gap review launches are authorized broadly and decisions re-checked at apply
 
@@ -310,7 +310,7 @@ Code: `backend/services/curation/callback_service.py::CodexCurationCallbackServi
 
 RESOLVE_MODEL_PAPER is scoped to trending-model candidates and release-radar signals but can create an external paper as a side effect. That is acceptable because the resolution service refuses to create one unless the source is first-party and not a duplicate of an existing paper.
 
-Code: `backend/services/autonomous_capabilities.py::CAPABILITY_RESOURCE_KINDS`
+Code: `backend/services/autonomous/capabilities.py::CAPABILITY_RESOURCE_KINDS`
 
 ## Release-radar external papers need evaluations or a technical report
 

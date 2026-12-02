@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.models.database import Paper, Task, TrendingModelCandidate
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
 from backend.services.autonomous_operations_repository import (
     Operator,
     RunContext,

@@ -30,10 +30,10 @@ from sqlalchemy.orm import Session
 from backend.config import Settings, get_settings
 from backend.database.connection import get_database_session
 from backend.models.database import PendingPaperEdit
-from backend.services.autonomous_submission_callbacks import (
+from backend.services.autonomous.submission_callbacks import (
     apply_submission_callback,
 )
-from backend.services.autonomous_submission_service import (
+from backend.services.autonomous.submissions import (
     AutonomousSubmissionCallbackError,
     AutonomousSubmissionDecision,
 )

@@ -7,7 +7,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
-from backend.services.autonomous_submission_service import (
+from backend.services.autonomous.submissions import (
     AutonomousSubmissionDecision,
     AutonomousSubmissionService,
 )

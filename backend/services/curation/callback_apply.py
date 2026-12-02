@@ -17,7 +17,7 @@ from backend.models.database import (
     TrendingModelCandidate,
 )
 from backend.models.evaluations import EvaluationUpdateRequest
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     AutonomousCapabilityDenied,
 )
 from backend.services.autonomous_operations_repository import RunContext
