@@ -1,3 +1,4 @@
+import { withSearch } from "@/lib/searchParams";
 import ResearchFollowButton from "@/components/ResearchFollowButton";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -97,8 +98,7 @@ export const OrganizationPaperFeed: React.FC<{
       value === "__all__"
         ? `/orgs/${organizationSlug}`
         : `/orgs/${organizationSlug}/${value}`;
-    const search = searchParams.toString();
-    navigate({ pathname, search: search ? `?${search}` : "" });
+    navigate(withSearch(pathname, searchParams));
   };
 
   return (

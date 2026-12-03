@@ -1,5 +1,5 @@
 import type { Paper } from './papers.types';
-import { apiRequest } from './request';
+import { apiRequest, withQuery } from './request';
 
 export type FollowKind = 'task' | 'method' | 'benchmark' | 'author' | 'organization';
 export interface ResearchFollow {
@@ -158,7 +158,7 @@ export const researchApi = {
   },
   /** Following-feed papers added after `since`, at most 100. */
   followingNewCount: (since: string) =>
-    apiRequest<{ count: number }>(`/me/following/new-count?${new URLSearchParams({ since })}`),
+    apiRequest<{ count: number }>(withQuery('/me/following/new-count', { since })),
   topics: () => apiRequest<ResearchTopic[]>('/me/topics'),
   addTopic: (text: string) => apiRequest<ResearchTopic>('/me/topics', {
     method: 'POST', body: JSON.stringify({ text }),
@@ -179,10 +179,9 @@ export const researchApi = {
   }),
   publicTopic: (id: number) => apiRequest<PublicTopic>(`/research/topics/${id}`),
   topicPapers: (id: number, order: TopicPaperOrder, offset = 0, range: { startDate?: string; endDate?: string } = {}) => {
-    const params = new URLSearchParams({ order, offset: String(offset), limit: String(TOPIC_PAPERS_PAGE_SIZE) });
-    if (range.startDate) params.set('start_date', range.startDate);
-    if (range.endDate) params.set('end_date', range.endDate);
-    return apiRequest<Paper[]>(`/research/topics/${id}/papers?${params}`);
+    return apiRequest<Paper[]>(withQuery(`/research/topics/${id}/papers`, {
+      order, offset, limit: TOPIC_PAPERS_PAGE_SIZE, start_date: range.startDate, end_date: range.endDate,
+    }));
   },
   featuredTopics: () => apiRequest<TopicBubble[]>('/research/topics/featured'),
   popularFollows: () => apiRequest<PopularFollow[]>('/research/follows/popular'),
@@ -190,7 +189,7 @@ export const researchApi = {
     apiRequest<EntityFollowers>(`/research/follows/${kind}/${id}/followers`),
   /** Catalog tasks, methods and benchmarks a topic with this text would duplicate. */
   topicMatches: (text: string) =>
-    apiRequest<ResearchTopicSuggestion[]>(`/research/topic-matches?${new URLSearchParams({ text })}`),
+    apiRequest<ResearchTopicSuggestion[]>(withQuery('/research/topic-matches', { text })),
   email: () => apiRequest<ResearchEmail>('/me/research-email'),
   setEmail: (enabled: boolean) => apiRequest<ResearchEmail>('/me/research-email', {
     method: 'PUT', body: JSON.stringify({ enabled }),
