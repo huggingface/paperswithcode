@@ -67,8 +67,14 @@ describe("chat style loading", () => {
     expect(main).not.toContain("chat/styles/index.css");
     expect(main).toContain('import "./components/chat/styles/previews.css";');
     expect(source("src/components/chat/styles/index.css")).not.toContain("previews.css");
-    for (const view of ["ChatView", "SharedChatView", "FeedView", "PaperReaderView"]) {
-      expect(source(`src/views/${view}.tsx`)).toContain('import "@/components/chat/styles/index.css";');
+    for (const surface of [
+      "src/views/ChatView.tsx",
+      "src/views/SharedChatView.tsx",
+      "src/views/PaperReaderView.tsx",
+      "src/components/chat/AskAssistant.tsx",
+    ]) {
+      expect(source(surface)).toContain('import "@/components/chat/styles/index.css";');
     }
+    expect(source("src/views/FeedView.tsx")).toContain('import { AskAssistant } from "@/components/chat/AskAssistant";');
   });
 });
