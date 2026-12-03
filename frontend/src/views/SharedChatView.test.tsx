@@ -220,7 +220,7 @@ describe("SharedChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(await screen.findByText("Fresh private chat")).toBeInTheDocument();
-    expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBe("A completely new question");
+    expect(JSON.parse(sessionStorage.getItem(CHAT_DRAFT_KEY) ?? "null")).toEqual({ text: "A completely new question", paperMentions: [] });
     expect(sessionStorage.getItem(CHAT_AUTO_SEND_KEY)).toBeNull();
     expect(sessionStorage.getItem(CHAT_MODEL_KEY)).toBeNull();
     expect(JSON.stringify({ ...sessionStorage })).not.toContain("What is new?");

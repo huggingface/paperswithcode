@@ -226,7 +226,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
   const authorization = useInferenceAuthorization({
     returnTo: authorizationReturnPath,
     selectedModel,
-    reasoningEffort,
     userBilledInference: model.userBilledInference,
     onPromptRestored: restoreUnsentPrompt,
   });

@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 
 import { hfLoginUrl } from "@/lib/apiUrl";
 import { chatApi } from "@/lib/api/chat";
-import type { ChatDraft, ReasoningEffort } from "@/lib/chat";
+import type { ChatDraft } from "@/lib/chat";
 import {
   chatAuthorizationAttempted,
   keepChatDraftForRetry,
@@ -13,7 +13,6 @@ interface InferenceAuthorizationOptions {
   /** Where the browser returns after Hugging Face sign-in. */
   returnTo: () => string;
   selectedModel: string;
-  reasoningEffort: ReasoningEffort;
   userBilledInference: boolean;
   /** Hand an unsent prompt back to the composer with an explanation. */
   onPromptRestored: (draft: ChatDraft, message: string) => void;
@@ -26,7 +25,6 @@ interface InferenceAuthorizationOptions {
 export function useInferenceAuthorization({
   returnTo,
   selectedModel,
-  reasoningEffort,
   userBilledInference,
   onPromptRestored,
 }: InferenceAuthorizationOptions) {
@@ -34,9 +32,9 @@ export function useInferenceAuthorization({
   const checkPendingRef = useRef(false);
 
   const authorize = useCallback((draft: ChatDraft) => {
-    queueAuthorizedChatSend(draft, selectedModel, reasoningEffort);
+    queueAuthorizedChatSend(draft, selectedModel);
     window.location.href = hfLoginUrl(returnTo(), { authorizeInference: userBilledInference });
-  }, [reasoningEffort, returnTo, selectedModel, userBilledInference]);
+  }, [returnTo, selectedModel, userBilledInference]);
 
   const restorePrompt = useCallback((draft: ChatDraft, message: string) => {
     keepChatDraftForRetry(draft, selectedModel);
