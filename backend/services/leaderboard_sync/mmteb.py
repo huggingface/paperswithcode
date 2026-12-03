@@ -133,16 +133,19 @@ def parse_mmteb_leaderboard(payload: Any) -> list[MmtebEntry]:
     rows = payload.get("rows")
     if not isinstance(rows, list):
         raise TypeError("MMTEB API rows must be a list")
+    if not all(
+        isinstance(row, dict) and isinstance(row.get("model"), dict) for row in rows
+    ):
+        raise TypeError("MMTEB API rows must contain model objects")
+    rows = [row for row in rows if not row.get("experiments")]
     if not MIN_EXPECTED_ENTRIES <= len(rows) <= MAX_EXPECTED_ENTRIES:
         raise ValueError(
-            f"MMTEB API returned {len(rows)} rows; expected at least "
+            f"MMTEB API returned {len(rows)} default rows; expected at least "
             f"{MIN_EXPECTED_ENTRIES} and at most {MAX_EXPECTED_ENTRIES}"
         )
 
     entries: dict[str, MmtebEntry] = {}
     for row in rows:
-        if not isinstance(row, dict) or not isinstance(row.get("model"), dict):
-            raise TypeError("MMTEB API rows must contain model objects")
         model = row["model"]
         canonical_name = model.get("name")
         if not isinstance(canonical_name, str) or not canonical_name.strip():

@@ -191,6 +191,35 @@ def test_parser_fails_closed_on_wrong_benchmark_or_truncated_payload():
         parse_mmteb_leaderboard(_payload(5))
 
 
+def test_parser_skips_experiments():
+    payload = _payload()
+    payload["rows"][0]["experiments"] = None
+    payload["rows"][1]["experiments"] = {}
+    experiment = {
+        **_api_row(0),
+        "meanTask": 0.99,
+        "experiments": {"vector_type": "single_vector", "embed_dim": 1024},
+    }
+    payload["rows"].insert(0, experiment)
+    payload["rows"].append({**_api_row(100), "experiments": {"normalize": False}})
+
+    entries = parse_mmteb_leaderboard(payload)
+
+    assert len(entries) == 100
+    by_name = {entry.model_name: entry for entry in entries}
+    assert by_name["model-0"].mean_task == 0.7
+    assert "model-1" in by_name
+    assert "model-100" not in by_name
+
+
+def test_parser_counts_only_default_rows_toward_the_truncation_guard():
+    payload = _payload(99)
+    payload["rows"].append({**_api_row(99), "experiments": {"normalize": False}})
+
+    with pytest.raises(ValueError, match="99 default rows"):
+        parse_mmteb_leaderboard(payload)
+
+
 def test_parser_keeps_one_row_for_a_model_listed_twice():
     payload = _payload()
     unscored = {**_api_row(3), "meanTask": None}
