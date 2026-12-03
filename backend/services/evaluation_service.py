@@ -39,7 +39,10 @@ from backend.services.evaluation_entry_identity import (
     evaluation_display_entry_key,
     leaderboard_model_key,
 )
-from backend.services.leaderboard_metric_service import LeaderboardMetricService
+from backend.services.leaderboard_metric_service import (
+    LeaderboardMetricService,
+    resolve_best_metric,
+)
 from backend.services.metric_value_service import parse_metric_value
 from backend.services.repository_ordering import primary_repository_order
 from backend.services.catalog_errors import (
@@ -1032,6 +1035,7 @@ class EvaluationService:
             if not is_valid:
                 raise CatalogValidationError(error_message)
 
+            best_metric = resolve_best_metric(metrics, best_metric)
             metric_service = LeaderboardMetricService(self.db)
             metric_keys = list(metrics.keys())
             is_valid, error_message = metric_service.validate_metrics_for_leaderboard(
@@ -1146,10 +1150,16 @@ class EvaluationService:
                 if changes.metrics is not None
                 else db_evaluation.metrics
             )
-            target_best_metric = (
+            kept_best_metric = (
+                db_evaluation.best_metric
+                if db_evaluation.best_metric in target_metrics
+                else None
+            )
+            target_best_metric = resolve_best_metric(
+                target_metrics,
                 changes.best_metric
                 if changes.best_metric is not None
-                else db_evaluation.best_metric
+                else kept_best_metric,
             )
 
             target_task_id = (
@@ -1234,8 +1244,7 @@ class EvaluationService:
                 db_evaluation.is_open = changes.is_open
             if changes.best_rank is not None:
                 db_evaluation.best_rank = changes.best_rank
-            if changes.best_metric is not None:
-                db_evaluation.best_metric = changes.best_metric
+            db_evaluation.best_metric = target_best_metric
             if changes.evaluated_on is not None:
                 db_evaluation.evaluated_on = changes.evaluated_on
             if source_url_set or changes.external_source_url is not None:
