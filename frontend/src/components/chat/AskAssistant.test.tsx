@@ -8,7 +8,6 @@ import {
   CHAT_AUTO_SEND_KEY,
   CHAT_DRAFT_KEY,
   CHAT_MODEL_KEY,
-  CHAT_REASONING_EFFORT_KEY,
   readQueuedChatLaunch,
 } from "@/lib/chatLaunch";
 import { chatApi } from "@/lib/api/chat";
@@ -234,10 +233,9 @@ describe("AskAssistant", () => {
         }),
       }),
     );
-    expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBe(question);
+    expect(JSON.parse(sessionStorage.getItem(CHAT_DRAFT_KEY) ?? "null")).toEqual({ text: question, paperMentions: [] });
     expect(sessionStorage.getItem(CHAT_MODEL_KEY)).toBe(DEFAULT_CHAT_MODEL);
     expect(sessionStorage.getItem(CHAT_AUTO_SEND_KEY)).toBe("1");
-    expect(sessionStorage.getItem(CHAT_REASONING_EFFORT_KEY)).toBe("medium");
   });
 
   it("does not offer a reasoning effort picker", () => {
