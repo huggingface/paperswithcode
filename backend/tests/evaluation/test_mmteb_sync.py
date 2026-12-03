@@ -212,11 +212,29 @@ def test_parser_skips_experiments():
     assert "model-100" not in by_name
 
 
-@pytest.mark.parametrize("score", [None, 0.7])
-def test_parser_rejects_duplicate_default_models(score):
+def test_parser_counts_only_default_rows_toward_the_truncation_guard():
+    payload = _payload(99)
+    payload["rows"].append({**_api_row(99), "experiments": {"normalize": False}})
+
+    with pytest.raises(ValueError, match="99 default rows"):
+        parse_mmteb_leaderboard(payload)
+
+
+def test_parser_keeps_one_row_for_a_model_listed_twice():
     payload = _payload()
-    payload["rows"].append({**_api_row(9), "meanTask": score})
-    with pytest.raises(ValueError, match="model-9 twice"):
+    unscored = {**_api_row(3), "meanTask": None}
+    payload["rows"].insert(3, unscored)
+    payload["rows"].append({**_api_row(7), "meanTask": None})
+
+    entries = parse_mmteb_leaderboard(payload)
+
+    assert len(entries) == 100
+    by_name = {entry.model_name: entry for entry in entries}
+    assert by_name["model-3"].mean_task is not None
+    assert by_name["model-7"].mean_task is not None
+
+    payload["rows"].append(_api_row(9))
+    with pytest.raises(ValueError, match="model-9 twice with scores"):
         parse_mmteb_leaderboard(payload)
 
 
