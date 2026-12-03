@@ -1,3 +1,4 @@
+import { withSearch } from "@/lib/searchParams";
 import React, { useMemo } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -39,8 +40,7 @@ const AuthorFeed: React.FC<{ authorId: string }> = ({ authorId }) => {
   }
   // arXiv group authors such as "NVIDIA" are organizations, not people.
   if (author.data?.organization_slug) {
-    const search = searchParams.toString();
-    return <Navigate to={`/orgs/${author.data.organization_slug}${search ? `?${search}` : ""}`} replace />;
+    return <Navigate to={withSearch(`/orgs/${author.data.organization_slug}`, searchParams)} replace />;
   }
 
   return (

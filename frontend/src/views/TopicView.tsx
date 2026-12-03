@@ -1,5 +1,6 @@
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Link2, Lock, Plus } from 'lucide-react';
@@ -200,13 +201,8 @@ function FollowTopicButton({ topic }: { topic: PublicTopic }) {
 }
 
 function ShareButton({ path }: { path: string }) {
-  const [copied, setCopied] = useState(false);
-  return <button type="button" className="topic-secondary-btn" onClick={() => {
-    void navigator.clipboard?.writeText(`${window.location.origin}${path}`).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    });
-  }}>
+  const { copied, copy } = useCopyToClipboard(2000);
+  return <button type="button" className="topic-secondary-btn" onClick={() => void copy(`${window.location.origin}${path}`)}>
     <Link2 aria-hidden="true" />{copied ? 'Link copied' : 'Share'}
   </button>;
 }

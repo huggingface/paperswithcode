@@ -1,3 +1,4 @@
+import { withSearch } from "@/lib/searchParams";
 import { taskPath, benchmarkPath } from "@/lib/routes";
 import ResearchFollowButton from "@/components/ResearchFollowButton";
 import React, { useEffect, useMemo, useState } from "react";
@@ -226,8 +227,7 @@ const TagBrowseView: React.FC = () => {
     const canonicalSlug = pageQ.data?.task.slug;
     if (!taskSlug || !canonicalSlug || canonicalSlug === taskSlug) return;
 
-    const query = searchParams.toString();
-    navigate(`${taskPath(canonicalSlug)}${query ? `?${query}` : ""}`, { replace: true });
+    navigate(withSearch(taskPath(canonicalSlug), searchParams), { replace: true });
   }, [navigate, pageQ.data?.task.slug, searchParams, taskSlug]);
 
   const benchmarkTrendsQ = useQuery(catalogQueries.taskBenchmarkTrends(taskSlug, {

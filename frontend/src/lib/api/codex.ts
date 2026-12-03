@@ -7,7 +7,7 @@ import type {
 export type * from "./codex.types";
 import type { ApiRequest } from "../apiTransport";
 import { apiUrl } from "../apiUrl";
-import { apiRequest } from "./request";
+import { apiRequest, withQuery } from "./request";
 
 /** Codex jobs an admin can start from a paper page. */
 export type CodexPaperJobKind = "add-evals" | "enrich-paper";
@@ -36,9 +36,7 @@ export class CodexApi {
   }
 
   listJobs(limit = 100, filters: CodexJobFilters = {}): Promise<CodexPaperJobsResponse> {
-    const query = new URLSearchParams({ limit: String(limit) });
-    Object.entries(filters).forEach(([key, value]) => { if (value) query.set(key, value); });
-    return this.request(`${CURATION_JOBS}?${query}`, { cache: "no-store" });
+    return this.request(withQuery(CURATION_JOBS, { limit, ...filters }), { cache: "no-store" });
   }
 
   /** Curation jobs for one paper, with the scheduler pause if one is queued. */

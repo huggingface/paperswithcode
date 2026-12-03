@@ -2,7 +2,7 @@ import type { Evaluation, EvaluationParameterCoverage } from "./evaluations.type
 import type { PaginatedResponse } from "./shared.types";
 import type { ApiRequest } from "../apiTransport";
 import { paperCuration } from "./curation";
-import { apiRequest } from "./request";
+import { apiRequest, withQuery } from "./request";
 
 export interface EvaluationQuery {
   page?: number;
@@ -42,12 +42,7 @@ export class EvaluationsApi {
   constructor(private readonly request: ApiRequest) {}
 
   list(params: EvaluationQuery = {}): Promise<PaginatedResponse<Evaluation> & EvaluationParameterCoverage> {
-    const query = new URLSearchParams(
-      Object.entries(params)
-        .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
-        .map(([key, value]) => [key, String(value)]),
-    ).toString();
-    return this.request(`/evaluations/${query ? `?${query}` : ""}`, { cache: "no-store" });
+    return this.request(withQuery("/evaluations/", params), { cache: "no-store" });
   }
 
   get(id: string): Promise<Evaluation> {
