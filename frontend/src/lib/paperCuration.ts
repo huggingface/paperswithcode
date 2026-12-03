@@ -48,49 +48,24 @@ function redirectToFreshAuth(section: PaperEditSection): void {
   window.location.assign(`${login}?return_to=${encodeURIComponent(window.location.href)}`);
 }
 
+type PaperVersions = { sections: Record<string, string> };
+type EvaluationVersion = { version: string };
+
 export class PaperCurationCoordinator {
-  private paperLoads = new Map<string, Promise<{ sections: Record<string, string> }>>();
-  private evaluationLoads = new Map<string, Promise<{ version: string }>>();
+  /** Curation versions loaded when an editor opened, keyed by `paper:<id>` or `evaluations:<id>`. */
+  private versionLoads = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly request: Request,
     private readonly recoverFreshAuth: FreshAuthRecovery = redirectToFreshAuth,
   ) {}
 
-  primePaper(
-    paperId: string,
-    force = false,
-  ): Promise<{ sections: Record<string, string> }> {
-    if (force) this.paperLoads.delete(paperId);
-    let load = this.paperLoads.get(paperId);
-    if (!load) {
-      load = this.request<{ sections: Record<string, string> }>(
-        `/papers/${paperId}/curation-state`,
-      ).catch((error) => {
-        this.paperLoads.delete(paperId);
-        throw error;
-      });
-      this.paperLoads.set(paperId, load);
-    }
-    return load;
+  primePaper(paperId: string, force = false): Promise<PaperVersions> {
+    return this.loadVersions(`paper:${paperId}`, `/papers/${paperId}/curation-state`, force);
   }
 
-  primeEvaluations(
-    paperId: string,
-    force = false,
-  ): Promise<{ version: string }> {
-    if (force) this.evaluationLoads.delete(paperId);
-    let load = this.evaluationLoads.get(paperId);
-    if (!load) {
-      load = this.request<{ version: string }>(
-        `/evaluations/curation-state?paper_id=${paperId}`,
-      ).catch((error) => {
-        this.evaluationLoads.delete(paperId);
-        throw error;
-      });
-      this.evaluationLoads.set(paperId, load);
-    }
-    return load;
+  primeEvaluations(paperId: string, force = false): Promise<EvaluationVersion> {
+    return this.loadVersions(`evaluations:${paperId}`, `/evaluations/curation-state?paper_id=${paperId}`, force);
   }
 
   async mutatePaper<T>(
@@ -100,22 +75,10 @@ export class PaperCurationCoordinator {
     endpoint: string,
     options: RequestInit,
   ): Promise<T> {
-    const load = this.paperLoads.get(paperId);
-    if (!load) {
-      throw new Error(
-        "The catalog version was not loaded when this editor opened. Close and reopen the editor.",
-      );
-    }
-    const version = (await load).sections[section];
+    const { sections } = await this.loadedVersions<PaperVersions>(`paper:${paperId}`, "catalog");
+    const version = sections[section];
     if (!version) throw new Error(`Missing curation version for ${section}`);
-    return this.mutate(
-      section,
-      endpoint,
-      payload,
-      version,
-      options,
-      `paper:${paperId}:${section}`,
-    );
+    return this.mutate(section, endpoint, payload, version, options, `paper:${paperId}:${section}`);
   }
 
   async mutateEvaluations<T>(
@@ -124,21 +87,29 @@ export class PaperCurationCoordinator {
     endpoint: string,
     options: RequestInit,
   ): Promise<T> {
-    const load = this.evaluationLoads.get(String(paperId));
+    const { version } = await this.loadedVersions<EvaluationVersion>(`evaluations:${paperId}`, "evaluation");
+    return this.mutate("evaluations", endpoint, payload, version, options, `paper:${paperId}:evaluations`);
+  }
+
+  private loadVersions<T>(key: string, endpoint: string, force: boolean): Promise<T> {
+    if (force) this.versionLoads.delete(key);
+    let load = this.versionLoads.get(key) as Promise<T> | undefined;
     if (!load) {
-      throw new Error(
-        "The evaluation version was not loaded when this editor opened. Close and reopen the editor.",
-      );
+      load = this.request<T>(endpoint).catch((error) => {
+        this.versionLoads.delete(key);
+        throw error;
+      });
+      this.versionLoads.set(key, load);
     }
-    const version = (await load).version;
-    return this.mutate(
-      "evaluations",
-      endpoint,
-      payload,
-      version,
-      options,
-      `paper:${paperId}:evaluations`,
-    );
+    return load;
+  }
+
+  private loadedVersions<T>(key: string, kind: string): Promise<T> {
+    const load = this.versionLoads.get(key) as Promise<T> | undefined;
+    if (!load) {
+      throw new Error(`The ${kind} version was not loaded when this editor opened. Close and reopen the editor.`);
+    }
+    return load;
   }
 
   private async mutate<T>(
@@ -255,7 +226,6 @@ export class PaperCurationCoordinator {
     const storageKey = sessionStorage.getItem(`pwc:mutation-key:${key}`);
     if (storageKey) sessionStorage.removeItem(storageKey);
     sessionStorage.removeItem(`pwc:mutation-key:${key}`);
-    this.paperLoads.clear();
-    this.evaluationLoads.clear();
+    this.versionLoads.clear();
   }
 }
