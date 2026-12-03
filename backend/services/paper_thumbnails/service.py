@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
+import httpx
 from huggingface_hub import batch_bucket_files, download_bucket_files
 from pdf2image import convert_from_bytes
 from PIL import Image
@@ -793,12 +794,10 @@ class ThumbnailService:
 
             return cache_path
 
-        except ThumbnailGenerationError:
-            raise
-        except Exception as e:
+        except (httpx.HTTPError, OSError, RuntimeError) as exc:
             raise ThumbnailGenerationError(
-                f"Unexpected error generating thumbnail: {str(e)}"
-            )
+                f"Thumbnail generation failed: {exc}"
+            ) from exc
 
     async def generate_external_thumbnail(
         self,

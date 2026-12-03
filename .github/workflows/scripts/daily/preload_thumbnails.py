@@ -762,6 +762,7 @@ class ThumbnailPreloadJob(CronJobBase):
                     candidate.arxiv_id or "external",
                     candidate.version,
                     exc,
+                    exc_info=True,
                 )
             else:
                 if status == "cached":
