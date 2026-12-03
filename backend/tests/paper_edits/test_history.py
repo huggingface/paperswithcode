@@ -80,3 +80,18 @@ def test_public_links_hide_internal_ids_in_single_and_batch_history(section, id_
     assert public_snapshot(f"paper_{section}", snapshot) == [public]
     batch = {"sections": {section: snapshot}, "evaluations": []}
     assert public_snapshot("paper_edit_batch", batch)["sections"][section] == [public]
+
+
+def test_evaluation_history_exposes_ranking_metric_but_not_rank():
+    row = {
+        "id": 1,
+        "metrics": {"Accuracy": 48.0},
+        "best_metric": "Accuracy",
+        "best_rank": 3,
+        "created_at": "2026-12-03T00:00:00",
+    }
+    assert public_snapshot("evaluation", row) == {
+        "id": 1,
+        "metrics": {"Accuracy": 48.0},
+        "best_metric": "Accuracy",
+    }
