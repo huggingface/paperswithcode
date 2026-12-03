@@ -107,11 +107,7 @@ IDENTITIES: dict[str, dict[str, ModelIdentity]] = {
             source_url="https://research.meta.ai/blog/muse-spark-open",
             is_open=True,
         ),
-        "Beam 1.0": ModelIdentity(
-            "Beam 1.0",
-            source_url="https://reflection.ai/documents/beam-model-tech-report.pdf",
-            is_open=True,
-        ),
+        "Beam 1.0": ModelIdentity("Beam 1.0", arxiv_id="2611.26358", is_open=True),
         "Inkling": ModelIdentity(
             "Inkling",
             source_url="https://thinkingmachines.ai/news/introducing-inkling/",
@@ -676,11 +672,7 @@ IDENTITIES: dict[str, dict[str, ModelIdentity]] = {
         "DeepSeek V4.1 Flash 1017": ModelIdentity(
             "DeepSeek-V4.1-Flash-1017", arxiv_id="2609.19969", is_open=True
         ),
-        "Beam 1.0": ModelIdentity(
-            "Beam 1.0",
-            source_url="https://reflection.ai/documents/beam-model-tech-report.pdf",
-            is_open=True,
-        ),
+        "Beam 1.0": ModelIdentity("Beam 1.0", arxiv_id="2611.26358", is_open=True),
         "Mistral Large 4": ModelIdentity(
             "Mistral Large 4",
             source_url="https://huggingface.co/mistralai/Mistral-Large-4-1T-A52B/blob/main/assets/technical_report.pdf",
@@ -1055,11 +1047,7 @@ IDENTITIES: dict[str, dict[str, ModelIdentity]] = {
             source_url="https://www.tencent.com/tencent-launches-hy4-joining-the-ranks-of-the-worlds-leading-open-source-ai-models/",
             is_open=True,
         ),
-        "Beam 1.0": ModelIdentity(
-            "Beam 1.0",
-            source_url="https://reflection.ai/documents/beam-model-tech-report.pdf",
-            is_open=True,
-        ),
+        "Beam 1.0": ModelIdentity("Beam 1.0", arxiv_id="2611.26358", is_open=True),
         "Claude Fable 5.1 (max)": ModelIdentity(
             "Claude Fable 5.1 (max)",
             source_url="https://www.anthropic.com/claude-fable-and-mythos-5-1",

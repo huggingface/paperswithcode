@@ -267,6 +267,20 @@ def test_critpt_keeps_self_reported_rows_and_reviews_aa_names():
     assert "Beam 1.0" in v2.identities
 
 
+def test_beam_resolves_to_its_arxiv_paper_on_every_board():
+    slugs = [slug for slug, ids in boards.IDENTITIES.items() if "Beam 1.0" in ids]
+    assert set(slugs) == {
+        "vals-index-v2-2",
+        "riemann-bench",
+        "critpt-v2",
+        "terminal-bench-science-0-1",
+    }
+    for slug in slugs:
+        beam = boards.IDENTITIES[slug]["Beam 1.0"]
+        assert beam.arxiv_id == "2611.26358"
+        assert beam.source_url is None
+
+
 def test_parse_cybergym_waits_for_held_back_rows():
     data = json.loads(_fixture("cybergym.json"))
     row = next(r for r in data["level1"] if r["model"] == "GLM-5.1")
