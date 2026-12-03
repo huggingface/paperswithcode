@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=root
 Environment=HOME=/root
+EnvironmentFile=/etc/paperswithcode/claude-oauth.env
 Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/root/python_projects/paperswithcode/handoffs/x-trending-routine/run.sh
 TimeoutStartSec=80min
