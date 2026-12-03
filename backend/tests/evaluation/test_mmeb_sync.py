@@ -282,6 +282,28 @@ def test_parser_fails_closed_when_an_official_table_is_truncated():
         parse_mmeb_leaderboard(payload, version="v2")
 
 
+def test_parser_keeps_the_better_ranked_row_of_a_repeated_model():
+    payload = _payload()
+    rows = payload["components"][0]["props"]["value"]["data"]
+    rows.append(rows[3].copy())
+    rows[-1][0] = 51
+    rows[-1][4] = 10.0
+    rows.insert(0, rows[7].copy())
+    rows[0][0] = 60
+    rows[0][4] = 9.0
+
+    v3 = {
+        entry.model_name: entry
+        for entry in parse_mmeb_leaderboard(payload, version="v3")
+    }
+
+    assert len(v3) == 50
+    assert v3["Model 3"].ranks["v3"] == 4
+    assert v3["Model 3"].scores["v3"] == 70.03
+    assert v3["Model 7"].ranks["v3"] == 8
+    assert v3["Model 7"].scores["v3"] == 70.07
+
+
 def test_each_version_parses_independently():
     payload = _payload()
     payload["components"][0]["props"]["value"]["data"].append(
