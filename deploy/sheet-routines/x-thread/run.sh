@@ -8,14 +8,18 @@ mkdir -p "$RUN_DIR"
 cd "$REPO"
 find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 
-DRIVE=mcp__claude_ai_Google_Drive
+exec 9>"$REPO/handoffs/.x-sheet-routines.lock"
+flock -w 2700 9
+uv run --env-file backend/keys.env python handoffs/export_sheet.py \
+  16EnW1ptSn5KqH4i6Dtul6JbrxAVFqII1dWbtf8xiaO4 "$RUN_DIR/book.xlsx" > "$RUN_DIR/export.log" 2>&1 ||
+  { cat "$RUN_DIR/export.log" >&2; exit 1; }
+
 { cat "$HERE/prompt.md"; printf '\nRUN_DIR=%s\nNow (UTC): %s\n' "$RUN_DIR" "$(date -u +%Y-%m-%dT%HZ)"; } |
-  flock -w 2700 "$REPO/handoffs/.x-sheet-routines.lock" timeout 40m claude -p \
+  timeout 40m claude -p \
     --model opus \
     --no-session-persistence \
     --permission-mode dontAsk \
     --allowedTools "Read" "Edit(/$HERE/**)" \
-      "${DRIVE}__search_files" "${DRIVE}__download_file_content" "${DRIVE}__get_file_metadata" \
       "Bash(python3 -I handoffs/x-thread-routine/prepare.py *)" \
       "Bash(uv run --env-file backend/keys.env python handoffs/x-thread-routine/apply.py *)" \
       "Bash(curl -s -A curl/8.5.0 \"https://cdn.syndication.twimg.com/*)" \

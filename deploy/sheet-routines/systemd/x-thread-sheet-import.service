@@ -8,6 +8,7 @@ Type=oneshot
 User=root
 Environment=HOME=/root
 Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/paperswithcode/claude-oauth.env
 ExecStart=/root/python_projects/paperswithcode/handoffs/x-thread-routine/run.sh
 TimeoutStartSec=90min
 MemoryMax=2G

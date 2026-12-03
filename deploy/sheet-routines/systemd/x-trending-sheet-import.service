@@ -8,6 +8,7 @@ Type=oneshot
 User=root
 Environment=HOME=/root
 Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/paperswithcode/claude-oauth.env
 ExecStart=/root/python_projects/paperswithcode/handoffs/x-trending-routine/run.sh
 TimeoutStartSec=80min
 MemoryMax=2G
