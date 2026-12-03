@@ -66,14 +66,21 @@ the Grok Bot routine.
 
 ## Claude login
 
-The headless runs authenticate with a long-lived token from `claude setup-token`
-(valid for a year), stored as `CLAUDE_CODE_OAUTH_TOKEN=` in
-`/etc/paperswithcode/claude-oauth.env` (root, mode 600). Both services load it
-with `EnvironmentFile=`; the other root `claude -p` timers (`x-post-schedule`,
-`x-post-watch`, `cron-health-audit`) load it through a
-`<unit>.service.d/claude-oauth.conf` drop-in. Without it they fall back to
-root's interactive login, whose refresh token expires after about four weeks
-and then fails every run with "OAuth session expired". To renew, run
+Both routines need the claude.ai Google Drive connector, which only root's
+interactive login (`/root/.claude/.credentials.json`) provides. A long-lived
+`claude setup-token` token signs in but has no connectors, so with it the
+export step fails ("download_file_content is not available"). Their units
+therefore do not load `/etc/paperswithcode/claude-oauth.env`; the root timers
+that need no connectors (`x-post-schedule`, `x-post-watch`,
+`cron-health-audit`) load that token through a
+`<unit>.service.d/claude-oauth.conf` drop-in.
+
+The interactive login's refresh token expires about four weeks after each
+login, whatever its use (`refreshTokenExpiresAt` in the credentials file), and
+both routines then fail with "OAuth session expired". Before that date, sign
+in again as root with `claude /login`.
+
+To renew the setup-token, run
 `script -q -c "claude setup-token" /root/claude-setup-token.log` as root, take
 the `sk-ant-oat01-` token from the log (it wraps across lines on screen, so
 copying it by hand truncates it), rewrite the env file, and delete the log.
