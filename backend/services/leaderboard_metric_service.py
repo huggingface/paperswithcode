@@ -35,6 +35,22 @@ from backend.services.catalog_errors import (
 )
 
 
+def resolve_best_metric(metrics: dict, best_metric: Optional[str]) -> str:
+    if best_metric is None and len(metrics) == 1:
+        return next(iter(metrics))
+    if best_metric is None:
+        raise CatalogValidationError(
+            "best_metric is required when metrics has more than one key. "
+            f"Choose one of: {', '.join(metrics)}"
+        )
+    if best_metric not in metrics:
+        raise CatalogValidationError(
+            f"best_metric '{best_metric}' must be one of the metrics keys: "
+            f"{', '.join(metrics) or '(none)'}"
+        )
+    return best_metric
+
+
 class LeaderboardMetricService:
     """Service class for leaderboard (task-dataset-metric) operations."""
 
