@@ -1,8 +1,8 @@
 [Unit]
-Description=Run the "AI Papers on X" sheet import daily at 09:30 UTC
+Description=Run the "AI Papers on X" sheet import hourly at 20 minutes past
 
 [Timer]
-OnCalendar=*-*-* 09:30:00 UTC
+OnCalendar=*-*-* *:20:00 UTC
 Persistent=true
 RandomizedDelaySec=120
 

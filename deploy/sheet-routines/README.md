@@ -8,7 +8,7 @@ syndication endpoint (`cdn.syndication.twimg.com/tweet-result`).
 | Routine | Timer | Sheet | Writes |
 |---|---|---|---|
 | `x-thread` | `x-thread-sheet-import.timer`, 03, 09, 15 and 21 UTC | "PwC X threads" | X posts onto existing papers' "X threads" section |
-| `x-trending` | `x-trending-sheet-import.timer`, 09:30 UTC | "AI Papers on X" | the homepage "trending (X)" tab (`paper_x_trending`), missing arXiv papers, and their X posts |
+| `x-trending` | `x-trending-sheet-import.timer`, hourly at :20 UTC | "AI Papers on X" | the homepage "trending (X)" tab (`paper_x_trending`), missing arXiv papers, and their X posts |
 
 ## How X threads reach a paper
 
@@ -32,7 +32,11 @@ syndication endpoint (`cdn.syndication.twimg.com/tweet-result`).
    records every decision in `ledger.json`, keyed by tweet id.
 
 The Grok bots only find threads for papers already in the catalog. New papers
-from X enter through the `x-trending` routine, or by hand with the
+from X enter through the `x-trending` routine, whose sheet another Grok Bot
+refreshes hourly with the AI papers most shared on X. The import skips the
+admin API when the last 14 days of the sheet and `aliases.json` are unchanged
+since the last applied run (`last-applied.sha256`), and imported papers are
+queued for curation ahead of the Hugging Face daily cohort, or by hand with the
 `process-x-bookmarks` skill.
 
 ## Layout on the host

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Daily "AI Papers on X" import from the Drive sheet; run by x-trending-sheet-import.timer.
+# Hourly "AI Papers on X" import from the Drive sheet; run by x-trending-sheet-import.timer.
 set -eu
 REPO=/root/python_projects/paperswithcode
 HERE=$REPO/handoffs/x-trending-routine
@@ -9,7 +9,7 @@ cd "$REPO"
 find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 
 DRIVE=mcp__claude_ai_Google_Drive
-{ cat "$HERE/prompt.md"; printf '\nRUN_DIR=%s\nToday (UTC): %s\n' "$RUN_DIR" "$(date -u +%Y-%m-%d)"; } |
+{ cat "$HERE/prompt.md"; printf '\nRUN_DIR=%s\nNow (UTC): %s\n' "$RUN_DIR" "$(date -u +%Y-%m-%dT%HZ)"; } |
   flock -w 2700 "$REPO/handoffs/.x-sheet-routines.lock" timeout 30m claude -p \
     --model sonnet \
     --no-session-persistence \
