@@ -175,8 +175,8 @@ def _parse_table(
         if not isinstance(raw, list) or len(raw) != len(headers):
             raise TypeError("MMEB dataframe rows do not match the published headers")
         model_name, model_url = _model_link(raw[1])
-        if len(model_name) > 255 or model_name in parsed:
-            raise ValueError("MMEB model names must be unique and at most 255 chars")
+        if len(model_name) > 255:
+            raise ValueError("MMEB model names must be at most 255 chars")
         try:
             rank = int(
                 str(raw[0]).replace("🏆", "1").replace("🥈", "2").replace("🥉", "3")
@@ -185,6 +185,8 @@ def _parse_table(
             raise ValueError(f"MMEB rank is invalid for {model_name}") from exc
         if rank < 1:
             raise ValueError(f"MMEB rank is invalid for {model_name}")
+        if model_name in parsed and parsed[model_name].ranks[version] <= rank:
+            continue
         hf_model_url = _hf_model_url(model_url)
         parsed[model_name] = MmebEntry(
             model_name=model_name,
