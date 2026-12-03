@@ -64,6 +64,20 @@ Do the same for `x-trending` with `prompt.md`, `apply.py` and `aliases.json`.
 Changing `grok-routine-prompt.md` has no effect until its text is pasted into
 the Grok Bot routine.
 
+## Claude login
+
+The headless runs authenticate with a long-lived token from `claude setup-token`
+(valid for a year), stored as `CLAUDE_CODE_OAUTH_TOKEN=` in
+`/etc/paperswithcode/claude-oauth.env` (root, mode 600). Both services load it
+with `EnvironmentFile=`; the other root `claude -p` timers (`x-post-schedule`,
+`x-post-watch`, `cron-health-audit`) load it through a
+`<unit>.service.d/claude-oauth.conf` drop-in. Without it they fall back to
+root's interactive login, whose refresh token expires after about four weeks
+and then fails every run with "OAuth session expired". To renew, run
+`script -q -c "claude setup-token" /root/claude-setup-token.log` as root, take
+the `sk-ant-oat01-` token from the log (it wraps across lines on screen, so
+copying it by hand truncates it), rewrite the env file, and delete the log.
+
 ## Health
 
 Each `run.sh` exits non-zero when nothing was applied, because `claude -p`

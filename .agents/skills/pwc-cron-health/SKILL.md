@@ -127,7 +127,7 @@ Report scheduled duties outside the dashboard separately. Do not silently redefi
 - **x-trending:** the newest `handoffs/x-trending-routine/runs/<UTC stamp>/result.json` exists (not only `dry-run.json`; `"unchanged": true` is a healthy run), and `max(shared_on)` in `paper_x_trending` is within about two days of today;
 - **x-thread:** the newest run dir (one per run, four a day) has `candidates.json`, and `handoffs/x-thread-routine/ledger.json` was modified after it whenever there were candidates. Its reports are `reports/<date>T<HH>Z.md`; a growing "rows still waiting" count or invalid rows in every run means the import is not keeping up with the Grok bots.
 
-Also read the first lines of the newest report in each routine's `reports/` dir. "not applied" or "blocked" for more than one day in a row is a `broken` job, even when systemd shows success. Each `run.sh` exits non-zero when the run did not apply, so a red unit is real. A green unit still needs the checks above.
+Also read the first lines of the newest report in each routine's `reports/` dir. Every headless-Claude timer (both sheet routines, `x-post-schedule`, `x-post-watch`, `cron-health-audit`) must list `/etc/paperswithcode/claude-oauth.env` in `systemctl show -p EnvironmentFiles`; a missing entry, or "OAuth session expired" / "401" in a recent `claude.log`, is `broken`. The token from `claude setup-token` lasts a year (created 2026-12-03); report it as due for renewal from 2027-11-15. "not applied" or "blocked" for more than one day in a row is a `broken` job, even when systemd shows success. Each `run.sh` exits non-zero when the run did not apply, so a red unit is real. A green unit still needs the checks above.
 
 ## Phase 2: challenge the dashboard baseline
 
