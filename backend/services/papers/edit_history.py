@@ -39,6 +39,7 @@ def public_snapshot(entity_type, snapshot):
             "num_parameters",
             "hf_model_url",
             "evaluated_on",
+            "best_metric",
         }
         return {key: value for key, value in snapshot.items() if key in fields}
     value = snapshot.get("value")
