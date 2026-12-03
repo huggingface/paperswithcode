@@ -122,9 +122,9 @@ Report scheduled duties outside the dashboard separately. Do not silently redefi
 
 ### Headless-Claude Drive-sheet routines
 
-`x-trending-sheet-import` (09:30 UTC, "AI Papers on X" sheet → `paper_x_trending` and the curation priority queue) and `x-thread-sheet-import` (03, 09, 15 and 21 UTC, "PwC X threads" sheet → paper X threads) run `handoffs/<name>-routine/run.sh` in the main checkout. Their source is `deploy/sheet-routines/` (see its README). That script starts `claude -p` in `dontAsk` mode, which exits 0 even when a tool call is denied and nothing gets applied. A run counts as applied only when:
+`x-trending-sheet-import` (hourly at :20 UTC, "AI Papers on X" sheet → `paper_x_trending` and the curation priority queue) and `x-thread-sheet-import` (03, 09, 15 and 21 UTC, "PwC X threads" sheet → paper X threads) run `handoffs/<name>-routine/run.sh` in the main checkout. Their source is `deploy/sheet-routines/` (see its README). That script starts `claude -p` in `dontAsk` mode, which exits 0 even when a tool call is denied and nothing gets applied. A run counts as applied only when:
 
-- **x-trending:** that day's `handoffs/x-trending-routine/runs/<UTC stamp>/result.json` exists (not only `dry-run.json`), and `max(shared_on)` in `paper_x_trending` is within about two days of today;
+- **x-trending:** the newest `handoffs/x-trending-routine/runs/<UTC stamp>/result.json` exists (not only `dry-run.json`; `"unchanged": true` is a healthy run), and `max(shared_on)` in `paper_x_trending` is within about two days of today;
 - **x-thread:** the newest run dir (one per run, four a day) has `candidates.json`, and `handoffs/x-thread-routine/ledger.json` was modified after it whenever there were candidates. Its reports are `reports/<date>T<HH>Z.md`; a growing "rows still waiting" count or invalid rows in every run means the import is not keeping up with the Grok bots.
 
 Also read the first lines of the newest report in each routine's `reports/` dir. "not applied" or "blocked" for more than one day in a row is a `broken` job, even when systemd shows success. Each `run.sh` exits non-zero when the run did not apply, so a red unit is real. A green unit still needs the checks above.
