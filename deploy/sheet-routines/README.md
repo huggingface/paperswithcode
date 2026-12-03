@@ -54,6 +54,7 @@ This directory is the source of the code, prompts and units.
 Install or update a routine from a checkout of `main`:
 
 ```bash
+sudo install -m 0644 deploy/sheet-routines/export_sheet.py /root/python_projects/paperswithcode/handoffs/export_sheet.py
 sudo install -m 0755 deploy/sheet-routines/x-thread/run.sh /root/python_projects/paperswithcode/handoffs/x-thread-routine/run.sh
 sudo install -m 0644 -t /root/python_projects/paperswithcode/handoffs/x-thread-routine deploy/sheet-routines/x-thread/{prompt.md,prepare.py,apply.py,grok-routine-prompt.md}
 sudo install -m 0644 -t /etc/systemd/system deploy/sheet-routines/systemd/x-thread-sheet-import.{service,timer}
@@ -64,21 +65,30 @@ Do the same for `x-trending` with `prompt.md`, `apply.py` and `aliases.json`.
 Changing `grok-routine-prompt.md` has no effect until its text is pasted into
 the Grok Bot routine.
 
+## Google access
+
+Each `run.sh` downloads its sheet as `$RUN_DIR/book.xlsx` with
+`handoffs/export_sheet.py` (Drive API export) before Claude starts, so Claude
+needs no Google Drive tool. The script signs in as the service account
+`pwc-sheet-reader@pwc-sheet-routines.iam.gserviceaccount.com` (Google Cloud
+project `pwc-sheet-routines`, Drive API enabled, no roles) with the key in
+`/etc/paperswithcode/google-sheets-sa.json` (root, mode 600). Both sheets are
+shared with that address as Viewer. A sheet the Grok Bot starts in a new file
+is not read until it is shared too, so the bot writes into the existing tabs.
+The key does not expire; to rotate it, add a new JSON key in the console,
+install it over the old file and delete the old key there. An export failure
+is printed to the unit's journal and kept in `$RUN_DIR/export.log`.
+
 ## Claude login
 
-Both routines need the claude.ai Google Drive connector, which only root's
-interactive login (`/root/.claude/.credentials.json`) provides. A long-lived
-`claude setup-token` token signs in but has no connectors, so with it the
-export step fails ("download_file_content is not available"). Their units
-therefore do not load `/etc/paperswithcode/claude-oauth.env`; the root timers
-that need no connectors (`x-post-schedule`, `x-post-watch`,
-`cron-health-audit`) load that token through a
-`<unit>.service.d/claude-oauth.conf` drop-in.
-
-The interactive login's refresh token expires about four weeks after each
-login, whatever its use (`refreshTokenExpiresAt` in the credentials file), and
-both routines then fail with "OAuth session expired". Before that date, sign
-in again as root with `claude /login`.
+Both units load the one-year `claude setup-token` token from
+`/etc/paperswithcode/claude-oauth.env` (`CLAUDE_CODE_OAUTH_TOKEN=`), as do the
+other headless root timers (`x-post-schedule`, `x-post-watch`,
+`cron-health-audit`, through a `<unit>.service.d/claude-oauth.conf` drop-in).
+That token has no claude.ai connectors, which is why the sheets are exported
+outside Claude. Root's interactive login (`/root/.claude/.credentials.json`)
+expires about four weeks after each `claude /login`; nothing scheduled depends
+on it.
 
 To renew the setup-token, run
 `script -q -c "claude setup-token" /root/claude-setup-token.log` as root, take
