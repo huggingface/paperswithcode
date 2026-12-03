@@ -80,7 +80,7 @@ Code: `backend/utils/trending.py`
 
 The global trending feed ranks papers either by papers.trending_score (GitHub star velocity plus Hugging Face artifact trending, computed by the calculate_paper_trending_scores CRON) or, as the rollback path, by GitHub EMA star velocity alone. Both queries pick each paper's best official repository and keep only the most recently published paper per repository, so the feed never shows duplicate repo cards. Papers with only an HF signal have a NULL repository_id and are never collapsed together. Repository-scoped feeds skip this dedup and list every linked paper.
 
-Code: `backend/services/paper_service.py::PaperService.get_papers`, `backend/services/paper_service.py::PaperService._TRENDING_SQL_GITHUB`, `backend/services/paper_service.py::PaperService._TRENDING_SQL_COMPOSITE`
+Code: `backend/services/papers/service.py::PaperService.get_papers`, `backend/services/papers/service.py::PaperService._TRENDING_SQL_GITHUB`, `backend/services/papers/service.py::PaperService._TRENDING_SQL_COMPOSITE`
 
 ## Trending methods use a 10-minute process cache
 

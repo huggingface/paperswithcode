@@ -17,7 +17,7 @@ from backend.models.database import (
     ChatTurnJob,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     MAX_BILLABLE_INPUT_TOKENS,
     MAX_REQUEST_BYTES,
     ChatOpenAIBudgetService,
@@ -28,7 +28,7 @@ from backend.services.chat_openai_budget_service import (
     actual_usage_microusd,
     safe_maximum_microusd,
 )
-from backend.services.chat_openai_usage_extractor import (
+from backend.services.chat_spend.openai_usage_extractor import (
     ExtractedOpenAIUsage,
 )
 

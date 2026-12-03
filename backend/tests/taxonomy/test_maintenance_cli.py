@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend import cli, cli_admin, cli_papers
+from backend.services.papers.list_query import PaperListQuery
 from backend.models.papers import (
     PaperSummary,
     RepositoryTrendingPaper,
@@ -27,7 +28,7 @@ from backend.models.database import (
     TaskDatasetMetric,
 )
 from backend.services.benchmark_admin_service import add_benchmark
-from backend.services import paper_markdown_service
+from backend.services.papers import markdown as paper_markdown_service
 from backend.services.metric_admin_service import add_or_update_metric
 from backend.services.task_admin_service import add_or_update_task
 
@@ -74,7 +75,7 @@ def test_search_command_uses_retrieval_service_and_prints_json(monkeypatch, caps
         {"session_local": staticmethod(FakeSessionContext)},
     )()
     monkeypatch.setattr(cli_papers, "db_manager", fake_manager)
-    monkeypatch.setattr(cli_papers, "PaperService", FakePaperService)
+    monkeypatch.setattr(cli_papers, "PaperRetrievalService", FakePaperService)
     args = cli.build_parser().parse_args(
         ["search", "hybrid retrieval", "--limit", "3", "--json"]
     )
@@ -314,8 +315,8 @@ def test_paper_list_passes_api_filters_to_service(monkeypatch, capsys):
         def __init__(self, db):
             assert db == "database-session"
 
-        def get_papers(self, **kwargs):
-            calls.append(kwargs)
+        def get_papers(self, query):
+            calls.append(query)
             return page
 
     fake_manager = SimpleNamespace(session_local=FakeSessionContext)
@@ -340,19 +341,14 @@ def test_paper_list_passes_api_filters_to_service(monkeypatch, capsys):
 
     assert args.handler(args) == 0
     assert calls == [
-        {
-            "page": 2,
-            "page_size": 5,
-            "search": None,
-            "published_after": None,
-            "published_before": None,
-            "conference": "ICLR",
-            "latest_only": False,
-            "order_by": "citation_count",
-            "order_dir": "desc",
-            "time_window": "all_time",
-            "include_resources": False,
-        }
+        PaperListQuery(
+            page=2,
+            page_size=5,
+            conference="ICLR",
+            latest_only=False,
+            order_by="citation_count",
+            order_dir="desc",
+        )
     ]
     assert json.loads(capsys.readouterr().out) == {"count": 0, "results": []}
 

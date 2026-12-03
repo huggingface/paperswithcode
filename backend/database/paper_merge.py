@@ -723,6 +723,7 @@ def merge_external_paper_into_arxiv(
             task_id=task_id,
             dataset_id=dataset_id,
             metric_name=best_metric,
+            commit=False,
         )
 
     return stats

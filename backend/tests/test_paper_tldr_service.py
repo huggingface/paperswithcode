@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from backend.services.paper_tldr_service import (
+from backend.services.papers.tldr import (
     MODEL,
     SYSTEM_PROMPT,
     generate_paper_tldr,

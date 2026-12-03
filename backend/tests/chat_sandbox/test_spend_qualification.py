@@ -6,7 +6,7 @@ from sqlalchemy.dialects import postgresql
 
 from backend.models.database import ChatSandboxComputeInterval
 from backend.scripts import qualify_chat_sandbox_spend
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.tests.chat_sandbox.test_spend_service import factory, settings
 
 

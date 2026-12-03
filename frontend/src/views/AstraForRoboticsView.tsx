@@ -1,3 +1,4 @@
+import { taskPath, methodPath } from "@/lib/routes";
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 
@@ -209,8 +210,8 @@ const AstraForRoboticsView: React.FC = () => {
 
       <p className="astra-note">
         Listing is automatic: any paper tagged with both the{" "}
-        <Link to={`/tasks/${TASK_SLUG}`}>Robotics</Link> task and the{" "}
-        <Link to={`/methods/${METHOD_SLUG}`}>GPT-6 Astra</Link> method appears
+        <Link to={taskPath(TASK_SLUG)}>Robotics</Link> task and the{" "}
+        <Link to={methodPath(METHOD_SLUG)}>GPT-6 Astra</Link> method appears
         here. Missing a report or preprint?{" "}
         <Link to="/submit">Submit it</Link>.
       </p>

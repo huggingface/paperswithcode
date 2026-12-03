@@ -8,13 +8,14 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.services.cron_dashboard_snapshot_service import (
+from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotError,
     CronDashboardSnapshotService,
 )
-from backend.services.cron_health import build_cron_dashboard, to_iso8601
-from backend.services.cron_registry import get_cron_job
-from backend.services.paper_markdown_job_monitor import (
+from backend.services.cron.log_parser import get_cron_job_status
+from backend.services.cron.health import build_cron_dashboard, to_iso8601
+from backend.services.cron.registry import get_cron_job
+from backend.services.papers.markdown_job_monitor import (
     get_paper_markdown_job_monitor,
 )
 from backend.utils.auth import require_admin
@@ -42,7 +43,6 @@ class CronJobStatus(BaseModel):
     work_metrics: Dict[str, Any] = Field(default_factory=dict)
     work_summary: Optional[str] = None
     db_metrics: Dict[str, Any] = Field(default_factory=dict)
-    workflow_status: Optional[Dict[str, Any]] = None
     systemd_status: Optional[Dict[str, Any]] = None
     execution_health: Dict[str, Any]
     output_health: Dict[str, Any]
@@ -52,7 +52,6 @@ class CronJobStatus(BaseModel):
     diagnostic_groups: Dict[str, List[str]] = Field(default_factory=dict)
     health_findings: List[Dict[str, Any]] = Field(default_factory=list)
     operator_url: Optional[str] = None
-    run_url: Optional[str] = None
 
 
 class CronJobsResponse(BaseModel):
@@ -137,17 +136,9 @@ def get_job_detail(
     days: int = Query(3, ge=1, le=30, description="Number of days of history to fetch"),
 ):
     """Get detailed status and recent log history for a registry job."""
-    import sys
-    from pathlib import Path
-
     job = get_cron_job(job_name)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-
-    workflows_dir = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-    if str(workflows_dir) not in sys.path:
-        sys.path.insert(0, str(workflows_dir))
-    from scripts.utils.cron_helpers import get_cron_job_status
 
     job_history = []
     for offset in range(days):

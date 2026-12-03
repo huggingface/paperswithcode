@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, asc, or_
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.services.papers.presenter import PaperPresenter
 from backend.models.database import (
     Author as DBAuthor,
     AuthorAlias,
@@ -344,10 +345,9 @@ class AuthorService:
             offset = (page - 1) * page_size
             db_papers = query.offset(offset).limit(page_size).all()
 
-            from backend.services.paper_service import PaperService
-
-            paper_service = PaperService(self.db)
-            papers = paper_service.hydrate_cards(db_papers, include_resources=False)
+            papers = PaperPresenter(self.db).hydrate_cards(
+                db_papers, include_resources=False
+            )
 
             next_page = page + 1 if offset + page_size < total_count else None
             previous_page = page - 1 if page > 1 else None

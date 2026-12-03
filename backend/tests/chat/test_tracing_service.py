@@ -314,57 +314,6 @@ def test_langfuse_client_exports_trace_content_without_a_mask(monkeypatch):
     assert "mask_otel_spans" not in captured
 
 
-def test_private_paper_trace_never_exports_manuscript_or_tool_content(monkeypatch):
-    client = Client()
-
-    @contextmanager
-    def attributes(**_values):
-        yield
-
-    monkeypatch.setattr(tracing, "_configured_client", lambda _settings: client)
-    monkeypatch.setattr(tracing, "propagate_attributes", attributes)
-    settings = Settings(environment="staging", chat_langfuse_enabled=True)
-    manuscript = "MANUSCRIPT-CANARY: theorem proof and unpublished result"
-
-    with tracing.trace_chat_turn(
-        settings=settings,
-        request_id="request-1",
-        session_id="session-1",
-        user_id="private-user",
-        prompt=manuscript,
-        display_prompt=manuscript,
-        model="gpt-5.6-luna@openai",
-        execution_backend="pi",
-        is_replacement=False,
-        content_free=True,
-    ) as trace:
-        trace.start_title("title-model")
-        trace.finish_title(manuscript, fallback=False)
-        trace.start_tool(
-            {
-                "id": "tool-1",
-                "name": "Bash",
-                "args": {"command": f"printf '%s' '{manuscript}'"},
-            }
-        )
-        trace.finish_tool(
-            {
-                "id": "tool-1",
-                "status": "success",
-                "content": [{"type": "text", "text": manuscript}],
-            }
-        )
-        trace.finish(manuscript, "success")
-
-    assert client.root is not None
-    serialized = repr(client.root.fields) + repr(
-        [(child.name, child.fields) for child in client.root.children]
-    )
-    assert manuscript not in serialized
-    assert client.root.fields["metadata"]["content_policy"] == "content-free"
-    assert all(child.name != "generate-session-title" for child in client.root.children)
-
-
 def test_tracing_supports_production_when_explicitly_enabled(monkeypatch):
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
@@ -555,36 +504,6 @@ def test_successful_empty_assistant_response_is_an_error():
     assert generation.fields["status_message"] == "empty_assistant_response"
     assert generation.fields["metadata"] == expected_metadata
     assert root.fields["level"] == "ERROR"
-
-
-@pytest.mark.parametrize(
-    ("answer", "expected_level", "expected_status"),
-    [
-        ("", "ERROR", "empty_assistant_response"),
-        ("private paper answer", "DEFAULT", "success"),
-    ],
-)
-def test_content_free_trace_classifies_answer_presence_without_exposing_content(
-    answer, expected_level, expected_status
-):
-    root = Observation("root")
-    trace = tracing.ChatTurnTrace(
-        root,
-        prompt="private paper prompt",
-        model="provider/model",
-        execution_backend="external_pi",
-        content_free=True,
-    )
-
-    trace.finish(answer, "success")
-    trace.close()
-
-    generation = root.children[0]
-    assert generation.fields["level"] == expected_level
-    assert generation.fields["status_message"] == expected_status
-    serialized = repr(root.fields) + repr(generation.fields)
-    assert "private paper prompt" not in serialized
-    assert "private paper answer" not in serialized
 
 
 def test_stopped_trace_is_a_warning():

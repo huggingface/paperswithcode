@@ -25,10 +25,21 @@ schema. Discovery links advertise the public schema.
 
 ## Traffic controls
 
-Both nginx templates (`deploy/nginx/`) contain shared per-IP zones: catalog GETs
-under `/api/v1/(papers|tasks|datasets|evaluations)` sustain 120/minute with 60
-excess burst slots; list/search GETs additionally sustain 60/minute with 20
-excess burst slots. The identity is nginx's `$binary_remote_addr`, never an
+Both nginx templates (`deploy/nginx/`) contain shared per-IP zones: catalog GET
+and HEAD requests under `/api/v1/(papers|tasks|datasets|evaluations)` sustain
+120/minute with 60 excess burst slots; list/search requests additionally
+sustain 60/minute with 20 excess burst slots. The backend answers HEAD by
+running the GET handler (`backend/routers/http_semantics.py`), so any new
+throttled GET pattern must match HEAD too.
+
+Public `/api/v1/` responses with a `public` Cache-Control get a weak ETag over
+the body and answer a matching `If-None-Match` with 304. Hashing needs the
+whole body in memory, so do not mark streaming responses `public`. Planned
+breaking changes add the affected route to `DEPRECATIONS` in
+`backend/services/public_api_schema.py`, which sends `Deprecation` and `Sunset`
+headers and marks the operation deprecated; the `/docs/api/changelog.atom` feed
+is generated from the dated entries in `backend/docs/public_api_guide.md`, so
+keep its changelog in step with `ApiDocsView.tsx`. The identity is nginx's `$binary_remote_addr`, never an
 untrusted forwarding header. Production sits behind Cloudflare and the templates
 do not set `real_ip`, so that address is currently a Cloudflare edge IP, not the
 visitor. OPTIONS and mutations do not enter these zones.

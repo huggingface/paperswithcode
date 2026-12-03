@@ -17,11 +17,11 @@ from backend.models.database import (
     ChatTurnJob,
     ChatTurnLatency,
 )
-from backend.services.chat_sandbox_pricing import (
+from backend.services.chat_sandbox.pricing import (
     MODAL_CPU_USD_PER_CORE_SECOND as MODAL_CPU_USD_PER_CORE_SECOND,
     MODAL_MEMORY_USD_PER_GIB_SECOND as MODAL_MEMORY_USD_PER_GIB_SECOND,
 )
-from backend.services.chat_sandbox_provider import (
+from backend.services.chat_sandbox.provider import (
     ATTEMPT_KINDS,
     sanitized_failure_class,
     sanitized_failure_stage,

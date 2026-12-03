@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.responses import Response
 
 from backend.config import Settings, get_settings
 from backend.main import create_app
@@ -18,7 +17,7 @@ from backend.models.chat import (
     ChatBrowserLatencyRequest,
 )
 from backend.routers import chat as chat_router
-from backend.services.chat_sandbox_service import SandboxCleanupUnverified
+from backend.services.chat_sandbox.service import SandboxCleanupUnverified
 from backend.services.chat_session_service import (
     ChatDeletionReceipt,
     ChatOwner,
@@ -42,92 +41,6 @@ def test_browser_latency_request_is_strict_bounded_and_nonempty():
         terminal_classification="complete",
     )
     assert payload.submission_to_stream_start_ms == 12.5
-
-
-def test_cancel_endpoint_uses_owner_checked_active_turn(monkeypatch):
-    session_id = uuid.uuid4()
-    turn_id = uuid.uuid4()
-    calls = []
-
-    class DB:
-        def commit(self):
-            calls.append("commit")
-
-        def rollback(self):
-            calls.append("rollback")
-
-    class Service:
-        def __init__(self, _db, _settings):
-            pass
-
-        def request_legacy_cancel(self, owner, requested_session_id):
-            assert owner.hf_user_id == "owner-1"
-            assert requested_session_id == session_id
-            calls.append("fence")
-            return turn_id
-
-    class Manager:
-        async def cancel(self, requested_session_id, requested_turn_id):
-            calls.append((requested_session_id, requested_turn_id))
-            return True
-
-    monkeypatch.setattr(chat_router, "ChatSessionService", Service)
-    monkeypatch.setattr(
-        chat_router, "shared_sandbox_manager", lambda _settings: Manager()
-    )
-    response = asyncio.run(
-        chat_router.cancel_active_turn(
-            session_id,
-            user={"hf_user_id": "owner-1", "username": "owner"},
-            db=DB(),
-            settings=object(),
-        )
-    )
-
-    assert response.status_code == 204
-    assert calls == ["fence", "commit", (session_id, turn_id)]
-
-
-def test_session_detail_never_caches_private_paper_metadata(monkeypatch):
-    session_id = uuid.uuid4()
-
-    class SessionService:
-        def __init__(self, *_args):
-            pass
-
-        def get_session(self, *_args):
-            return SimpleNamespace(id=session_id, transcript_status="complete"), []
-
-    class PaperService:
-        def __init__(self, *_args):
-            pass
-
-        def get_descriptor(self, *_args):
-            return {"artifact_id": str(uuid.uuid4())}
-
-    class Summary:
-        def model_dump(self):
-            return {}
-
-    class Detail:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-    monkeypatch.setattr(chat_router, "ChatSessionService", SessionService)
-    monkeypatch.setattr(chat_router, "LatexPaperService", PaperService)
-    monkeypatch.setattr(chat_router, "_summary", lambda _session: Summary())
-    monkeypatch.setattr(chat_router, "ChatSessionDetail", Detail)
-    response = Response()
-
-    chat_router.get_session(
-        session_id,
-        response,
-        user={"hf_user_id": "owner-1", "username": "owner"},
-        db=object(),
-        settings=Settings(),
-    )
-
-    assert response.headers["Cache-Control"] == "private, no-store"
 
 
 def test_create_session_fails_closed_when_public_admission_is_disabled():
@@ -255,7 +168,6 @@ def test_chat_availability_maps_spend_rejection_to_content_free_paused_state(
         "paper_reader_chat_enabled": False,
         "paper_reader_selection_enabled": False,
         "paper_reader_citations_enabled": False,
-        "paper_artifacts_enabled": False,
         "file_uploads_enabled": False,
     }
 

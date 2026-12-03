@@ -9,7 +9,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import delete, func, or_, select
@@ -36,20 +36,20 @@ from backend.models.database import (
     ChatUploadedFile,
 )
 from backend.services.chat_turn_mode import TurnMode, resolve_turn_mode
-from backend.services.chat_executor_turn_admission import ChatExecutorTurnAdmission
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_executor.turn_admission import ChatExecutorTurnAdmission
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_edit_service import (
     INACTIVE_STATUSES,
     PREPARING_STATUS,
     ChatEditService,
     user_message_projection_bytes,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
     require_ordinary_research_mode,
 )
 from backend.services.chat_local_turn_lease import ChatLocalTurnLeaseService
-from backend.services.chat_pi_transcript_service import ChatPiTranscriptService
+from backend.services.chat_external_pi.transcripts import ChatPiTranscriptService
 from backend.services.chat_durable_qualification_evidence import QualificationContext
 from backend.services.chat_title_service import normalize_title
 from backend.services.chat_turn_admission_coordinator import (
@@ -72,10 +72,10 @@ from backend.services.chat_turn_admission import (
     TurnReservationError,
 )
 from backend.services.chat_turn_lifecycle import CLAIMED_STATES
-from backend.services.latex_paper_service import LatexPaperService
+from backend.utils.time import utc_now
 
 if TYPE_CHECKING:
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ExternalWorkerReservation,
     )
 
@@ -166,8 +166,6 @@ class TurnAdmission:
     reasoning_effort: str = "high"
     reader_mode: bool = False
     poster_mode: bool = False
-    paper_artifacts_enabled: bool = False
-    paper_descriptor: dict[str, object] | None = None
     fetchable_urls: tuple[str, ...] = ()
     durable_claim: TurnLeaseClaim | None = None
     external_worker_reservation: ExternalWorkerReservation | None = None
@@ -182,12 +180,6 @@ class _ReplayOutcome:
     kind: Literal["continue", "admitted", "expired"]
     admission: TurnAdmission | None = None
     expired_message: ChatMessageRecord | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class _CapacitySnapshot:
-    other_active: int
-    active_total: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,10 +295,6 @@ def owner_from_user(
         openrouter_token=openrouter_token,
         openrouter_credential_revision=openrouter_credential_revision,
     )
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _normalized(value: str, limit: int) -> str:
@@ -435,6 +423,12 @@ def _build_replacement_plan(
     )
 
 
+def _sanitized_failure_code(code: str) -> str:
+    if re.fullmatch(r"[a-z0-9][a-z0-9_]{0,63}", code):
+        return code
+    return "turn_failed"
+
+
 class ChatSessionService:
     def __init__(self, db: Session, settings: Settings):
         self.db = db
@@ -500,8 +494,6 @@ class ChatSessionService:
         self, owner: ChatOwner, session_id: uuid.UUID
     ) -> CancelTurnRequest | None:
         """Persist an exact cancellation request before the async signal."""
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            raise RuntimeError("Durable turn dispatch is disabled")
         session = self._owned(owner, session_id, lock=True)
         if session.active_turn_id is None:
             return None
@@ -519,7 +511,7 @@ class ChatSessionService:
         try:
             claim = ChatLocalTurnLeaseService(
                 self.db, self.settings, repository=repository
-            ).request_cancelling(turn_id, now=_now())
+            ).request_cancelling(turn_id, now=utc_now())
         except (StaleTurnClaim, InvalidTurnTransition, TurnNotClaimable):
             return None
         except (TurnJobError, ValueError, SQLAlchemyError) as error:
@@ -527,52 +519,6 @@ class ChatSessionService:
         if claim is None:
             return None
         return CancelTurnRequest(session.id, turn_id, claim)
-
-    def request_legacy_cancel(
-        self, owner: ChatOwner, session_id: uuid.UUID
-    ) -> uuid.UUID | None:
-        """Fence a legacy turn durably before process-local cancellation."""
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            raise RuntimeError("Legacy turn cancellation is disabled")
-        session = self._owned(owner, session_id, lock=True)
-        turn_id = session.active_turn_id
-        if turn_id is None:
-            return None
-        message = self.db.scalar(
-            select(ChatMessageRecord).where(
-                ChatMessageRecord.session_id == session.id,
-                ChatMessageRecord.turn_id == turn_id,
-                ChatMessageRecord.role == "user",
-            )
-        )
-        if message is not None and message.status in ("generating", PREPARING_STATUS):
-            if not self.edits.fail_preparation(session, message, "cancelled"):
-                message.status = "interrupted"
-                message.error_code = "cancelled"
-        session.updated_at = _now()
-        return turn_id
-
-    def turn_is_active(
-        self, owner: ChatOwner, session_id: uuid.UUID, turn_id: uuid.UUID
-    ) -> bool:
-        return (
-            self.db.scalar(
-                select(ChatSession.id)
-                .join(
-                    ChatMessageRecord,
-                    ChatMessageRecord.session_id == ChatSession.id,
-                )
-                .where(
-                    ChatSession.id == session_id,
-                    ChatSession.hf_user_id == owner.hf_user_id,
-                    ChatSession.active_turn_id == turn_id,
-                    ChatMessageRecord.turn_id == turn_id,
-                    ChatMessageRecord.role == "user",
-                    ChatMessageRecord.status.in_(("generating", PREPARING_STATUS)),
-                )
-            )
-            is not None
-        )
 
     def interrupt_cancel_without_control(
         self, owner: ChatOwner, request: CancelTurnRequest
@@ -590,7 +536,7 @@ class ChatSessionService:
             raise self._durable_control_error()
         try:
             repository.interrupt_control_missing(
-                self.db, claim=request.claim, now=_now()
+                self.db, claim=request.claim, now=utc_now()
             )
         except InvalidTurnTransition:
             return
@@ -611,7 +557,7 @@ class ChatSessionService:
                 message.error_code = "cancel_control_missing"
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def finalize_cancel(self, owner: ChatOwner, request: CancelTurnRequest) -> None:
         """Persist the canonical cancelled projection for the exact live claim."""
@@ -632,7 +578,7 @@ class ChatSessionService:
                 claim=request.claim,
                 state="interrupted",
                 failure_code="cancelled",
-                now=_now(),
+                now=utc_now(),
             )
         except InvalidTurnTransition:
             return
@@ -653,13 +599,11 @@ class ChatSessionService:
                 message.error_code = "cancelled"
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def _reconcile_durable_expiry(
         self, session: ChatSession, turn_id: uuid.UUID, now: datetime
     ) -> None:
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            return
         repository = self._turn_job_repository()
         job = repository.load_by_turn(self.db, turn_id, lock=True)
         if (
@@ -902,7 +846,7 @@ class ChatSessionService:
             primary_paper_id=primary_paper_id,
             execution_backend=execution_backend,
             agent_harness=agent_harness,
-            updated_at=_now(),
+            updated_at=utc_now(),
         )
         self.db.add(session)
         self.db.flush()
@@ -968,7 +912,7 @@ class ChatSessionService:
                 func.pg_advisory_xact_lock(func.hashtextextended(owner.hf_user_id, 0))
             )
         )
-        now = _now()
+        now = utc_now()
         rows = list(
             self.db.execute(
                 select(ChatSession)
@@ -997,7 +941,7 @@ class ChatSessionService:
                 func.pg_advisory_xact_lock(func.hashtextextended(owner.hf_user_id, 0))
             )
         )
-        now = _now()
+        now = utc_now()
         rows = list(
             self.db.execute(
                 select(ChatSession)
@@ -1048,7 +992,7 @@ class ChatSessionService:
         session.title_status = "complete"
         session.title_generation_id = None
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1060,7 +1004,7 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "This chat is generating a response"
@@ -1079,7 +1023,7 @@ class ChatSessionService:
                     "Start a new chat to use this OpenRouter model securely.",
                 )
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1091,14 +1035,14 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "This chat is generating a response"
             )
         session.reasoning_effort = effort
         session.hf_username = owner.hf_username
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return session
 
@@ -1114,9 +1058,8 @@ class ChatSessionService:
     ) -> TurnAdmission:
         """Rebuild an already-admitted turn from its persisted user message.
 
-        Mode and runtime identity match a fresh admission so stream policy such
-        as private-paper redaction never sees a weaker replayed turn.
-        ``paper_descriptor`` stays empty: only executing turns send it.
+        Mode and runtime identity match a fresh admission so stream policy
+        never sees a weaker replayed turn.
         """
         return TurnAdmission(
             session_id=session.id,
@@ -1146,7 +1089,6 @@ class ChatSessionService:
             reasoning_effort=getattr(existing, "reasoning_effort", "high"),
             reader_mode=mode.reader_mode,
             poster_mode=mode.poster_mode,
-            paper_artifacts_enabled=mode.paper_artifacts_enabled,
             attach_only=attach_only,
             executor_transport=(
                 executor_reservation.transport
@@ -1209,8 +1151,7 @@ class ChatSessionService:
                 "This request ID was already used with different reasoning effort",
             )
         if (
-            self.settings.chat_durable_turn_dispatch_enabled
-            and existing.status in ("generating", PREPARING_STATUS)
+            existing.status in ("generating", PREPARING_STATUS)
             and session.active_turn_id == existing.turn_id
             and session.active_turn_expires_at
             and session.active_turn_expires_at > now
@@ -1240,7 +1181,7 @@ class ChatSessionService:
                     existing,
                     mode,
                     executor_reservation,
-                    attach_only=self.settings.chat_durable_turn_dispatch_enabled,
+                    attach_only=True,
                     replay_assistant=ReplayAssistant(
                         content=assistant.content,
                         followups=list(assistant.followups or []),
@@ -1272,7 +1213,7 @@ class ChatSessionService:
     def _apply_expired_replay(
         self, session: ChatSession, existing: ChatMessageRecord
     ) -> None:
-        self._reconcile_durable_expiry(session, existing.turn_id, _now())
+        self._reconcile_durable_expiry(session, existing.turn_id, utc_now())
         if existing.status == PREPARING_STATUS:
             self.edits.expire_preparation(session, existing)
         else:
@@ -1281,68 +1222,6 @@ class ChatSessionService:
         if session.active_turn_id == existing.turn_id:
             session.active_turn_id = None
             session.active_turn_expires_at = None
-
-    def _lock_admission_keys(self, owner: ChatOwner) -> None:
-        """Lock the user admission key before the global capacity key."""
-        self.db.execute(
-            select(
-                func.pg_advisory_xact_lock(
-                    func.hashtextextended(f"chat-user:{owner.hf_user_id}", 0)
-                )
-            )
-        )
-        self.db.execute(
-            select(
-                func.pg_advisory_xact_lock(
-                    func.hashtextextended("chat-global-active-turns", 0)
-                )
-            )
-        )
-
-    def _load_capacity_snapshot(
-        self, owner: ChatOwner, session: ChatSession | None
-    ) -> _CapacitySnapshot:
-        other_active = self.db.scalar(
-            select(func.count())
-            .select_from(ChatSession)
-            .where(
-                ChatSession.hf_user_id == owner.hf_user_id,
-                *((ChatSession.id != session.id,) if session is not None else ()),
-                ChatSession.active_turn_id.is_not(None),
-                ChatSession.active_turn_expires_at > func.now(),
-            )
-        )
-        active_total = (
-            self.db.scalar(
-                select(func.count())
-                .select_from(ChatSession)
-                .where(
-                    ChatSession.active_turn_id.is_not(None),
-                    ChatSession.active_turn_expires_at > func.now(),
-                )
-            )
-            or 0
-        )
-        return _CapacitySnapshot(
-            other_active=other_active,
-            active_total=active_total,
-        )
-
-    def _validate_capacity(self, capacity: _CapacitySnapshot) -> None:
-        if capacity.other_active >= self.settings.chat_user_max_concurrency:
-            raise ChatServiceError(
-                "chat_capacity",
-                429,
-                "This account already has the maximum active research responses",
-                active_count=capacity.active_total,
-            )
-        if capacity.active_total >= self.settings.chat_max_concurrency:
-            raise ChatServiceError(
-                "chat_capacity",
-                429,
-                "Research capacity is currently occupied",
-                active_count=capacity.active_total,
-            )
 
     def _load_expired_active_message(
         self, session: ChatSession, now: datetime
@@ -1371,7 +1250,7 @@ class ChatSessionService:
     ) -> bool:
         if not session.active_turn_id:
             return False
-        self._reconcile_durable_expiry(session, session.active_turn_id, _now())
+        self._reconcile_durable_expiry(session, session.active_turn_id, utc_now())
         if stale:
             if stale.status == PREPARING_STATUS:
                 self.edits.expire_preparation(session, stale)
@@ -1710,29 +1589,6 @@ class ChatSessionService:
         executor_reservation_revision: int | None = None,
     ) -> TurnAdmission:
         prior = plan.replacement.prior
-        paper_descriptor: dict[str, object] | None = None
-        if mode.paper_artifacts_enabled:
-            artifact = self.db.scalar(
-                select(ChatArtifact).where(
-                    ChatArtifact.session_id == session.id,
-                    ChatArtifact.kind == "latex_paper",
-                )
-            )
-            if artifact is not None:
-                paper_descriptor = {
-                    "artifact_id": str(artifact.id),
-                    "title": artifact.title,
-                    "source_head_version_id": (
-                        str(artifact.source_head_version_id)
-                        if artifact.source_head_version_id
-                        else None
-                    ),
-                    "preview_head_version_id": (
-                        str(artifact.preview_head_version_id)
-                        if artifact.preview_head_version_id
-                        else None
-                    ),
-                }
         return TurnAdmission(
             session_id=session.id,
             turn_id=plan.replacement.turn_id,
@@ -1762,8 +1618,6 @@ class ChatSessionService:
             reasoning_effort=reasoning_effort,
             reader_mode=mode.reader_mode,
             poster_mode=mode.poster_mode,
-            paper_artifacts_enabled=mode.paper_artifacts_enabled,
-            paper_descriptor=paper_descriptor,
             executor_transport=executor_transport,
             executor_reservation_revision=executor_reservation_revision,
             fetchable_urls=fetchable_urls,
@@ -1800,12 +1654,30 @@ class ChatSessionService:
                 409,
                 "Retry requires an existing session without replacement",
             )
-        durable_coordinator: ChatTurnAdmissionCoordinator | None = None
-        durable_preflight: DurableAdmissionPreflight | None = None
         session: ChatSession | None = None
         recovered_durable_preflight_expiry = False
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            durable_coordinator = ChatTurnAdmissionCoordinator(self.db, self.settings)
+        durable_coordinator = ChatTurnAdmissionCoordinator(self.db, self.settings)
+        try:
+            durable_preflight = durable_coordinator.preflight(
+                hf_user_id=owner.hf_user_id,
+                request_id=client_message_id,
+                requested_session_id=session_id,
+                qualification=qualification,
+            )
+            recovered_durable_preflight_expiry = (
+                durable_preflight.reconciled_expired_count > 0
+            )
+        except AccountBusy as error:
+            if session_id is None:
+                raise self._durable_admission_error(error) from error
+            session = self._owned(owner, session_id, lock=True)
+            now = utc_now()
+            stale = self._load_expired_active_message(session, now)
+            if not session.active_turn_id:
+                raise self._durable_admission_error(error) from error
+            recovered_durable_preflight_expiry = self._apply_expired_active_turn(
+                session, stale
+            )
             try:
                 durable_preflight = durable_coordinator.preflight(
                     hf_user_id=owner.hf_user_id,
@@ -1813,37 +1685,16 @@ class ChatSessionService:
                     requested_session_id=session_id,
                     qualification=qualification,
                 )
-                recovered_durable_preflight_expiry = (
-                    durable_preflight.reconciled_expired_count > 0
-                )
-            except AccountBusy as error:
-                if session_id is None:
-                    raise self._durable_admission_error(error) from error
-                session = self._owned(owner, session_id, lock=True)
-                now = _now()
-                stale = self._load_expired_active_message(session, now)
-                if not session.active_turn_id:
-                    raise self._durable_admission_error(error) from error
-                recovered_durable_preflight_expiry = self._apply_expired_active_turn(
-                    session, stale
-                )
-                try:
-                    durable_preflight = durable_coordinator.preflight(
-                        hf_user_id=owner.hf_user_id,
-                        request_id=client_message_id,
-                        requested_session_id=session_id,
-                        qualification=qualification,
-                    )
-                except (TurnJobError, ValueError, SQLAlchemyError) as retry_error:
-                    raise self._durable_admission_error(retry_error) from retry_error
-                recovered_durable_preflight_expiry = (
-                    recovered_durable_preflight_expiry
-                    or durable_preflight.reconciled_expired_count > 0
-                )
-            except (TurnJobError, ValueError, SQLAlchemyError) as error:
-                raise self._durable_admission_error(error) from error
-            if durable_preflight.existing_job is not None:
-                session_id = durable_preflight.existing_job.chat_session_id
+            except (TurnJobError, ValueError, SQLAlchemyError) as retry_error:
+                raise self._durable_admission_error(retry_error) from retry_error
+            recovered_durable_preflight_expiry = (
+                recovered_durable_preflight_expiry
+                or durable_preflight.reconciled_expired_count > 0
+            )
+        except (TurnJobError, ValueError, SQLAlchemyError) as error:
+            raise self._durable_admission_error(error) from error
+        if durable_preflight.existing_job is not None:
+            session_id = durable_preflight.existing_job.chat_session_id
         if session is None:
             session = (
                 None
@@ -1868,7 +1719,7 @@ class ChatSessionService:
                 else "low"
             )
         )
-        now = _now()
+        now = utc_now()
         try:
             replay = self._resolve_replay(
                 session,
@@ -1887,38 +1738,32 @@ class ChatSessionService:
         if replay.kind == "admitted":
             assert replay.admission is not None
             admission = replay.admission
-            if durable_coordinator is not None:
-                assert durable_preflight is not None
-                try:
-                    durable_coordinator.validate_replay(
-                        durable_preflight,
-                        turn_id=admission.turn_id,
-                        chat_session_id=admission.session_id,
-                        hf_user_id=owner.hf_user_id,
-                        revision=admission.prompt_revision,
-                        dispatch_route=self._durable_dispatch_route(
-                            admission.agent_harness
-                        ),
-                        app_release_id=admission.app_release_id,
-                        worker_contract_version=self._durable_worker_contract(
-                            admission.worker_contract_version
-                        ),
-                        now=now,
-                    )
-                except (TurnJobError, ValueError, SQLAlchemyError) as error:
-                    raise self._durable_admission_error(error) from error
-                admission = replace(
-                    admission,
-                    durable_event_sequence=int(
-                        getattr(durable_preflight.existing_job, "event_sequence", 0)
+            try:
+                durable_coordinator.validate_replay(
+                    durable_preflight,
+                    turn_id=admission.turn_id,
+                    chat_session_id=admission.session_id,
+                    hf_user_id=owner.hf_user_id,
+                    revision=admission.prompt_revision,
+                    dispatch_route=self._durable_dispatch_route(
+                        admission.agent_harness
                     ),
+                    app_release_id=admission.app_release_id,
+                    worker_contract_version=self._durable_worker_contract(
+                        admission.worker_contract_version
+                    ),
+                    now=now,
                 )
+            except (TurnJobError, ValueError, SQLAlchemyError) as error:
+                raise self._durable_admission_error(error) from error
+            admission = replace(
+                admission,
+                durable_event_sequence=int(
+                    getattr(durable_preflight.existing_job, "event_sequence", 0)
+                ),
+            )
             return admission
-        if (
-            durable_preflight is not None
-            and durable_preflight.existing_job is not None
-            and replay.kind == "continue"
-        ):
+        if durable_preflight.existing_job is not None and replay.kind == "continue":
             raise ChatServiceError(
                 "durable_admission_failed",
                 503,
@@ -1990,19 +1835,11 @@ class ChatSessionService:
             )
         )
         if (
-            durable_coordinator is not None
-            and durable_preflight is not None
-            and (
-                self.settings.chat_external_pi_admission_enabled
-                or qualification is not None
-            )
-            and target_harness == "pi"
-        ):
+            self.settings.chat_external_pi_admission_enabled
+            or qualification is not None
+        ) and target_harness == "pi":
             try:
-                require_ordinary_research_mode(
-                    poster_mode=mode.poster_mode,
-                    paper_artifacts_enabled=mode.paper_artifacts_enabled,
-                )
+                require_ordinary_research_mode(poster_mode=mode.poster_mode)
             except UnsupportedChatMode as error:
                 raise ChatServiceError(
                     error.code,
@@ -2014,22 +1851,16 @@ class ChatSessionService:
                     durable_preflight,
                     now=now,
                     poster_mode=mode.poster_mode,
-                    paper_artifacts_enabled=mode.paper_artifacts_enabled,
                 )
             except (TurnJobError, ValueError, SQLAlchemyError) as error:
                 raise self._durable_admission_error(error) from error
-        elif durable_coordinator is not None and durable_preflight is not None:
+        else:
             try:
                 durable_preflight = durable_coordinator.authorize_global_capacity(
                     durable_preflight, now=now
                 )
             except (TurnJobError, ValueError, SQLAlchemyError) as error:
                 raise self._durable_admission_error(error) from error
-
-        if durable_coordinator is None:
-            self._lock_admission_keys(owner)
-            capacity = self._load_capacity_snapshot(owner, session)
-            self._validate_capacity(capacity)
 
         created_session = session is None
         if session is None:
@@ -2158,31 +1989,28 @@ class ChatSessionService:
         if (
             created_session
             and target_harness == "pi"
-            and durable_preflight is not None
             and durable_preflight.external_reservation is not None
         ):
             ChatPiTranscriptService(self.db, self.settings).prebind_new_session(session)
-        if durable_coordinator is not None:
-            assert durable_preflight is not None
-            try:
-                durable_coordinator.admit(
-                    durable_preflight,
-                    turn_id=plan.replacement.turn_id,
-                    chat_session_id=session.id,
-                    hf_user_id=owner.hf_user_id,
-                    revision=plan.replacement.revision,
-                    dispatch_route=self._durable_dispatch_route(
-                        getattr(message, "agent_harness", None)
-                        or getattr(session, "agent_harness", "claude")
-                    ),
-                    app_release_id=message.app_release_id,
-                    worker_contract_version=self._durable_worker_contract(
-                        message.worker_contract_version
-                    ),
-                    now=now,
-                )
-            except (TurnJobError, ValueError, SQLAlchemyError) as error:
-                raise self._durable_admission_error(error) from error
+        try:
+            durable_coordinator.admit(
+                durable_preflight,
+                turn_id=plan.replacement.turn_id,
+                chat_session_id=session.id,
+                hf_user_id=owner.hf_user_id,
+                revision=plan.replacement.revision,
+                dispatch_route=self._durable_dispatch_route(
+                    getattr(message, "agent_harness", None)
+                    or getattr(session, "agent_harness", "claude")
+                ),
+                app_release_id=message.app_release_id,
+                worker_contract_version=self._durable_worker_contract(
+                    message.worker_contract_version
+                ),
+                now=now,
+            )
+        except (TurnJobError, ValueError, SQLAlchemyError) as error:
+            raise self._durable_admission_error(error) from error
         fetchable_urls = tuple(
             self.fetchable_url_seed(
                 session.id,
@@ -2353,7 +2181,7 @@ class ChatSessionService:
         session.projection_bytes += projection_bytes
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         self.db.flush()
         return assistant
 
@@ -2376,6 +2204,32 @@ class ChatSessionService:
         self._settle_executor_reservation(
             admission, outcome="cancelled" if interrupted else "failed"
         )
+        self._project_failure(session, admission, code, interrupted, display_blocks)
+
+    def reject_admitted_turn(
+        self, owner: ChatOwner, admission: TurnAdmission, code: str
+    ) -> None:
+        session = self._owned(owner, admission.session_id, lock=True)
+        if session.active_turn_id != admission.turn_id:
+            return
+        job = ChatLocalTurnLeaseService(self.db, self.settings).fail_unclaimed(
+            admission.turn_id,
+            failure_code=_sanitized_failure_code(code),
+            now=utc_now(),
+        )
+        if job is None:
+            return
+        self._settle_executor_reservation(admission, outcome="failed")
+        self._project_failure(session, admission, code, False, None)
+
+    def _project_failure(
+        self,
+        session: ChatSession,
+        admission: TurnAdmission,
+        code: str,
+        interrupted: bool,
+        display_blocks: list[dict] | None,
+    ) -> None:
         message = self.db.get(ChatMessageRecord, admission.user_message_id)
         if message:
             if self.edits.fail_preparation(session, message, code):
@@ -2394,7 +2248,7 @@ class ChatSessionService:
                 session.projection_bytes += _payload_bytes(validated_blocks)
         session.active_turn_id = None
         session.active_turn_expires_at = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
 
     def _write_durable_terminal(
         self,
@@ -2403,24 +2257,19 @@ class ChatSessionService:
         state: str,
         failure_code: str | None = None,
     ) -> None:
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            return
         if admission.durable_claim is None:
             raise ChatServiceError(
                 "durable_claim_missing",
                 503,
                 "The durable chat turn claim is missing",
             )
-        sanitized_code = failure_code
-        if sanitized_code is not None and not re.fullmatch(
-            r"[a-z0-9][a-z0-9_]{0,63}", sanitized_code
-        ):
-            sanitized_code = "turn_failed"
         ChatLocalTurnLeaseService(self.db, self.settings).write_terminal(
             admission.durable_claim,
             state=state,
-            now=_now(),
-            failure_code=sanitized_code,
+            now=utc_now(),
+            failure_code=(
+                None if failure_code is None else _sanitized_failure_code(failure_code)
+            ),
         )
 
     def _settle_executor_reservation(
@@ -2444,7 +2293,7 @@ class ChatSessionService:
             cost_per_second_microusd=ChatSandboxSpendService(
                 self.db, self.settings
             ).cost_per_second(),
-            now=_now(),
+            now=utc_now(),
         )
 
     def mark_transcript_degraded(
@@ -2498,9 +2347,9 @@ class ChatSessionService:
         session.title_source = "fallback" if fallback else "llm"
         session.title_status = "fallback" if fallback else "complete"
         session.title_model = self.settings.chat_title_model
-        session.title_generated_at = _now()
+        session.title_generated_at = utc_now()
         session.title_generation_id = None
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         return normalized
 
     def cancel_title(
@@ -2511,7 +2360,7 @@ class ChatSessionService:
             return False
         session.title_generation_id = None
         session.title_status = "pending"
-        session.updated_at = _now()
+        session.updated_at = utc_now()
         return True
 
     def delete_session(
@@ -2529,23 +2378,11 @@ class ChatSessionService:
         if (
             session.active_turn_id
             and session.active_turn_expires_at
-            and session.active_turn_expires_at > _now()
+            and session.active_turn_expires_at > utc_now()
         ):
             raise ChatServiceError(
                 "session_busy", 409, "Stop generation before deleting this chat"
             )
-        paper_artifact_ids = list(
-            self.db.scalars(
-                select(ChatArtifact.id).where(
-                    ChatArtifact.session_id == session.id,
-                    ChatArtifact.kind == "latex_paper",
-                )
-            )
-        )
-        if paper_artifact_ids:
-            paper_service = LatexPaperService(self.db, self.settings)
-            for artifact_id in paper_artifact_ids:
-                paper_service.delete_project(owner.hf_user_id, artifact_id)
         if session.sdk_session_id and session.sdk_project_key:
             self.db.execute(
                 delete(ChatSDKTranscriptEntry).where(

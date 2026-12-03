@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 
 from backend.config import Settings
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     assert_chat_sandbox_spend_available,
     chat_sandbox_spend_available,
     chat_sandbox_spend_status,
 )
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
 
 
 class _Session:

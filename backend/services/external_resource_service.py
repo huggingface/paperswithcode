@@ -32,6 +32,7 @@ from datetime import date
 from typing import List, Optional
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.config import get_settings
 from backend.database.paper_merge import find_arxiv_paper_for_title
@@ -39,6 +40,7 @@ from backend.models.papers import Paper
 from backend.services.author_service import get_or_create_author_by_name
 from backend.services.external_paper_pdf_archive_service import (
     archive_new_external_paper_pdf,
+    served_pdf_url,
 )
 from backend.services.external_paper_curation_service import (
     enqueue_external_paper_curation,
@@ -50,7 +52,7 @@ from backend.models.database import (
     Repository as DBRepository,
 )
 from backend.services.hf_artifact_service import sync_explicit_hf_artifact_links
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.exceptions import DatabaseError
 from backend.utils.github_utils import normalize_github_url, parse_github_url
 from backend.utils.hf_utils import (
@@ -231,7 +233,7 @@ class ExternalResourceService:
             if commit:
                 self.db.rollback()
             raise
-        except Exception as exc:
+        except SQLAlchemyError as exc:
             if commit:
                 self.db.rollback()
             logger.exception("Failed to ingest external resource %s", source_url)
@@ -240,12 +242,21 @@ class ExternalResourceService:
             )
 
         if existing is None and commit:
+            conference_url_pdf = (
+                served_pdf_url(source_url)
+                if len(source_url) <= DBPaper.conference_url_pdf.type.length
+                else None
+            )
+            if conference_url_pdf is not None:
+                db_paper.conference_url_pdf = conference_url_pdf
+                self.db.commit()
             settings = get_settings()
             archive_new_external_paper_pdf(
                 paper_id,
                 source_url,
                 bucket_id=settings.paper_markdown_hf_bucket_id,
                 token=settings.hf_token or None,
+                conference_url_pdf=conference_url_pdf,
             )
 
         paper_api = PaperService(self.db).get_paper_by_id(

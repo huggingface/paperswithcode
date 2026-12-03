@@ -20,17 +20,17 @@ from backend.services.embedding_contracts import (
     content_hash,
     sha256_file,
 )
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.services.embedding_retrieval_service import (
     ActiveGeneration,
     EmbeddingRetrievalService,
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_embedding_pipeline import (
+from backend.services.papers.embedding_pipeline import (
     activate_generation,
     bucket_retention_plan,
 )
-from backend.services.paper_service import PaperService
 from backend.services.query_embedding_client import (
     QueryEmbeddingClient,
     QueryEmbeddingContract,
@@ -183,7 +183,7 @@ def test_search_metrics_enforce_expected_top_result():
     ],
 )
 def test_search_mode_dispatch_is_explicit(monkeypatch, mode, method_name):
-    service = PaperService(None)._retrieval_service()
+    service = PaperRetrievalService(None)
     called = []
     for name in (
         "_search_papers_fts",
@@ -204,14 +204,14 @@ def test_search_mode_dispatch_is_explicit(monkeypatch, mode, method_name):
 
 def test_unknown_search_mode_is_rejected():
     with pytest.raises(Exception, match="Unsupported paper search mode"):
-        PaperService(None)._retrieval_service().search_papers("query", mode="unknown")
+        PaperRetrievalService(None).search_papers("query", mode="unknown")
 
 
 @pytest.mark.parametrize(
     "method_name", ["_search_papers_semantic", "_search_papers_hybrid"]
 )
 def test_online_search_modes_fall_back_to_keyword(monkeypatch, method_name):
-    service = PaperService(None)._retrieval_service()
+    service = PaperRetrievalService(None)
     expected = [type("PaperStub", (), {"id": 1})()]
 
     def unavailable(_query, _limit, **_kwargs):

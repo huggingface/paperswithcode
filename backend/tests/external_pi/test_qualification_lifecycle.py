@@ -11,7 +11,7 @@ import pytest
 
 from backend.loadtests import external_pi_fleet_core as fleet_core
 from backend.config import Settings
-from backend.services.chat_external_worker_capacity import external_worker_endpoints
+from backend.services.chat_external_pi.worker_capacity import external_worker_endpoints
 from backend.services.runtime_validation import validate_external_pi_migration_policy
 from deploy import external_pi_qualification_contract as contract
 from deploy import external_pi_qualification_lifecycle as lifecycle

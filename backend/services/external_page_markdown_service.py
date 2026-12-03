@@ -30,7 +30,7 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_canonical_markdown,
 )
 from backend.services.hf_bucket_filesystem import BucketFileSystem
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     paper_markdown_bucket_key,
     paper_markdown_content_key,
     paper_markdown_manifest_key,
@@ -41,6 +41,9 @@ PAGE_MARKDOWN_MAX_BYTES = 2 * 1024 * 1024
 PAGE_MARKDOWN_MIN_CHARS = 2000
 TITLE_WINDOW_CHARS = 4000
 TITLE_MATCH_RATIO = 0.6
+TITLE_HEADING = re.compile(r"#{1,2}\s+(.+)")
+LINK_TARGET = re.compile(r"\]\([^)]*\)|https?://\S+")
+PREAMBLE_PROSE_CHARS = 160
 MAX_ATTEMPTS = 3
 LANDING_PAGE_HOSTS = frozenset(
     {
@@ -173,9 +176,36 @@ def _title_tokens(value: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)) - TITLE_STOP_WORDS
 
 
+def from_title_heading(body: str, title: str) -> str:
+    """Drop site navigation scraped above the heading that names the paper.
+
+    Text above the heading is kept when any line of it reads as prose, since
+    some pages open with an introduction before a heading that repeats the
+    title.
+    """
+    expected = _title_tokens(title)
+    if not expected:
+        return body
+    offset = 0
+    for line in body[:TITLE_WINDOW_CHARS].splitlines(keepends=True):
+        heading = TITLE_HEADING.fullmatch(line.strip())
+        if heading and len(
+            expected & _title_tokens(LINK_TARGET.sub("]", heading.group(1)))
+        ) >= TITLE_MATCH_RATIO * len(expected):
+            preamble = body[:offset].splitlines()
+            if any(
+                len(LINK_TARGET.sub("]", text).strip()) >= PREAMBLE_PROSE_CHARS
+                for text in preamble
+            ):
+                return body
+            return body[offset:]
+        offset += len(line)
+    return body
+
+
 def page_paper_markdown(title: str, source_url: str, page: ScrapedPage) -> str:
     """Build canonical paper Markdown, rejecting pages that are not the paper."""
-    body = page.markdown.replace("\x00", " ").strip()
+    body = from_title_heading(page.markdown.replace("\x00", " ").strip(), title)
     if len(body) < PAGE_MARKDOWN_MIN_CHARS:
         raise ExternalPageMarkdownError("page_too_short")
     expected = _title_tokens(title)

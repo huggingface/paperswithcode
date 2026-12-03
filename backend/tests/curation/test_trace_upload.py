@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from backend.services import curation_trace_service, curation_trace_upload_worker
+from backend.services.curation import (
+    trace_upload_worker as curation_trace_upload_worker,
+)
+from backend.services.curation import traces as curation_trace_service
 
 
 def test_upload_worker_uploads_every_file_under_prefix(tmp_path, monkeypatch):
@@ -138,9 +141,7 @@ def test_upload_trace_objects_times_out(tmp_path, monkeypatch):
 
 def test_upload_worker_module_runs_under_release_interpreter():
     assert curation_trace_service.UPLOAD_WORKER.exists()
-    assert (
-        curation_trace_service.UPLOAD_WORKER.name == "curation_trace_upload_worker.py"
-    )
+    assert curation_trace_service.UPLOAD_WORKER.name == "trace_upload_worker.py"
     assert Path(sys.executable).exists()
 
 

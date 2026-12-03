@@ -13,7 +13,6 @@ DURABLE_EXTERNAL_PI_RUNTIME_CONTRACT = "durable-external-pi-v1"
 
 @dataclass(frozen=True, slots=True)
 class ExternalAdmissionContract:
-    durable_dispatch: bool
     event_journal_schema: bool
     external_supervisor: bool
     ready_worker_registry: bool
@@ -28,7 +27,6 @@ class ExternalAdmissionContract:
 
 def require_external_admission_contract(contract: ExternalAdmissionContract) -> None:
     readiness = (
-        contract.durable_dispatch,
         contract.event_journal_schema,
         contract.external_supervisor,
         contract.ready_worker_registry,

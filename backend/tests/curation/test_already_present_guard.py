@@ -6,7 +6,8 @@ import pytest
 
 from backend.models.curation import ApplyMutationRequest
 from backend.models.database import Evaluation, Metric, TaskDataset
-from backend.services.codex_curation_callback_service import (
+from backend.tests.curation.curation_patches import job_row
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 
@@ -48,7 +49,7 @@ class _Database:
 
 
 def _row():
-    return SimpleNamespace(
+    return job_row(
         kind="add-evals",
         trigger="admin",
         status="running",

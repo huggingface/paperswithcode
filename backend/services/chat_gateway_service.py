@@ -17,9 +17,11 @@ from backend.services.evaluation_service import EvaluationService
 from backend.services.framework_service import FrameworkService
 from backend.services.method_service import MethodService
 from backend.services.organization_service import OrganizationService
-from backend.services.paper_lineage_service import get_paper_lineage
-from backend.services.paper_markdown_service import read_paper_markdown_bounded
-from backend.services.paper_service import PaperService
+from backend.services.papers.lineage import get_paper_lineage
+from backend.services.papers.markdown import read_paper_markdown_bounded
+from backend.services.papers.list_query import PaperListQuery
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 CATALOG_OPERATIONS = frozenset(
@@ -103,7 +105,7 @@ class ChatGatewayService:
         if operation == "search":
             start_date, end_date = _paper_date_range(arguments)
             return _dump(
-                paper.search_papers_page(
+                PaperRetrievalService(self.db).search_papers_page(
                     str(arguments["query"])[:300],
                     max(1, min(int(arguments.get("page", 1)), 100)),
                     max(1, min(int(arguments.get("limit", 10)), 100)),
@@ -139,22 +141,24 @@ class ChatGatewayService:
             start_date, end_date = _paper_date_range(arguments)
             return _dump(
                 paper.get_papers(
-                    page=max(1, min(int(arguments.get("page", 1)), 100)),
-                    page_size=max(1, min(int(arguments.get("page_size", 20)), 100)),
-                    search=arguments.get("search"),
-                    start_date=start_date,
-                    end_date=end_date,
-                    conference=arguments.get("conference"),
-                    authors=arguments.get("authors") or None,
-                    **{
-                        name: arguments[name]
-                        for name in ("task", "method", "organization", "framework")
-                        if arguments.get(name) is not None
-                    },
-                    latest_only=not _boolean(arguments.get("all_versions")),
-                    order_by=arguments.get("order_by", "trending"),
-                    order_dir=arguments.get("order_dir", "desc"),
-                    include_resources=_boolean(arguments.get("include_resources")),
+                    PaperListQuery(
+                        page=max(1, min(int(arguments.get("page", 1)), 100)),
+                        page_size=max(1, min(int(arguments.get("page_size", 20)), 100)),
+                        search=arguments.get("search"),
+                        start_date=start_date,
+                        end_date=end_date,
+                        conference=arguments.get("conference"),
+                        authors=arguments.get("authors") or None,
+                        **{
+                            name: arguments[name]
+                            for name in ("task", "method", "organization", "framework")
+                            if arguments.get(name) is not None
+                        },
+                        latest_only=not _boolean(arguments.get("all_versions")),
+                        order_by=arguments.get("order_by", "trending"),
+                        order_dir=arguments.get("order_dir", "desc"),
+                        include_resources=_boolean(arguments.get("include_resources")),
+                    )
                 )
             )
         if operation == "paper_recent":
@@ -166,17 +170,19 @@ class ChatGatewayService:
         if operation == "paper_trending":
             return _dump(
                 paper.get_papers(
-                    page=1,
-                    page_size=max(1, min(int(arguments.get("limit", 20)), 100)),
-                    latest_only=True,
-                    order_by="trending",
-                    order_dir="desc",
-                    time_window="all_time",
+                    PaperListQuery(
+                        page=1,
+                        page_size=max(1, min(int(arguments.get("limit", 20)), 100)),
+                        latest_only=True,
+                        order_by="trending",
+                        order_dir="desc",
+                        time_window="all_time",
+                    )
                 )
             )
         if operation == "paper_related":
             return _dump(
-                paper.get_related_papers(
+                PaperRetrievalService(self.db).get_related_papers(
                     str(arguments["paper"])[:200],
                     max(1, min(int(arguments.get("limit", 4)), 20)),
                 )

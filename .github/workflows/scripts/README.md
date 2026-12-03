@@ -29,13 +29,14 @@ Generated from `deploy/cron_schedules.py`; update this table when you change it.
 | `pwc-cron-paper-markdown-backfill.timer` | `*-*-* *:17:00` | `paper_markdown_backfill --execute --confirm`<br>`paper_markdown_backfill --full --execute --confirm` | `.github/workflows/scripts/hourly/backfill_paper_markdown.py` |
 | `pwc-cron-paper-markdown-fresh.timer` | `*-*-* *:00/5:00` | `paper_markdown_backfill --lane fresh --execute --confirm` | `.github/workflows/scripts/hourly/backfill_paper_markdown.py` (papers indexed in the last 24 h; two 10-paper slots and its own lock; the hourly live lane skips that window) |
 | `pwc-cron-enqueue-hf-daily-paper-curation.timer` | `*-*-* *:27:00` | `enqueue_hf_daily_paper_curation` | `backend/scripts/enqueue_hf_daily_paper_curation.py` |
+| `pwc-cron-queue-thumbnail-artwork.timer` | `*-*-* 07:05:00` | `enqueue_hf_daily_paper_curation --queue-thumbnail-artwork` | `backend/scripts/enqueue_hf_daily_paper_curation.py` |
 | `pwc-cron-enqueue-hf-trending-model-curation.timer` | `*-*-* *:42:00` | `enqueue_hf_trending_model_curation` | `backend/scripts/enqueue_hf_trending_model_curation.py` |
 | `pwc-cron-enqueue-benchmark-gap-review.timer` | `*-*-* 06:35:00` | `enqueue_benchmark_gap_review` | `backend/scripts/enqueue_benchmark_gap_review.py` |
 | `pwc-cron-scan-model-releases.timer` | `*-*-* 01/3:48:00` | `scan_model_releases` | `backend/scripts/scan_model_releases.py` |
 | `pwc-cron-sweep-conference-deadlines.timer` | `Sun *-*-* 02:35:00` | `sweep_conference_deadlines` | `backend/scripts/sweep_conference_deadlines.py` |
+| `pwc-cron-merge-duplicate-authors.timer` | `*-*-* 06:05:00` | `merge_duplicate_authors` | `backend/scripts/merge_duplicate_authors.py` |
 | `pwc-cron-link-google-scholar-profiles.timer` | `Wed *-*-* 05:20:00` | `link_google_scholar_profiles` | `backend/scripts/link_google_scholar_profiles.py` |
 | `pwc-cron-refresh-conference-deadlines.timer` | `*-*-* 07:40:00`<br>`*-*-* 19:40:00` | `refresh_conference_deadlines` | `backend/scripts/refresh_conference_deadlines.py` |
-| `pwc-cron-discover-x-threads.timer` | `*-*-* 08,20:22:00` | `discover_x_threads` | `backend/scripts/discover_x_threads.py` |
 | `pwc-cron-refresh-x-post-likes.timer` | `*-*-* *:35:00` | `refresh_x_post_likes` | `backend/scripts/refresh_x_post_likes.py` |
 | `pwc-cron-warm-paper-suggested-questions.timer` | `*-*-* *:33:00` | `warm_paper_suggested_questions` | `backend/scripts/warm_paper_suggested_questions.py` |
 | `pwc-cron-sync-3d-arena.timer` | `*-*-* *:05:00` | `sync_3d_arena` | `.github/workflows/scripts/hourly/sync_3d_arena.py` |
@@ -53,6 +54,7 @@ Generated from `deploy/cron_schedules.py`; update this table when you change it.
 | `pwc-cron-sync-swe-marathon.timer` | `*-*-* *:26:00` | `sync_swe_marathon` | `.github/workflows/scripts/hourly/sync_swe_marathon.py` |
 | `pwc-cron-sync-jevbench.timer` | `*-*-* *:37:00` | `sync_jevbench` | `.github/workflows/scripts/hourly/sync_jevbench.py` |
 | `pwc-cron-sync-sle.timer` | `*-*-* *:41:00` | `sync_sle` | `.github/workflows/scripts/hourly/sync_sle.py` |
+| `pwc-cron-sync-hfe.timer` | `*-*-* *:57:00` | `sync_hfe` | `.github/workflows/scripts/hourly/sync_hfe.py` |
 | `pwc-cron-sync-rsi-exam.timer` | `*-*-* *:49:00` | `sync_rsi_exam` | `.github/workflows/scripts/hourly/sync_rsi_exam.py` |
 | `pwc-cron-sync-frontier-rsi.timer` | `*-*-* *:19:00` | `sync_frontier_rsi` | `.github/workflows/scripts/hourly/sync_frontier_rsi.py` |
 | `pwc-cron-sync-rsi-inference.timer` | `*-*-* *:29:00` | `sync_rsi_inference` | `.github/workflows/scripts/hourly/sync_rsi_inference.py` |
@@ -88,6 +90,7 @@ Generated from `deploy/cron_schedules.py`; update this table when you change it.
 | `pwc-cron-link-methods-by-references.timer` | `Sun *-*-* 04:00:00` | `link_methods_by_references` | `.github/workflows/scripts/weekly/link_methods_by_references.py` |
 | `pwc-cron-link-papers-by-task-keywords.timer` | `Sun *-*-* 05:00:00` | `link_papers_by_task_keywords` | `.github/workflows/scripts/weekly/link_papers_by_task_keywords.py` |
 | `pwc-cron-preload-thumbnails-visible.timer` | `*-*-* 00/3:00:00` | `preload_thumbnails --priority visible --citation-top 1000 --trending-top 500 --newest-top 300 --per-task 20 --per-method 20 --limit 10000 --missing-only --trust-local-cache --max-runtime-seconds 6000` | `.github/workflows/scripts/daily/preload_thumbnails.py` |
+| `pwc-cron-preload-thumbnails-trending.timer` | `*-*-* *:50:00` | `preload_thumbnails --priority trending --limit 50 --missing-only --trust-local-cache --max-runtime-seconds 1800` | `.github/workflows/scripts/daily/preload_thumbnails.py` |
 | `pwc-cron-preload-thumbnails-task-top.timer` | `*-*-* 04:00:00` | `preload_thumbnails --priority task-top --per-task 50 --missing-only --trust-local-cache --max-runtime-seconds 6000` | `.github/workflows/scripts/daily/preload_thumbnails.py` |
 | `pwc-cron-preload-thumbnails-method-top.timer` | `*-*-* 04:15:00` | `preload_thumbnails --priority method-top --per-method 50 --missing-only --trust-local-cache --max-runtime-seconds 6000` | `.github/workflows/scripts/daily/preload_thumbnails.py` |
 | `pwc-cron-preload-thumbnails-recent.timer` | `*-*-* 04:30:00` | `preload_thumbnails --priority recent --recent-days 30 --limit 500 --max-runtime-seconds 6000` | `.github/workflows/scripts/daily/preload_thumbnails.py` |
@@ -212,8 +215,12 @@ uv run --env-file backend/keys.env python -m backend.scripts.refresh_x_post_like
 ```
 
 `discover_x_threads.py` finds X posts in which authors introduce recent
-papers and links them to the paper page's "X threads" card. Twice a day it
-takes up to 40 arXiv papers from the last 10 days that are trending or featured
+papers and links them to the paper page's "X threads" card. It is no longer
+scheduled (retired 2026-11-30 because its searches used up the prepaid X API
+credits; see ADR 0013), so it runs only by hand, and every search is billed.
+Paper threads now come from Grok Bot searches imported from a Drive sheet;
+see `deploy/sheet-routines/README.md`.
+Each run takes up to 40 arXiv papers from the last 10 days that are trending or featured
 on Hugging Face daily papers and have no X threads, and runs one X API v2
 recent search per paper over links to the paper (the arXiv ID in any URL,
 project page, official repositories), its short method name, and its title.
@@ -222,8 +229,7 @@ last name in the handle) or from a business-verified account of one of the
 paper's linked organizations are kept; outside accounts never are (at most two
 per paper, most liked first). Each paper is searched at most
 three times, at least 20 hours apart, tracked in `paper_x_thread_scans`. The
-job needs `X_API_BEARER_TOKEN` in `production-cron.env` and exits 0 without
-it. It is report-only, storing matches on the scan row, unless
+job needs `X_API_BEARER_TOKEN` and exits 0 without it. It is report-only, storing matches on the scan row, unless
 `PWC_X_THREAD_DISCOVERY_APPLY=true`, which links matches through the audited
 `x_threads` curation section as actor `x-thread-discovery`. Before linking,
 each match is reviewed by gpt-5.6-sol (`PWC_OPENAI_API_KEY`, from
@@ -245,7 +251,7 @@ publication. X allows 300 archive searches per 15 minutes, so run batches of
 at most 200 papers at least 15 minutes apart:
 
 ```bash
-sudo pwc-cron discover_x_threads --backfill-days 180 --max-papers 200
+uv run --env-file backend/keys.env python -m backend.scripts.discover_x_threads --backfill-days 180 --max-papers 200
 ```
 
 `--review-linked-since YYYY-MM-DD` re-reviews threads the job linked since that
@@ -253,7 +259,7 @@ date (hand-curated threads are never touched) and, in apply mode, unlinks the
 ones the reviewer rejects:
 
 ```bash
-sudo pwc-cron discover_x_threads --review-linked-since 2026-10-12
+uv run --env-file backend/keys.env python -m backend.scripts.discover_x_threads --review-linked-since 2026-10-12
 ```
 
 `enqueue_benchmark_gap_review.py` turns benchmark gaps that scheduled add-evals
@@ -307,7 +313,7 @@ and a chart card as base64 PNG (or a page to screenshot): new SOTAs and new
 best open models on leaderboards with at least 5 entries, "What is X?"
 explainers for fast-rising methods, a weekly league of the labs holding the
 most first places, and the weekly and monthly trending roundups (see
-`backend/services/x_post_candidates.py`). Posted subjects go to
+`backend/services/x_social/post_candidates.py`). Posted subjects go to
 `x_insight_posts`, so none is offered twice. Preview the candidates with:
 
 ```bash
@@ -324,7 +330,7 @@ arXiv papers from the last 14 days that have a TL;DR and were never posted,
 and keeps those with a clear SOTA (first on a Papers with Code leaderboard with
 at least 5 entries, ahead of every other paper's best by at least 1%) or a
 well-known lab whose official X account is known (`NOTABLE_X_HANDLES` in
-`backend/services/x_trending_post_service.py`, each handle checked on the X
+`backend/services/x_social/trending_posts.py`, each handle checked on the X
 API; labs mapped to None need a reviewed thread posted by the lab or the
 single X link on its Hugging Face page). Papers with both go first. A SOTA post
 reads "Congrats @lab: <model> is SOTA on <benchmark>!" and the score against
@@ -415,7 +421,7 @@ pages for papers that still have `urls_extracted = false`. It is unscheduled
 `import_hf_daily_papers.py` runs hourly, imports the current day's Hugging Face
 papers that are not yet in the database, and auto-tags tasks/methods using
 keyword matching. New papers get a feed-style TL;DR from `gpt-6-luna`
-(`backend/services/paper_tldr_service.py`, needs `PWC_OPENAI_API_KEY`); if that
+(`backend/services/papers/tldr.py`, needs `PWC_OPENAI_API_KEY`); if that
 key is missing or the call fails, the Hugging Face `ai_summary` is stored instead.
 Each run also fills a TL;DR for up to 50 latest-version papers that have an
 abstract but no TL;DR, which covers papers added through the admin API, the
@@ -501,10 +507,10 @@ Analysis evaluation pages, as `sync_terminal_bench_science.py` does for
 Terminal-Bench-Science 0.1 (mini-SWE-agent rows beside the vendors' own runs) (the model records embedded in the server-rendered
 Next.js data, not the rate-limited Data API; CritPt rows that the model's own
 release already reports are kept and the rerun excluded). Each parses its official leaderboard in
-`backend/services/carbon_board_syncs.py` (failing on any layout change or an
+`backend/services/leaderboard_sync/boards.py` (failing on any layout change or an
 implausible row count) and hands the rows to the shared single-metric engine in
-`backend/services/live_leaderboard_sync.py`. Upstream names map to reviewed
-identities in `backend/services/carbon_board_identities.py`; other names are
+`backend/services/leaderboard_sync/engine.py`. Upstream names map to reviewed
+identities in `backend/services/leaderboard_sync/board_identities.py`; other names are
 auto-matched or handed to the release radar, and a board's `excluded` names
 (partial runs, non-standard setups) are skipped. The engine keeps one row per
 catalog model and harness (the best upstream setting); the three Artificial
@@ -575,6 +581,19 @@ site marks with a status ("in progress") is skipped, and so is that model's
 composite. The job fails when an assessment metric changes, the composite stops
 averaging exactly the six current assessments, or the board lists fewer than 3
 or more than 60 models. End-to-end research (0 for every model) has no board.
+
+`sync_hfe.py` keeps the Family Pass^4 board of the `humanitys-first-exam-hfe`
+benchmark on task `reasoning` equal to the official Kaggle HFE leaderboard
+(https://www.kaggle.com/benchmarks/deepmind/hfe/leaderboard). The page renders
+in the browser, so the job calls Kaggle's documented
+`benchmarks.BenchmarksApiService/GetBenchmarkLeaderboard` API with the
+cron-only `KAGGLE_API_TOKEN`. Each model configuration's family pass^4 (0–1)
+is stored as a percentage with one decimal; the configuration (reasoning
+effort) and 95% CI go in the methodology. The Pass@1 board stays the paper's
+Table 4 and is not touched. The job fails when a row leaves task version 1,
+reports other tasks than `(Overall)` and `Family pass^4`, is not a model
+configuration, lists a model twice, or the board falls outside 10–100 rows.
+Models without a catalog paper become release-radar signals.
 
 `sync_rsi_exam.py` keeps the `rsi-exam` benchmark on task `auto-research`
 equal to the Full board on https://rsi-exam.ai/ (all 88 tasks): every model's
@@ -682,7 +701,7 @@ content-changed latest papers to the protected TEI endpoint. It validates and
 upserts normalized vectors into the active generation in bounded batches. The
 production environment supplies the endpoint URL and `PWC_HF_TOKEN`.
 
-A job that sets `failure_alert_after` in `backend/services/cron_registry.py`
+A job that sets `failure_alert_after` in `backend/services/cron/registry.py`
 shows a failure alert on the admin CRON dashboard, and is listed under its
 critical issues, once that many consecutive launcher exits failed.
 `refresh_paper_embeddings` opts in after 3 failures. The threshold counts exits
@@ -760,9 +779,16 @@ Python jobs. It does not schedule jobs itself.
 4. Add a `TimerSpec` to `deploy/cron_schedules.py`, run
    `python deploy/generate_cron_units.py`, and commit the generated units.
    Add a row to the timer table above.
-5. Optionally add a `workflow_dispatch` `.github/workflows/cron-*.yml` recovery
+5. Register it for the admin dashboard in `backend/services/cron/jobs.py`, or
+   with `_sync(...)` in `backend/services/cron/leaderboard_jobs.py` for a
+   leaderboard sync. Unset fields follow the id: log `<id>`, lock
+   `cron-locks/<id>.lock`. Schedule policies and timer/service pairs come
+   from the job's `TimerSpec` entries; do not declare them again. Put
+   its durable-data SQL in `backend/services/cron/freshness_queries.py` (or
+   `leaderboard_freshness_queries.py`) under the job id.
+6. Optionally add a `workflow_dispatch` `.github/workflows/cron-*.yml` recovery
    workflow.
-6. After the merged commit is deployed, install the deploy tooling from that
+7. After the merged commit is deployed, install the deploy tooling from that
    commit and run `sudo systemctl enable --now pwc-cron-<job>.timer` once;
    installing units does not enable a new timer
    ([host timer scheduling](../../../docs/operations.md#host-timer-scheduling)).

@@ -1,6 +1,7 @@
 """Validation and ownership tests for the ARC Prize leaderboard sync."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import BigInteger, create_engine
@@ -20,23 +21,27 @@ from backend.models.database import (
     ModelReleaseSignal,
     Paper,
     PaperHfArtifact,
+    PaperTask,
     Task,
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.arc_prize_sync_service import (
+from backend.services.leaderboard_sync.arc_prize import (
     ARC_PRIZE_SOURCE_URL,
+    BOARDS,
     LEGACY_METHODOLOGY_PREFIX,
-    MANAGED_METHODOLOGY_PREFIX,
     VERSION_CONFIGS,
     ArcPrizeEntry,
     ArcPrizeSnapshot,
-    ArcPrizeSyncService,
     VersionConfig,
     _entry_identity,
     _model_name,
+    leaderboard_board,
     parse_arc_prize_leaderboard,
 )
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
 
@@ -64,6 +69,7 @@ def _session() -> Session:
             TaskDataset.__table__,
             TaskDatasetMetric.__table__,
             Evaluation.__table__,
+            PaperTask.__table__,
             HfArtifact.__table__,
             PaperHfArtifact.__table__,
             ModelRelease.__table__,
@@ -282,97 +288,6 @@ def test_reviewed_model_groups_resolve_to_release_papers(group, identity_key):
     assert (identity.key if identity else None) == identity_key
 
 
-def test_sync_adopts_legacy_preserves_stronger_manual_and_deletes_only_managed():
-    session = _session()
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=1,
-                task_id=21,
-                dataset_id=67,
-                model_name="Legacy Fable",
-                methodology=f"{LEGACY_METHODOLOGY_PREFIX}: old",
-                metrics={"Accuracy": 80},
-                best_metric="Accuracy",
-                source_url=ARC_PRIZE_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=2,
-                task_id=21,
-                dataset_id=68,
-                model_name="Verified Kimi",
-                methodology="Human curated stronger result",
-                metrics={"Accuracy": 55},
-                best_metric="Accuracy",
-                source_url=ARC_PRIZE_SOURCE_URL,
-                external=True,
-            ),
-            Evaluation(
-                paper_id=1,
-                task_id=21,
-                dataset_id=68,
-                model_name="Stale managed row",
-                methodology=(
-                    f"{MANAGED_METHODOLOGY_PREFIX} "
-                    "identity=source:https://www.anthropic.com/news/claude-fable-5-mythos-5; old"
-                ),
-                metrics={"Accuracy": 20},
-                best_metric="Accuracy",
-                source_url=ARC_PRIZE_SOURCE_URL,
-                external=True,
-            ),
-        ]
-    )
-    session.commit()
-    snapshots = [
-        _snapshot(
-            "v1",
-            [
-                _entry(
-                    "v1", "fable-high", "anthropic-claude-fable-5", "Fable High", 90
-                ),
-                _entry("v1", "fable-low", "anthropic-claude-fable-5", "Fable Low", 70),
-            ],
-        ),
-        _snapshot(
-            "v2",
-            [_entry("v2", "kimi", "moonshot-kimi-k3", "Kimi K3", 50)],
-        ),
-        _snapshot(
-            "v3",
-            [_entry("v3", "fable-v3", "anthropic-claude-fable-5", "Fable V3", 10)],
-        ),
-    ]
-
-    stats = ArcPrizeSyncService(session).sync(
-        snapshots, fetched_at=datetime(2026, 8, 17, 10, 0, tzinfo=UTC)
-    )
-
-    assert stats.fetched == 4
-    assert stats.selected == 3
-    assert stats.adopted == 1
-    assert stats.created == 1
-    assert stats.suppressed == 1
-    assert stats.deleted == 1
-    rows = session.query(Evaluation).all()
-    assert len(rows) == 3
-    fable_v1 = next(row for row in rows if row.dataset_id == 67)
-    assert fable_v1.model_name == "Fable High"
-    assert fable_v1.metrics == {"Accuracy": 90}
-    assert fable_v1.harness is None
-    assert fable_v1.methodology.startswith(MANAGED_METHODOLOGY_PREFIX)
-    assert (
-        next(row for row in rows if row.dataset_id == 68).model_name == "Verified Kimi"
-    )
-
-    second = ArcPrizeSyncService(session).sync(snapshots)
-    assert second.created == 0
-    assert second.updated == 2
-    assert second.suppressed == 1
-    assert session.query(Evaluation).count() == 3
-
-
 def _model_entry(
     version: str,
     model_id: str,
@@ -431,6 +346,169 @@ def test_only_single_model_rows_are_routed_under_their_model_name(entry, model_n
     assert _model_name(entry) == model_name
 
 
+MANAGED_PREFIX = managed_methodology_prefix("ARC Prize")
+FABLE = "https://www.anthropic.com/news/claude-fable-5-mythos-5"
+
+
+def _sync(session, snapshots, *, commit: bool = True) -> dict:
+    results = {}
+    for snapshot in snapshots:
+        board, entries = leaderboard_board(snapshot)
+        results[snapshot.version] = LiveLeaderboardSyncService(
+            session, replace(board, min_selected=0)
+        ).sync(entries, commit=commit)
+    return results
+
+
+def _row(paper_id: int, dataset_id: int, name: str, methodology: str, value):
+    return Evaluation(
+        paper_id=paper_id,
+        task_id=21,
+        dataset_id=dataset_id,
+        model_name=name,
+        methodology=methodology,
+        metrics={"Accuracy": value},
+        best_metric="Accuracy",
+        source_url=ARC_PRIZE_SOURCE_URL,
+        external=True,
+    )
+
+
+def _legacy_managed(paper_id: int, dataset_id: int, name: str, model_id: str, value):
+    return _row(
+        paper_id,
+        dataset_id,
+        name,
+        f"{MANAGED_PREFIX} identity=source:{FABLE}; version=v2; "
+        f"upstream_model_id={model_id}; generated=2026-08-01T00:00:00+00:00; "
+        "fetched=2026-08-01T00:00:00+00:00. Strongest mapped configuration for "
+        "this release.",
+        value,
+    )
+
+
+def test_one_row_per_release_adopts_legacy_and_yields_to_stronger_hand_rows():
+    session = _session()
+    legacy = _row(1, 67, "Legacy Fable", f"{LEGACY_METHODOLOGY_PREFIX}: old", 80)
+    session.add_all(
+        [
+            legacy,
+            _row(2, 68, "Verified Kimi", "Human curated stronger result", 55),
+            _legacy_managed(1, 68, "Stale managed row", "fable-old", 20),
+        ]
+    )
+    session.commit()
+    legacy_id = legacy.id
+    snapshots = [
+        _snapshot(
+            "v1",
+            [
+                _entry(
+                    "v1", "fable-high", "anthropic-claude-fable-5", "Fable High", 90
+                ),
+                _entry("v1", "fable-low", "anthropic-claude-fable-5", "Fable Low", 70),
+            ],
+        ),
+        _snapshot("v2", [_entry("v2", "kimi", "moonshot-kimi-k3", "Kimi K3", 50)]),
+        _snapshot(
+            "v3",
+            [_entry("v3", "fable-v3", "anthropic-claude-fable-5", "Fable V3", 10)],
+        ),
+    ]
+
+    stats = _sync(session, snapshots)
+
+    assert (stats["v1"].adopted, stats["v1"].matched) == (1, 1)
+    assert stats["v2"].suppressed == ["Kimi K3"]
+    assert stats["v2"].deleted == ["Stale managed row"]
+    assert stats["v3"].created == 1
+    rows = {row.dataset_id: row for row in session.query(Evaluation).all()}
+    assert set(rows) == {67, 68, 1631}
+    fable_v1 = rows[67]
+    assert (fable_v1.id, fable_v1.model_name, fable_v1.metrics) == (
+        legacy_id,
+        "Fable High",
+        {"Accuracy": 90.0},
+    )
+    assert fable_v1.methodology.startswith(MANAGED_PREFIX)
+    assert "Legacy" not in fable_v1.methodology
+    assert fable_v1.source_url == "https://arcprize.org/results/fable-high"
+    assert fable_v1.evaluated_on == date(2026, 8, 13)
+    assert rows[68].model_name == "Verified Kimi"
+    assert rows[1631].metrics == {"RHAE": 10.0}
+
+    second = _sync(session, snapshots)
+    assert [(s.created, s.changed, s.deleted) for s in second.values()] == [
+        (0, 0, []),
+        (0, 0, []),
+        (0, 0, []),
+    ]
+
+
+def test_a_stronger_legacy_row_is_kept_and_a_new_best_config_renames_the_row():
+    session = _session()
+    session.add(_row(1, 67, "Legacy Fable", f"{LEGACY_METHODOLOGY_PREFIX}: old", 95))
+    session.add(_legacy_managed(1, 68, "Fable Low", "fable-low", 30))
+    session.commit()
+    managed_id = session.query(Evaluation).filter_by(dataset_id=68).one().id
+    snapshots = [
+        _snapshot(
+            "v1",
+            [_entry("v1", "fable-high", "anthropic-claude-fable-5", "Fable High", 90)],
+        ),
+        _snapshot(
+            "v2",
+            [
+                _entry("v2", "fable-low", "anthropic-claude-fable-5", "Fable Low", 30),
+                _entry("v2", "fable-max", "anthropic-claude-fable-5", "Fable Max", 45),
+            ],
+        ),
+        _snapshot("v3", []),
+    ]
+
+    stats = _sync(session, snapshots)
+
+    assert stats["v1"].suppressed == ["Fable High"]
+    legacy = session.query(Evaluation).filter_by(dataset_id=67).one()
+    assert (legacy.model_name, legacy.metrics) == ("Legacy Fable", {"Accuracy": 95})
+    assert stats["v2"].renamed == 1
+    row = session.query(Evaluation).filter_by(dataset_id=68).one()
+    assert (row.id, row.model_name, row.metrics) == (
+        managed_id,
+        "Fable Max",
+        {"Accuracy": 45.0},
+    )
+
+
+def test_a_stronger_hand_row_retires_the_managed_row_and_missing_papers_keep_theirs():
+    session = _session()
+    snapshots = [
+        _snapshot(
+            "v1",
+            [
+                _entry(
+                    "v1", "fable-high", "anthropic-claude-fable-5", "Fable High", 60
+                ),
+                _entry("v1", "kimi", "moonshot-kimi-k3", "Kimi K3", 40),
+            ],
+        ),
+        _snapshot("v2", []),
+        _snapshot("v3", []),
+    ]
+    _sync(session, snapshots)
+    assert session.query(Evaluation).count() == 2
+    session.add(_row(1, 67, "Fable (paper table)", "Human curated", 60))
+    session.get(Paper, 2).is_latest_version = False
+    session.commit()
+
+    stats = _sync(session, snapshots)["v1"]
+
+    assert stats.suppressed == ["Fable High"]
+    assert stats.missing_papers == ["Kimi K3"]
+    names = {row.model_name for row in session.query(Evaluation).all()}
+    assert names == {"Fable (paper table)", "Kimi K3"}
+
+
 def test_unknown_models_match_announcements_or_become_radar_signals():
     session = _session()
     session.add(
@@ -483,28 +561,58 @@ def test_unknown_models_match_announcements_or_become_radar_signals():
         _snapshot("v3", []),
     ]
 
-    stats = ArcPrizeSyncService(session).sync(snapshots)
+    stats = _sync(session, snapshots)
 
-    assert stats.auto_matched == ["Claude Haiku 4.5"]
-    assert stats.to_dict()["auto_matched"] == ["Claude Haiku 4.5"]
-    assert stats.unmatched_model_families == [
-        "gpt-6-sol-high-provider-adapter-group",
-        "jeremy-group",
-        "nemotron-high-group",
+    v1 = stats["v1"]
+    assert v1.auto_matched == [
+        "Claude Haiku 4.5 (Thinking 16K)",
+        "Claude Haiku 4.5 (Thinking 1K)",
     ]
+    assert v1.unreviewed == ["Nemotron 3.5 Super VL (High)"]
+    assert (v1.excluded, stats["v2"].excluded) == (1, 1)
     row = session.query(Evaluation).one()
     assert (row.paper_id, row.dataset_id) == (3, 67)
-    assert row.model_name == "Claude Haiku 4.5 (Thinking 16K)"
-    assert row.metrics == {"Accuracy": 40}
-    assert row.methodology.startswith(
-        f"{MANAGED_METHODOLOGY_PREFIX} "
-        "identity=source:https://www.anthropic.com/news/claude-haiku-4-5;"
+    assert (row.model_name, row.metrics) == (
+        "Claude Haiku 4.5 (Thinking 16K)",
+        {"Accuracy": 40.0},
     )
+    assert session.query(PaperTask).filter_by(paper_id=3, task_id=21).count() == 1
     signal = session.query(ModelReleaseSignal).one()
     assert (signal.lab, signal.model_name) == ("NVIDIA", "Nemotron 3.5 Super VL")
 
-    second = ArcPrizeSyncService(session).sync(snapshots)
-
-    assert (second.created, second.updated, second.deleted) == (0, 1, 0)
-    assert session.query(Evaluation).count() == 1
+    second = _sync(session, snapshots)["v1"]
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
     assert session.query(ModelReleaseSignal).one().sightings == 2
+
+
+def test_boards_are_registered_for_all_three_versions():
+    sync = BOARD_SYNCS["sync_arc_prize"]
+    assert [board.dataset_slug for board in sync.boards] == [
+        config.dataset_slug for config in VERSION_CONFIGS.values()
+    ]
+    assert all(
+        board.row_per_paper and board.yield_to_unmanaged for board in BOARDS.values()
+    )
+
+
+def test_the_review_floor_counts_releases_not_configurations():
+    session = _session()
+    snapshot = _snapshot(
+        "v3",
+        [
+            _entry(
+                "v3",
+                f"fable-{effort}",
+                "anthropic-claude-fable-5",
+                f"Fable {effort}",
+                10,
+            )
+            for effort in ("low", "medium", "high")
+        ],
+    )
+    board, entries = leaderboard_board(snapshot)
+
+    with pytest.raises(RuntimeError, match="only 1 reviewed models"):
+        LiveLeaderboardSyncService(session, replace(board, min_selected=3)).sync(
+            entries
+        )

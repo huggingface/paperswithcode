@@ -39,6 +39,7 @@ from backend.models.research import (
     ResearchFeedEntry,
 )
 from backend.models.database.research import ResearchTopic, ResearchTopicFollow
+from backend.services.papers.filters import PaperFilters
 from backend.services.benchmark_trend_service import BenchmarkTrendService
 from backend.services.organization_service import OrganizationService
 from backend.services.public_topic_service import (
@@ -719,7 +720,7 @@ def feed_entries(
     ``added_after`` lists exactly the papers ``new_paper_count`` counts, newest first,
     in place of the publication-date window.
     """
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     if added_after is not None:
         cutoff, until = new_paper_cutoff(now, added_after), now.date()
@@ -755,11 +756,9 @@ def feed_entries(
     elif topic_only:
         matched_ids = matched_ids.where(matches.c.kind == "topic")
     service = PaperService(db)
-    query = db.query(DBPaper).filter(DBPaper.id.in_(matched_ids))
-    if has_code:
-        query = service.apply_has_code_filter(query)
-    if has_hf_artifacts:
-        query = service.apply_has_hf_artifacts_filter(query)
+    query = PaperFilters(
+        latest_only=False, has_code=has_code, has_hf_artifacts=has_hf_artifacts
+    ).apply(db.query(DBPaper).filter(DBPaper.id.in_(matched_ids)))
     if added_after is not None:
         query = query.filter(DBPaper.created_at > added_after).order_by(
             DBPaper.created_at.desc(), DBPaper.id.desc()
@@ -776,7 +775,7 @@ def feed_entries(
         )
     }
     added_at = {str(row.id): row.created_at for row in rows}
-    papers = service.hydrate_cards(rows, include_resources=True)
+    papers = service.presenter.hydrate_cards(rows, include_resources=True)
     return [
         ResearchFeedEntry(
             **entries[

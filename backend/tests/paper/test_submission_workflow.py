@@ -13,11 +13,11 @@ from starlette.requests import Request
 from backend.models.papers import Paper
 from backend.routers import papers as papers_router
 from backend.routers.papers import PaperSubmitRequest, PaperSubmitResponse
-from backend.services import paper_ingestion_service as ingestion_module
-from backend.services import paper_submission_service as submission_module
-from backend.services.paper_ingestion_service import PaperIngestionError
-from backend.services.paper_version_refresh_service import ArxivPaperRefreshResult
-from backend.services.pending_edit_errors import (
+from backend.services.papers import ingestion as ingestion_module
+from backend.services.papers import submissions as submission_module
+from backend.services.papers.ingestion import PaperIngestionError
+from backend.services.papers.version_refresh import ArxivPaperRefreshResult
+from backend.services.pending_edits.errors import (
     PendingEditError,
     SubmissionRateLimitError,
     SubmissionSuspendedError,

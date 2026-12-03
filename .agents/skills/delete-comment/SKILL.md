@@ -24,8 +24,8 @@ whatever it leaves stays in the baseline for the next pass.
    - Keep chat-related files in a separate PR: chat changes need explicit
      authorization to merge and deploy. That is more than paths containing
      `chat`: dictation, external Pi, persistent-executor loadtests, durable
-     qualification, OpenRouter user budget, runtime validation, LaTeX papers,
-     deployment lifecycle, and `backend/main.py` count too.
+     qualification, OpenRouter user budget, runtime validation, deployment
+     lifecycle, and `backend/main.py` count too.
    - Leave byte-hashed files alone unless the pass ships with the release they
      feed: `backend/chat_sandbox_worker/` (hashed by `contract.py` and
      `executor_release_manifest.py`) and every `PROMPT_INPUTS` path in

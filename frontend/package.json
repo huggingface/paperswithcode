@@ -13,12 +13,6 @@
     "test": "vitest"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.11.0",
-    "@codemirror/language": "^6.12.4",
-    "@codemirror/legacy-modes": "^6.5.3",
-    "@codemirror/search": "^6.7.1",
-    "@codemirror/state": "^6.7.1",
-    "@codemirror/view": "^6.43.9",
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@posthog/react": "^1.10.4",

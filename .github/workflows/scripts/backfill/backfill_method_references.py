@@ -13,7 +13,7 @@ from backend.database.connection import db_manager
 from backend.database.methods_setup.link_papers_by_source_citations import (
     SemanticScholarClient,
 )
-from backend.services.cron_token_probe import probe_cron_token
+from backend.services.cron.token_probe import probe_cron_token
 from backend.services.method_backfill_service import run_reference_backfill
 from backend.services.openalex_reference_service import OpenAlexReferenceClient
 

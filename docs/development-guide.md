@@ -48,7 +48,6 @@ services during routine development; nginx serves each environment's
   | Chat title generation and its budget | `uv run pytest backend/tests/chat_title -q` |
   | Hosted MCP: research catalog, deployment, nginx contract | `uv run pytest backend/tests/mcp -q` |
   | Curation: autonomous operations, Codex jobs, submissions | `uv run pytest backend/tests/curation -q` |
-  | Private LaTeX papers: authoring, compiler, qualification | `uv run pytest backend/tests/latex_papers -q` |
   | Paper edits and pending edits | `uv run pytest backend/tests/paper_edits -q` |
   | Deployment, releases, nginx, host environment | `uv run pytest backend/tests/deployment -q` |
   | Papers: feeds, search, Markdown pipeline, arXiv/PDF ingestion, thumbnails, SEO | `uv run pytest backend/tests/paper -q` |

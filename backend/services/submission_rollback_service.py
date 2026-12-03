@@ -7,7 +7,7 @@ from backend.services.catalog_mutation_service import (
     CatalogMutationService,
     canonical_hash,
 )
-from backend.services.pending_edit_snapshots import (
+from backend.services.pending_edits.snapshots import (
     CREATED_ENTITY_MODELS,
     PendingEditSnapshotService,
 )

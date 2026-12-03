@@ -36,8 +36,8 @@ from backend.services.abstract_mention_service import (
     load_catalog_entities,
     tokenize,
 )
-from backend.services.codex_add_evals_service import NEW_BENCHMARK_POLICY_PREFIX
-from backend.services.paper_markdown_service import (
+from backend.services.curation.job_policy import NEW_BENCHMARK_POLICY_PREFIX
+from backend.services.papers.markdown import (
     PaperMarkdownStorageError,
     read_paper_markdown_bounded,
 )

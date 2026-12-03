@@ -9,12 +9,11 @@ from backend.config import Settings
 class TurnMode:
     reader_mode: bool
     poster_mode: bool
-    paper_artifacts_enabled: bool
     lease_seconds: int
 
     @property
     def ordinary_research(self) -> bool:
-        return not self.poster_mode and not self.paper_artifacts_enabled
+        return not self.poster_mode
 
 
 def resolve_turn_mode(
@@ -30,12 +29,6 @@ def resolve_turn_mode(
     return TurnMode(
         reader_mode=reader_mode,
         poster_mode=poster_mode,
-        paper_artifacts_enabled=(
-            settings.chat_artifacts_enabled
-            and settings.chat_latex_paper_enabled
-            and settings.chat_latex_compiler_jobs_enabled
-            and not reader_mode
-        ),
         lease_seconds=(
             settings.chat_posterly_timeout_seconds
             if poster_mode

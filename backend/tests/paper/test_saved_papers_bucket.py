@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 from backend.services import saved_papers_bucket_service as saved_papers
-from backend.services.paper_bucket_service import PaperBucketError
+from backend.services.papers.bucket import PaperBucketError
 
 
 class FakeHfApi:

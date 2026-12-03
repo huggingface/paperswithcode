@@ -108,6 +108,24 @@ only to learn what was announced, never as a source.
      post, tech report, project page, or code repository from the publisher)
      brings little value: reject it. When such a page exists, put it in
      `evidence_urls` even if the model card is the `source_url`.
+   - Only when the release has evaluations or a dedicated technical report.
+     A page that just announces weights, a repository README with usage
+     instructions, or a news story about a third-party ranking adds nothing
+     a reader can compare: reject it. Submit `external_paper_substance` with
+     the first-party page that qualifies the release (also in
+     `evidence_urls`):
+     - `kind: "evaluations"` when the publisher's own page (release post,
+       model card, README, or report) prints this model's scores on named,
+       established benchmarks: a results table, or a chart with readable
+       numbers. Vague claims ("state of the art", "tops the leaderboard"),
+       qualitative samples, human-preference anecdotes, speed or cost
+       figures alone, and rankings published only by a third party do not
+       count.
+     - `kind: "technical_report"` when the publisher released a dedicated
+       document about the model (a report page, PDF, or system card)
+       describing its architecture, data, or training, even without
+       benchmark tables. A model card or repository landing page is never a
+       technical report; cite the report itself.
    - `title`: the page's own headline, or the release name when the source is
      a model card. Never a Hub repository id: `Inflect-Mini-v3`, not
      `owensong/Inflect-Mini-v3`.
@@ -127,7 +145,9 @@ predecessor and the inspected sources say so.
 
 The backend refuses a non-English external paper title or abstract, a title
 that is a Hub repository id, a release whose evidence has no first-party page
-besides Hub model cards, and one whose `source_url` host (or Hub/GitHub
+besides Hub model cards, an `external_paper_substance` URL that is not a
+first-party page in `evidence_urls` (or a technical report that is a model card
+or repository landing page), and one whose `source_url` host (or Hub/GitHub
 organization) does not carry the publisher's or model's name, that reuses the
 news lead's host, or that duplicates an indexed paper's source, title, or model
 release. A refusal that names an existing paper means: resolve to it. Do not

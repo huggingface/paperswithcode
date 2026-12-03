@@ -8,14 +8,14 @@ import pytest
 from sqlalchemy import event, select
 
 from backend.models.database import ChatSandboxComputeInterval, ChatSandboxLease
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
     LeaseDecisionChanged,
     ReuseLease,
 )
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
 from backend.tests.chat_sandbox.capacity_harness import (
     _database,
     _lease,

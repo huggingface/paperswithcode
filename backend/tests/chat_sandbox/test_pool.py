@@ -19,28 +19,28 @@ from backend.models.database import (
     ChatSession,
     ChatTurnLatency,
 )
-from backend.services import chat_sandbox_service
-from backend.services.chat_sandbox_acquisition_coordinator import (
+from backend.services.chat_sandbox import service as chat_sandbox_service
+from backend.services.chat_sandbox.acquisition_coordinator import (
     PoolAcquired,
     SandboxCreated,
 )
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_pool_coordinator import PoolMaintenanceResult
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.pool_coordinator import PoolMaintenanceResult
+from backend.services.chat_sandbox.service import (
     SandboxError,
     SandboxSessionManager,
 )
-from backend.services.chat_sandbox_state_repository import (
+from backend.services.chat_sandbox.state_repository import (
     ChatSandboxStateRepository,
     LeaseUnavailable,
     WorkerClaim,
 )
-from backend.services.chat_sandbox_turn_coordinator import (
+from backend.services.chat_sandbox.turn_coordinator import (
     ChatSandboxTurnRequest,
 )
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 from backend.tests.chat_sandbox.turn_harness import build_turn_coordinator
 
 

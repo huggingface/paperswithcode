@@ -185,7 +185,7 @@ def topic_papers(
 
     ``start_date``/``end_date`` bound the publication date, inclusive.
     """
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     visible_topic(db, topic_id, viewer)
     matched = (
@@ -205,7 +205,7 @@ def topic_papers(
     else:
         query = service.apply_scoped_trending_order(query)
     rows = query.offset(offset).limit(limit).all()
-    return service.hydrate_cards(rows, include_resources=True)
+    return service.presenter.hydrate_cards(rows, include_resources=True)
 
 
 def bubbles(db: Session, now: datetime) -> list[TopicBubble]:

@@ -53,6 +53,16 @@ export function topicTitle(topic: { text: string; label: string | null }): strin
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** Whether a topic's title is written in Latin script, so homepage visitors can read it. */
+export function hasLatinTitle(topic: { text: string; label: string | null }): boolean {
+  return !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(topicTitle(topic));
+}
+
+/** The popular topics the homepage offers, in Latin script only, as the strip and the follow card share them. */
+export function homeTopics<T extends { text: string; label: string | null }>(topics: readonly T[]): T[] {
+  return topics.filter(hasLatinTitle);
+}
+
 /** The shareable topic page, e.g. /topics/23-ocr-releases; only the id is read back. */
 export function topicPath(topic: { id: number; text: string; label: string | null }): string {
   const slug = topicTitle(topic).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -146,7 +156,7 @@ export function useFollowTopics() {
 export const FEATURED_TOPIC_COUNT = 4;
 
 /** Follows one popular topic from the homepage and opens Following filtered to it.
- * Guests sign in first; Following saves the stashed pick after sign-in. */
+ * Guests sign in first and return to the same filter; Following saves the stashed pick after sign-in. */
 export function useFollowFeaturedTopic() {
   const user = useOptionalAuth()?.user;
   const navigate = useNavigate();
@@ -156,9 +166,9 @@ export function useFollowFeaturedTopic() {
   const [finishing, setFinishing] = useState(false);
   const follow = (id: number) => {
     if (!user) {
-      // Following saves the stashed pick after sign-in, so it cannot filter to the topic on arrival.
+      // Following saves the stashed pick after sign-in and keeps the filter while it saves.
       stashPendingTopicFollows([id]);
-      window.location.href = hfLoginUrl('/following');
+      window.location.href = hfLoginUrl(`/following?topic=${id}`);
       return;
     }
     setFinishing(true);
@@ -172,6 +182,24 @@ export function useFollowFeaturedTopic() {
       .then(() => navigate(`/following?topic=${id}`), () => setFinishing(false));
   };
   return { follow, finishing, failed: followTopics.isError };
+}
+
+/** Follows one task or method from the homepage and opens Following filtered to it.
+ * Guests sign in first and return to the same filter; Following saves the stashed pick after sign-in. */
+export function useFollowFeaturedEntity() {
+  const user = useOptionalAuth()?.user;
+  const navigate = useNavigate();
+  const setFollow = useSetFollow({ awaitRefresh: true });
+  const follow = (kind: 'task' | 'method', id: number, name: string) => {
+    if (!user) {
+      stashPendingFollows([{ kind, id: String(id), name }]);
+      window.location.href = hfLoginUrl(`/following?follow=${kind}:${id}`);
+      return;
+    }
+    setFollow.mutateAsync({ kind, entityId: id, follow: true })
+      .then(() => navigate(`/following?follow=${kind}:${id}`), () => undefined);
+  };
+  return { follow, pending: setFollow.isPending, failed: setFollow.isError };
 }
 
 // Popular topics a guest picked in the feed pop-up wait here while they sign in.

@@ -61,14 +61,14 @@ The goal is to split up those tasks in the future.
 - `graph-machine-learning` — Graph Machine Learning
 - `recommendation-systems` — Recommendation Systems
 - `causal-inference` — Causal Inference
-- `time-series-forecasting` — Time-series forecasting
 - `tabular-learning` — Tabular Learning
+- `time-series-forecasting` — Time-series forecasting
 - `materials-and-chemistry` — Materials & Chemistry
 - `brain-computer-interface` — Brain-Computer Interface
 - `finance` — Finance
 - `motion-sensing` — Motion Sensing
 - `computer-aided-design` — Computer-Aided Design
-- `quantum-machine-learning` — Quantum Machine Learning
+- `time-series-classification` — Time-series classification
 
 ### Video
 
@@ -76,8 +76,8 @@ The goal is to split up those tasks in the future.
 - `video-understanding` — Video Understanding
 - `video-classification` — Video classification
 - `action-recognition` — Action Recognition
-- `video-segmentation` — Video segmentation
 - `video-editing` — Video Editing
+- `video-segmentation` — Video segmentation
 - `object-tracking` — Object Tracking
 - `video-compression` — Video Compression
 - `video-text-retrieval` — Video-Text Retrieval
@@ -208,6 +208,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `formal-verification` — Formal Verification
 - `full-duplex-spoken-dialogue` — Full-Duplex Spoken Dialogue
 - `gaze-estimation` — Gaze Estimation
+- `gaze-following` — Gaze Following
 - `generative-recommendation` — Generative Recommendation
 - `gesture-recognition` — Gesture Recognition
 - `graph-classification` — Graph Classification
@@ -304,6 +305,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `open-vocabulary-object-detection` — Open-Vocabulary Object Detection
 - `optical-flow` — Optical Flow
 - `oriented-object-detection` — Oriented Object Detection
+- `out-of-distribution-detection` — Out-of-Distribution Detection
 - `panoptic-segmentation` — Panoptic Segmentation
 - `part-of-speech-tagging` — Part-of-Speech Tagging
 - `path-planning` — Path Planning

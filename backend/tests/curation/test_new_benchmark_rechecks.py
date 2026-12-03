@@ -28,7 +28,7 @@ from backend.models.database import (
 )
 from backend.services import new_benchmark_recheck_service as recheck_module
 from backend.services.abstract_mention_service import CatalogEntity
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.new_benchmark_recheck_service import (
     NewBenchmarkRecheckService,
     without_references,

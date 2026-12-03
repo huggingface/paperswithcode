@@ -20,7 +20,7 @@ from backend.models.database import (
     Task,
 )
 from backend.services.arxiv_service import ArxivPaperMetadata
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 @compiles(ARRAY, "sqlite")

@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from backend.chat_sandbox_worker.executor_protocol import decode_request
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorExecutionLost,
     ExecutorTransportError,
 )
-from backend.services.chat_sandbox_executor_channel import (
+from backend.services.chat_sandbox.executor_channel import (
     PersistentSandboxExecutorChannel,
 )
 from backend.tests.chat_sandbox.executor_channel_harness import (

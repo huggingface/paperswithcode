@@ -707,7 +707,7 @@ def test_following_direct_navigation_serves_spa_without_catalog_lookup(
 
 
 def test_feed_hydrates_standard_cards_in_ranked_order(db, now, monkeypatch):
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     task = Task(name="Card task", slug="card-task")
     db.add(task)
@@ -785,7 +785,7 @@ def test_feed_lists_papers_added_since_newest_first(db, now, monkeypatch):
     for row in [old, fresh, newest]:
         tagged(db, row, task)
     follow(db, "task", task, now - timedelta(days=3))
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     monkeypatch.setattr(
         PaperService,

@@ -6,8 +6,6 @@ PapersWithCode API, starting with the Paper endpoints. It integrates with the
 PostgreSQL database and provides compatible API responses.
 """
 
-import asyncio
-import contextlib
 import logging
 import os
 import threading
@@ -16,6 +14,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request
+from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
@@ -25,9 +24,13 @@ from backend.services.deployment_lifecycle import (
     deployment_lifecycle,
     operator_socket_allowed,
 )
+from backend.routers.public_error_handlers import register_public_error_handlers
 from backend.routers.catalog_error_handlers import register_catalog_error_handlers
+from backend.routers.http_semantics import ConditionalGetMiddleware, HeadAsGetMiddleware
+from backend.services.public_api_schema import DEPRECATIONS
 from backend.services.runtime_validation import validate_runtime
 from backend.utils.cors import install_cors
+from backend.utils.forwarded_scheme import UnixSocketForwardedSchemeMiddleware
 from backend.utils.csrf import cookie_request_passes_csrf
 
 _SLOW_REQUEST_MS = float(os.getenv("PWC_SLOW_REQUEST_MS", "1000"))
@@ -60,20 +63,6 @@ def _is_staging_catalog_mutation_path(path: str) -> bool:
     return not is_bucket_copy and any(
         path.startswith(prefix) for prefix in _STAGING_CATALOG_PREFIXES
     )
-
-
-def _is_mutable_paper_detail_path(path: str) -> bool:
-    if path.startswith("/api/v1/papers/arxiv/"):
-        return True
-
-    if not path.startswith("/api/v1/papers/"):
-        return False
-
-    suffix = path.removeprefix("/api/v1/papers/")
-    if suffix in {"search", "recent", "stats", "trending"}:
-        return False
-
-    return bool(suffix) and "/" not in suffix
 
 
 _PUBLIC_CACHEABLE_PREFIXES = (
@@ -133,231 +122,12 @@ async def lifespan(app: FastAPI):
             daemon=True,
         ).start()
 
-    maintenance_task = None
-    pool_startup_task = None
+    chat_maintenance = None
     if settings.is_deployed and settings.chat_enabled:
-        from backend.database.connection import db_manager
-        from backend.services.chat_latency_service import ChatLatencyService
-        from backend.services.chat_detached_turn_service import (
-            ExpiredDetachedTurnReconciler,
-        )
-        from backend.services.chat_durable_lifecycle_observer import (
-            durable_lifecycle_observer,
-        )
-        from backend.services.chat_title_budget_service import (
-            deliver_title_budget_alerts,
-            reconcile_stale_title_calls,
-        )
-        from backend.services.chat_turn_runner import shared_sandbox_manager
-        from backend.services.openrouter_budget_service import (
-            OpenRouterBudgetUnavailable,
-            openrouter_budget_status,
-        )
-        from backend.services.openrouter_user_budget_service import (
-            OpenRouterUserBudgetService,
-        )
+        from backend.services.chat_maintenance_service import ChatMaintenanceService
 
-        manager = shared_sandbox_manager(settings)
-
-        def reconcile_stale_chat_turns() -> dict[str, int]:
-            with db_manager.session_local() as db:
-                reconciled = ChatLatencyService(db).reconcile_stale_turns()
-                db.commit()
-            if sum(reconciled.values()):
-                logging.getLogger(__name__).warning(
-                    "chat stale turns reconciled complete=%d error=%d interrupted=%d",
-                    reconciled["complete"],
-                    reconciled["error"],
-                    reconciled["interrupted"],
-                )
-            return reconciled
-
-        async def reconcile_stale_latency() -> None:
-            await asyncio.to_thread(reconcile_stale_chat_turns)
-
-        async def detached_transaction(operation):
-            def run():
-                with db_manager.session_local() as db:
-                    try:
-                        result = operation(db)
-                        db.commit()
-                        return result
-                    except Exception:
-                        db.rollback()
-                        raise
-
-            return await asyncio.to_thread(run)
-
-        async def reconcile_expired_detached_turns() -> None:
-            reconciler = ExpiredDetachedTurnReconciler(
-                transaction=detached_transaction,
-                observe=durable_lifecycle_observer(settings),
-            )
-            reconciled = await reconciler.reconcile(
-                now=datetime.now(UTC),
-                limit=min(settings.chat_max_concurrency, 100),
-            )
-            if reconciled:
-                logging.getLogger(__name__).warning(
-                    "expired detached chat turns reconciled outcomes=%s",
-                    ",".join(
-                        f"{code}:{count}" for code, count in sorted(reconciled.items())
-                    ),
-                )
-
-        async def cleanup_terminal_turn_journals() -> None:
-            await ExpiredDetachedTurnReconciler(
-                transaction=detached_transaction,
-                observe=durable_lifecycle_observer(settings),
-            ).cleanup_terminal_journals(
-                now=datetime.now(UTC),
-                replay_grace_seconds=settings.chat_turn_event_replay_grace_seconds,
-                limit=settings.chat_turn_event_cleanup_batch_size,
-            )
-
-        async def reconcile_title_budget() -> None:
-            await asyncio.to_thread(reconcile_stale_title_calls, settings)
-
-        async def reconcile_openai_accounting() -> None:
-            from backend.services.chat_openai_usage_reconciler import (
-                ChatOpenAIUsageReconciler,
-            )
-
-            def run():
-                with db_manager.session_local() as db:
-                    ChatOpenAIUsageReconciler(db, settings).run_once(batch_size=100)
-
-            await asyncio.to_thread(run)
-
-        async def replenish_pool_at_startup() -> None:
-            if not deployment_lifecycle.owns_active_slot():
-                return
-            try:
-                await manager.reconcile()
-                await reconcile_stale_latency()
-                await manager.maintain_pool()
-            except Exception as error:
-                logging.getLogger(__name__).warning(
-                    "chat blank pool startup replenishment failed error=%s",
-                    type(error).__name__,
-                )
-
-        async def maintain_sandboxes() -> None:
-            latency_cleanup_date = None
-            openrouter_maintenance_date = None
-            while True:
-                await asyncio.sleep(settings.chat_sandbox_watchdog_seconds)
-                if not deployment_lifecycle.owns_active_slot():
-                    continue
-                operations = [
-                    manager.enforce_spend_cap,
-                    manager.deliver_spend_alerts,
-                    lambda: deliver_title_budget_alerts(settings),
-                    reconcile_title_budget,
-                    manager.reconcile_spend_provider,
-                    manager.reconcile,
-                    reconcile_stale_latency,
-                    manager.maintain_pool,
-                    manager.reap_idle,
-                    manager.enforce_warm_cap,
-                    manager.expire_inactive_snapshots,
-                ]
-                if settings.chat_external_pi_admission_enabled:
-                    operations.append(reconcile_expired_detached_turns)
-                if settings.chat_openai_direct_enabled:
-                    operations.append(reconcile_openai_accounting)
-                if settings.chat_durable_turn_dispatch_enabled:
-                    operations.append(cleanup_terminal_turn_journals)
-                today = datetime.now(UTC).date()
-                if latency_cleanup_date != today:
-
-                    async def cleanup_latency(operation_date=today) -> None:
-                        nonlocal latency_cleanup_date
-                        with db_manager.session_local() as db:
-                            ChatLatencyService(db).cleanup()
-                            db.commit()
-                        latency_cleanup_date = operation_date
-
-                    operations.append(cleanup_latency)
-
-                if (
-                    settings.chat_openrouter_server_funded_enabled
-                    and openrouter_maintenance_date != today
-                ):
-
-                    async def maintain_openrouter_accounting(
-                        operation_date=today,
-                    ) -> None:
-                        nonlocal openrouter_maintenance_date
-                        with db_manager.session_local() as db:
-                            service = OpenRouterUserBudgetService(db, settings)
-                            health = service.accounting_health()
-                            reconciliation = (
-                                await service.reconcile_unknown(batch_size=100)
-                                if settings.chat_openrouter_server_funded_enabled
-                                else {"reconciled": 0, "examined": 0, "cursor": None}
-                            )
-                            cleanup = service.cleanup_retention(batch_size=500)
-                            db.commit()
-                        if health["stale_reservations"] or health["old_unknown_costs"]:
-                            logging.getLogger(__name__).error(
-                                "openrouter accounting incidents stale_reservations=%d "
-                                "old_unknown_costs=%d",
-                                health["stale_reservations"],
-                                health["old_unknown_costs"],
-                            )
-                        if settings.chat_openrouter_server_funded_enabled:
-                            try:
-                                provider = await openrouter_budget_status(settings)
-                                provider_microusd = round(
-                                    provider.usage_monthly_usd * 1_000_000
-                                )
-                                drift = abs(
-                                    provider_microusd - health["ledger_microusd"]
-                                )
-                                if (
-                                    drift
-                                    >= settings.chat_openrouter_drift_alert_microusd
-                                ):
-                                    logging.getLogger(__name__).error(
-                                        "openrouter funded usage drift "
-                                        "ledger_microusd=%d provider_microusd=%d "
-                                        "drift_microusd=%d",
-                                        health["ledger_microusd"],
-                                        provider_microusd,
-                                        drift,
-                                    )
-                            except OpenRouterBudgetUnavailable as error:
-                                logging.getLogger(__name__).error(
-                                    "openrouter management status unavailable error=%s",
-                                    type(error).__name__,
-                                )
-                        openrouter_maintenance_date = operation_date
-                        logging.getLogger(__name__).info(
-                            "openrouter accounting maintenance reconciled=%d "
-                            "examined=%d deleted_calls=%d deleted_months=%d "
-                            "deleted_audit=%d",
-                            reconciliation["reconciled"],
-                            reconciliation["examined"],
-                            cleanup["provider_calls"],
-                            cleanup["monthly_usage"],
-                            cleanup["credential_audit"],
-                        )
-
-                    operations.append(maintain_openrouter_accounting)
-
-                for operation in operations:
-                    try:
-                        await operation()
-                    except Exception as error:
-                        logging.getLogger(__name__).warning(
-                            "chat sandbox maintenance failed operation=%s error=%s",
-                            operation.__name__,
-                            type(error).__name__,
-                        )
-
-        pool_startup_task = asyncio.create_task(replenish_pool_at_startup())
-        maintenance_task = asyncio.create_task(maintain_sandboxes())
+        chat_maintenance = ChatMaintenanceService(settings)
+        chat_maintenance.start()
 
     if settings.is_deployed:
         from backend.database.connection import db_manager
@@ -375,14 +145,8 @@ async def lifespan(app: FastAPI):
             await gateway_stack.enter_async_context(gateway_lifespan(gateway_app))
         yield
 
-    if maintenance_task:
-        maintenance_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await maintenance_task
-    if pool_startup_task:
-        pool_startup_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await pool_startup_task
+    if chat_maintenance:
+        await chat_maintenance.stop()
 
     print("🛑 Shutting down PapersWithCode API server")
 
@@ -392,14 +156,19 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
-        title="PapersWithCode API",
-        description="Re-implementation of the deprecated PapersWithCode API",
+        title="Papers With Code API",
+        description=(
+            "Full application API for local development. The public API is "
+            "described at /api/v1/openapi.json."
+        ),
         version="1.0.0",
         docs_url="/docs" if settings.environment == "development" else None,
         redoc_url="/redoc" if settings.environment == "development" else None,
+        openapi_url="/openapi.json" if settings.environment == "development" else None,
         lifespan=lifespan,
     )
     register_catalog_error_handlers(app)
+    register_public_error_handlers(app)
     app.add_middleware(DeploymentAccountingMiddleware)
 
     install_cors(app, settings)
@@ -466,11 +235,13 @@ def create_app() -> FastAPI:
         if request.method != "GET":
             return response
 
-        path = request.url.path
+        deprecation = DEPRECATIONS.get(
+            getattr(request.scope.get("route"), "path", None)
+        )
+        if deprecation is not None:
+            response.headers.update(deprecation.headers())
 
-        if _is_mutable_paper_detail_path(path):
-            response.headers["Cache-Control"] = "no-store"
-            return response
+        path = request.url.path
 
         if (
             any(path.startswith(prefix) for prefix in _PRIVATE_GET_PREFIXES)
@@ -531,6 +302,7 @@ def create_app() -> FastAPI:
         tasks,
         thumbnails,
         x_post_requests,
+        x_thread_worklist,
     )
 
     app.include_router(agent_discovery.router, tags=["agent_discovery"])
@@ -578,6 +350,7 @@ def create_app() -> FastAPI:
     app.include_router(codex_add_evals.router, prefix="/api/v1", tags=["admin"])
     app.include_router(codex_enrich_paper.router, prefix="/api/v1", tags=["admin"])
     app.include_router(x_post_requests.router, prefix="/api/v1", tags=["admin"])
+    app.include_router(x_thread_worklist.router, prefix="/api/v1")
     app.include_router(
         codex_curation_callbacks.router, prefix="/api/v1", tags=["admin"]
     )
@@ -613,7 +386,7 @@ def create_app() -> FastAPI:
             features = validate_runtime(settings)
             if settings.chat_enabled:
                 from backend.database.connection import db_manager
-                from backend.services.chat_sandbox_service import (
+                from backend.services.chat_sandbox.service import (
                     SandboxSessionManager,
                 )
                 from backend.services.runtime_validation import validate_chat_schema
@@ -621,7 +394,7 @@ def create_app() -> FastAPI:
                 with db_manager.session_local() as db:
                     validate_chat_schema(db, settings)
                 if settings.chat_external_pi_admission_enabled:
-                    from backend.services.chat_external_pi_readiness import (
+                    from backend.services.chat_external_pi.readiness import (
                         validate_external_pi_readiness,
                     )
 
@@ -682,10 +455,18 @@ def create_app() -> FastAPI:
     if settings.is_deployed:
         app.add_middleware(CatalogAdmissionMiddleware)
 
+    app.add_middleware(ConditionalGetMiddleware)
     app.add_middleware(
         public_api.PublicReadCorsMiddleware,
         allowed_origins=settings.cors_allowed_origins,
     )
+    app.add_middleware(public_api.PublicRateLimitMiddleware)
+    app.add_middleware(UnixSocketForwardedSchemeMiddleware)
+    app.add_middleware(HeadAsGetMiddleware)
+
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            route.tags = list(dict.fromkeys(route.tags))
 
     return app
 

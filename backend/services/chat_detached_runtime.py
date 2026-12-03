@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator
 
 from backend.config import Settings, get_settings
-from backend.database.connection import db_manager
+from backend.database.transactions import run_in_thread_transaction
 from backend.services.chat_detached_turn_service import (
     DetachedTurn,
     DetachedTurnCoordinator,
@@ -16,7 +15,7 @@ from backend.services.chat_detached_turn_service import (
 from backend.services.chat_durable_lifecycle_observer import (
     durable_lifecycle_observer,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ChatExternalWorkerCapacityRepository,
 )
 from backend.services.chat_live_stream_service import LiveChatStreamRegistry
@@ -91,15 +90,7 @@ class ChatDetachedRuntime:
         )
         self.registry = LiveChatStreamRegistry(detached_coordinator=self.coordinator)
 
-    @staticmethod
-    async def _transaction(operation):
-        def run():
-            with db_manager.session_local() as db:
-                with db.begin():
-                    result = operation(db)
-                return result
-
-        return await asyncio.to_thread(run)
+    _transaction = staticmethod(run_in_thread_transaction)
 
     async def _persist_terminal(self, claim, state, failure_code) -> None:
         orchestrator = self._orchestrators.get(claim.turn_id)

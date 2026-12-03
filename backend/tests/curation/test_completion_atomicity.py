@@ -20,7 +20,8 @@ from backend.models.database import (
     PaperXTrending,
     TrendingModelCandidate,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.tests.curation.curation_patches import patch_everywhere
 
 
 @compiles(BigInteger, "sqlite")
@@ -53,9 +54,7 @@ def completion(monkeypatch, tmp_path):
             )
         ],
     )
-    monkeypatch.setattr(
-        "backend.services.codex_add_evals_service._git_revision", lambda: "HEAD"
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "HEAD")
     settings = get_settings().model_copy(update={"codex_jobs_enabled": False})
     service = CodexPaperJobService()
     with Session(engine, autoflush=False) as db:

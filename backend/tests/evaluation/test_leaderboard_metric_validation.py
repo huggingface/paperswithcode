@@ -13,7 +13,11 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.leaderboard_metric_service import LeaderboardMetricService
+from backend.services.catalog_errors import CatalogValidationError
+from backend.services.leaderboard_metric_service import (
+    LeaderboardMetricService,
+    resolve_best_metric,
+)
 
 
 @compiles(BigInteger, "sqlite")
@@ -81,3 +85,21 @@ def test_leaderboard_without_metric_links_rejects_any_metric(service):
 
     assert not valid
     assert "No metrics are defined" in error
+
+
+def test_best_metric_defaults_to_the_only_metric():
+    assert resolve_best_metric({"mIoU": 46.1}, None) == "mIoU"
+
+
+def test_explicit_best_metric_is_kept():
+    assert resolve_best_metric({"FPS": 30, "mAP": 55.1}, "mAP") == "mAP"
+
+
+def test_best_metric_is_required_with_several_metrics():
+    with pytest.raises(CatalogValidationError, match="best_metric is required"):
+        resolve_best_metric({"FPS": 30, "mAP": 55.1}, None)
+
+
+def test_best_metric_must_be_a_metrics_key():
+    with pytest.raises(CatalogValidationError, match="must be one of"):
+        resolve_best_metric({"mAP": 55.1}, "AP50")

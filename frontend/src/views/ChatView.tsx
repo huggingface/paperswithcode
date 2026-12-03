@@ -22,7 +22,6 @@ import {
   OpenReaderLink,
   ReaderChatMenu,
 } from "@/components/chat/ChatPageChrome";
-import { LatexPaperArtifact } from "@/components/chat/LatexPaperArtifact";
 import { useChatArchive } from "@/components/chat/useChatArchive";
 import { useChatAutoSend } from "@/components/chat/useChatAutoSend";
 import { usePublicShareRedirect } from "@/components/chat/usePublicShareRedirect";
@@ -51,7 +50,6 @@ import {
 import { OPENAI_USAGE_QUERY_KEY } from "@/lib/openaiCredits";
 import {
   DEFAULT_CHAT_MODEL,
-  type LatexPaperArtifactDescriptor,
   toUiMessages,
 } from "@/lib/chatSessions";
 
@@ -118,7 +116,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
   const sessionsQuery = useQuery({ ...chatSessionListQuery(userId), enabled: Boolean(user) && !authLoading });
   const sessions = sessionsQuery.data ?? [];
   const { markSessionBusy, patchSession, refreshSessions } = useChatSessionCache(userId);
-  const [streamedArtifact, setStreamedArtifact] = useState<{ sessionId: string; descriptor: LatexPaperArtifactDescriptor } | null>(null);
   const [sessionError, setSessionError] = useState("");
   const [queuedLaunch] = useState(readQueuedChatLaunch);
   const routeSessionIdRef = useRef(routeSessionId);
@@ -179,11 +176,7 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
     viewerContext: mode === "paper" && currentPage
       ? () => ({ page: Math.max(1, Math.min(10_000, currentPage())) })
       : undefined,
-    loadSession: async (id) => {
-      const detail = await queryClient.fetchQuery(chatSessionQuery(userId, id));
-      setStreamedArtifact((previous) => previous?.sessionId === id ? null : previous);
-      return detail;
-    },
+    loadSession: (id) => queryClient.fetchQuery(chatSessionQuery(userId, id)),
     onSessionId: (id, originSessionId, configuration) => {
       markSessionBusy(id, {
         model: configuration?.model ?? selectedModel,
@@ -209,9 +202,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
     },
     onProviderTerminal: () => {
       void queryClient.invalidateQueries({ queryKey: OPENROUTER_CREDENTIAL_QUERY_KEY });
-    },
-    onPaperArtifact: (event, sessionId) => {
-      if (sessionId) setStreamedArtifact({ sessionId, descriptor: event.descriptor });
     },
     onInterrupted: showDraft,
   });
@@ -328,9 +318,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
   // A newly admitted turn already initialized the visible transcript, even when
   // its first canonical fetch is still pending after streaming finishes.
   const routeReady = selectedTurn || initializedRoute === (routeSessionId ?? null);
-  const latexPaper = streamedArtifact && streamedArtifact.sessionId === routeSessionId
-    ? streamedArtifact.descriptor
-    : detail?.latex_paper;
   const routeViewerPage = [...(detail?.messages ?? [])].reverse()
     .find((message) => message.role === "user" && message.viewer_context)?.viewer_context?.page;
 
@@ -449,7 +436,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
     describedBy: chatPaused ? "chat-paused-description" : undefined,
     paperMentionsEnabled: Boolean(availability?.paper_mentions_enabled),
     paperSelectionEnabled: availability?.paper_reader_selection_enabled === true,
-    paperArtifactsEnabled: mode === "general" && availability?.paper_artifacts_enabled === true,
     fileUploads: availability?.file_uploads_enabled === true && user ? fileUploads : undefined,
   };
   const surfaceProps = {
@@ -509,7 +495,6 @@ const ChatExperienceContent: React.FC<ChatExperienceProps> = ({
           enabled={isChatLive() && Boolean(user) && model.provider === "openai"}
         />
 
-        {mode === "general" && latexPaper && <LatexPaperArtifact descriptor={latexPaper} />}
         {isRouteSessionLoading && !pendingAutoDraft.text ? <div className="chat-session-loading" role="status" aria-live="polite">
           <Spinner />
           <span>Loading conversation…</span>

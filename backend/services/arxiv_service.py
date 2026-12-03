@@ -610,7 +610,7 @@ class ArxivService:
                 "temporary_failure",
                 str(e),
             )
-        except Exception as e:
+        except httpx.HTTPError as e:
             logger.error(f"Error fetching ArXiv metadata for {arxiv_id}: {e}")
             return self._metadata_failure(
                 clean_arxiv_id,
@@ -672,28 +672,23 @@ class ArxivService:
         Returns:
             PDF URL or None if not found
         """
-        try:
-            metadata = await self.get_paper_metadata(arxiv_id)
+        metadata = await self.get_paper_metadata(arxiv_id)
 
-            if not metadata.success or not metadata.pdf_url:
-                return None
-
-            pdf_url = metadata.pdf_url
-
-            if version and version != metadata.version:
-                import re
-
-                pdf_url = re.sub(r"v\d+", "", pdf_url)
-                if pdf_url.endswith(".pdf"):
-                    pdf_url = pdf_url.replace(".pdf", f"{version}.pdf")
-                else:
-                    pdf_url = f"{pdf_url}{version}.pdf"
-
-            return pdf_url
-
-        except Exception as e:
-            logger.error(f"Error getting PDF URL for {arxiv_id}: {e}")
+        if not metadata.success or not metadata.pdf_url:
             return None
+
+        pdf_url = metadata.pdf_url
+
+        if version and version != metadata.version:
+            import re
+
+            pdf_url = re.sub(r"v\d+", "", pdf_url)
+            if pdf_url.endswith(".pdf"):
+                pdf_url = pdf_url.replace(".pdf", f"{version}.pdf")
+            else:
+                pdf_url = f"{pdf_url}{version}.pdf"
+
+        return pdf_url
 
     async def download_pdf(
         self, arxiv_id: str, version: Optional[str] = None
@@ -777,6 +772,6 @@ class ArxivService:
 
         except ArxivPdfUnavailableError:
             raise
-        except Exception as e:
+        except httpx.HTTPError as e:
             logger.error(f"Error downloading PDF for {arxiv_id}: {e}")
             return None

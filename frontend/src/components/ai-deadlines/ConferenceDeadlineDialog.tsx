@@ -11,9 +11,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   conferenceDomains,
+  conferenceLocation,
   DAY_MS,
+  deadlineCalendarEvent,
   formatDateRange,
   formatDeadlineDate,
+  googleCalendarUrl,
+  icsText,
   labelFromTag,
   nextUpcomingDeadline,
   preciseCountdown,
@@ -35,65 +39,17 @@ const daysRemainingLabel = (target: number, now: number): string => {
   return `${days} ${days === 1 ? "day" : "days"}`;
 };
 
-const buildCalendarDescription = (conf: Conference, deadline: ConferenceDeadline) => {
-  const dateRange = formatDateRange(conf.start_date, conf.end_date);
-  const location = conf.venue || [conf.city, conf.country].filter(Boolean).join(", ");
-  return [
-    `${deadline.label || deadline.type || "Deadline"} for ${conf.name}`,
-    dateRange ? `Dates: ${dateRange}` : null,
-    location ? `Location: ${location}` : null,
-    conf.url ? `Website: ${conf.url}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-};
-
-const formatICSDate = (d: Date) =>
-  d
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}/, "");
-
 const addToGoogleCalendar = (conf: Conference, deadline: ConferenceDeadline) => {
-  const start = new Date(deadline.deadline_at);
-  const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const title = `${conf.short_name || conf.name} ${deadline.label || deadline.type || "deadline"}`;
-  const location = conf.venue || [conf.city, conf.country].filter(Boolean).join(", ");
-  const url =
-    `https://calendar.google.com/calendar/render?action=TEMPLATE` +
-    `&text=${encodeURIComponent(title)}` +
-    `&dates=${formatICSDate(start)}/${formatICSDate(end)}` +
-    `&details=${encodeURIComponent(buildCalendarDescription(conf, deadline))}` +
-    `&location=${encodeURIComponent(location)}`;
-  const safeUrl = safeExternalHref(url);
+  const safeUrl = safeExternalHref(googleCalendarUrl(deadlineCalendarEvent(conf, deadline)));
   if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
 };
 
 const downloadICS = (conf: Conference, deadline: ConferenceDeadline) => {
-  const start = new Date(deadline.deadline_at);
-  const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const title = `${conf.short_name || conf.name} ${deadline.label || deadline.type || "deadline"}`;
-  const location = conf.venue || [conf.city, conf.country].filter(Boolean).join(", ");
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "BEGIN:VEVENT",
-    conf.url ? `URL:${conf.url}` : null,
-    `DTSTART:${formatICSDate(start)}`,
-    `DTEND:${formatICSDate(end)}`,
-    `SUMMARY:${title}`,
-    `DESCRIPTION:${buildCalendarDescription(conf, deadline).replace(/\n/g, "\\n")}`,
-    location ? `LOCATION:${location}` : null,
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const event = deadlineCalendarEvent(conf, deadline);
+  const blob = new Blob([icsText(event)], { type: "text/calendar;charset=utf-8" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${(conf.short_name || conf.name).toLowerCase().replace(/\s+/g, "-")}-deadline.ics`;
+  link.download = event.fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -122,7 +78,7 @@ const ConferenceDeadlineDialog: React.FC<{
 
   const dateRange = conf ? formatDateRange(conf.start_date, conf.end_date) : null;
   const location = conf
-    ? conf.venue || [conf.city, conf.country].filter(Boolean).join(", ") || conf.location
+    ? conferenceLocation(conf) || conf.location
     : null;
   const nextTime = next ? new Date(next.deadline_at).getTime() : null;
 

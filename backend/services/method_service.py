@@ -30,6 +30,7 @@ from backend.utils.entity_images import load_entity_image
 from backend.utils.exceptions import PaperNotFoundError, DatabaseError
 from backend.utils.urls import get_method_source_url
 from backend.utils.slug_utils import slugify
+from backend.services.papers.filters import PaperFilters
 from backend.services.share_lift import rank_by_share_lift
 from backend.services.catalog_errors import (
     CatalogConflictError,
@@ -890,11 +891,11 @@ class MethodService:
                 .filter(PaperMethod.method_id == method.id)
             )
 
-            from backend.services.paper_feed_executor import (
+            from backend.services.papers.feed_executor import (
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )
-            from backend.services.paper_service import PaperService
+            from backend.services.papers.service import PaperService
 
             return PaperFeedExecutor(PaperService(self.db)).execute(
                 query,
@@ -903,11 +904,13 @@ class MethodService:
                 order_by=order_by,
                 order_dir=order_dir,
                 ordering=SCOPED_ORDERING,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                start_date=start_date,
-                end_date=end_date,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    has_code=has_code,
+                    has_hf_artifacts=has_hf_artifacts,
+                    start_date=start_date,
+                    end_date=end_date,
+                ),
                 include_resources=include_resources,
                 repository_limit=repository_limit,
             )
@@ -975,7 +978,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to add keywords to method: {str(e)}") from e
 
@@ -1037,7 +1040,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to remove keywords from method: {str(e)}"
@@ -1091,7 +1094,7 @@ class MethodService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to replace keywords for method: {str(e)}"

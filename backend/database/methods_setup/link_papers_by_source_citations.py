@@ -351,7 +351,7 @@ def existing_paper_ids_for_method(db: Session, method_id: int) -> set[int]:
 
 
 def _flush_batch(db: Session, batch: Iterable[dict]) -> None:
-    from backend.services.paper_method_link_service import upsert_evidence_links
+    from backend.services.papers.method_links import upsert_evidence_links
 
     upsert_evidence_links(db, list(batch), evidence_type="reference")
     db.commit()

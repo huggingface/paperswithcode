@@ -30,10 +30,10 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import swe_marathon_sync_service as service
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.swe_marathon_sync_service import (
+from backend.services.leaderboard_sync import swe_marathon as service
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.swe_marathon import (
     BOARD,
     METRIC_NAME,
     MODEL_IDENTITIES,

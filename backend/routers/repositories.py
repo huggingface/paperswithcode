@@ -25,7 +25,7 @@ from backend.models.papers import (
     GithubRepositoryPreview,
 )
 from backend.config import get_settings
-from backend.services.github_preview_service import (
+from backend.services.github_issues.preview_service import (
     GithubPreviewError,
     get_github_repository_preview,
 )

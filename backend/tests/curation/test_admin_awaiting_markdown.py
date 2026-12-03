@@ -18,7 +18,7 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
 
 AWAITING_ERROR = "[awaiting_markdown] Awaiting paper Markdown extraction: 2610.00001"

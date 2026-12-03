@@ -37,10 +37,6 @@ from backend.models.database.chat import (
 from backend.models.database.chat_artifacts import (
     ChatArtifact,
     ChatArtifactVersion,
-    ChatLatexPaperVersion,
-    ChatLatexPaperFigureBlob,
-    ChatLatexPaperFigureReference,
-    ChatLatexPaperStorageCleanup,
 )
 from backend.models.database.chat_files import ChatUploadedFile
 from backend.models.database.chat_providers import (
@@ -229,10 +225,6 @@ __all__ = [
     "ChatArtifact",
     "ChatUploadedFile",
     "ChatArtifactVersion",
-    "ChatLatexPaperVersion",
-    "ChatLatexPaperFigureBlob",
-    "ChatLatexPaperFigureReference",
-    "ChatLatexPaperStorageCleanup",
     "ChatTitleBudgetState",
     "ChatTitleProviderCall",
     "ChatTitleBudgetEvent",

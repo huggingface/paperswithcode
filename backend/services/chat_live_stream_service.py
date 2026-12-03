@@ -203,10 +203,3 @@ class LiveChatStreamRegistry:
         await asyncio.sleep(30)
         if self._streams.get(session_id) is stream:
             self._streams.pop(session_id, None)
-
-
-_registry = LiveChatStreamRegistry()
-
-
-def live_chat_stream_registry() -> LiveChatStreamRegistry:
-    return _registry

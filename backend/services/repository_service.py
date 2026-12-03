@@ -652,7 +652,7 @@ class RepositoryService:
             self.db.commit()
             return updated_count
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Error updating repository stars: {str(e)}") from e
 
@@ -683,7 +683,7 @@ class RepositoryService:
             self.db.commit()
             return updated_count
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Error marking repositories as processed: {str(e)}"
@@ -732,24 +732,17 @@ class RepositoryService:
                 batch_updated = 0
 
                 for repo in batch:
-                    try:
-                        owner, name = parse_github_url(repo.url)
+                    owner, name = parse_github_url(repo.url)
 
-                        if owner and name:
-                            repo.owner = owner
-                            repo.name = name
-                            batch_updated += 1
-                            stats["updated"] += 1
-                        else:
-                            stats["skipped"] += 1
-                            logger.debug(
-                                f"Skipped repository ID {repo.id}: Unable to parse owner/name from {repo.url}"
-                            )
-
-                    except Exception as e:
-                        stats["failed"] += 1
-                        logger.error(
-                            f"Error processing repository ID {repo.id}: {str(e)}"
+                    if owner and name:
+                        repo.owner = owner
+                        repo.name = name
+                        batch_updated += 1
+                        stats["updated"] += 1
+                    else:
+                        stats["skipped"] += 1
+                        logger.debug(
+                            f"Skipped repository ID {repo.id}: Unable to parse owner/name from {repo.url}"
                         )
 
                 try:
@@ -757,7 +750,7 @@ class RepositoryService:
                     logger.info(
                         f"Batch {i // batch_size + 1}: Updated {batch_updated}/{len(batch)} repositories"
                     )
-                except Exception as e:
+                except SQLAlchemyError as e:
                     self.db.rollback()
                     logger.error(f"Error committing batch: {str(e)}")
                     stats["failed"] += batch_updated
@@ -768,7 +761,7 @@ class RepositoryService:
             )
             return stats
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Error populating owner/name fields: {str(e)}") from e
 

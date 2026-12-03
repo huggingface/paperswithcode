@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -15,9 +17,12 @@ from backend.scripts import enqueue_hf_daily_paper_curation as curation_cli
 from backend.models.database import (
     PaperCurationSchedulerState,
 )
-from backend.services.codex_add_evals_service import (
-    CanaryDispatchFailed,
+from backend.models.curation import ApplyMutationRequest
+from backend.services.curation.callback_service import (
+    CodexCurationCallbackService,
 )
+from backend.services.curation.callback_rules import promoted_dataset_id
+from backend.services.curation.job_policy import CanaryDispatchFailed
 from backend.services.hf_daily_curation_service import (
     HFDailyCurationService,
 )
@@ -46,6 +51,7 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
         },
     )
     paper = SimpleNamespace(id=42)
+    replayed = []
 
     class Database:
         def get(self, model, key):
@@ -70,6 +76,7 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
             assert isinstance(db, Database)
 
         def _validate_mutation(self, replay_row, body):
+            replayed.append(replay_row)
             assert replay_row.status == "running"
             assert replay_row.trace_status == "disabled"
             assert body.evaluations == []
@@ -98,6 +105,22 @@ def test_validator_replay_uses_saved_proposal_without_writes(monkeypatch, reject
         "benchmark_gaps_accepted": 0,
         "benchmark_gaps_rejected": [],
     }
+    (replay_row,) = replayed
+    assert promoted_dataset_id(replay_row) is None
+    CodexCurationCallbackService._validate_trending_model_ownership(
+        SimpleNamespace(db=Database()), replay_row, ApplyMutationRequest()
+    )
+    for field in (
+        "candidate_id",
+        "context_snapshot",
+        "parent_workflow_id",
+        "policy_version",
+        "release_signal_id",
+        "retry_of_id",
+        "thumbnail_requested_at",
+        "validation_summary",
+    ):
+        assert getattr(replay_row, field) is None
 
 
 @pytest.mark.parametrize(
@@ -256,6 +279,7 @@ def test_daily_curation_cli_dispatches_one_explicit_canary_job(monkeypatch, caps
 def test_scheduled_daily_curation_reaps_ended_remote_jobs_first(
     monkeypatch, capsys, dry_run
 ):
+    monkeypatch.delenv("PWC_CRON_LOG_DIR", raising=False)
     calls = []
     db = object()
     settings = object()
@@ -467,8 +491,14 @@ def test_dispatch_acknowledgement_starts_a_fresh_failure_window():
         def filter(self, *_args):
             return self
 
+        def group_by(self, *_args):
+            return self
+
         def scalar(self):
             return None
+
+        def all(self):
+            return []
 
     class Database:
         def get(self, *_args):
@@ -516,3 +546,46 @@ def test_daily_curation_cli_reports_retry_workflow_conflict(monkeypatch, capsys)
         "job_id": str(job_id),
         "retry_conflict": True,
     }
+
+
+@pytest.mark.parametrize(
+    "result,expected_status",
+    [({"created": 0, "retried": 0}, "success_no_work"), ({"created": 3}, "success")],
+)
+def test_scheduled_daily_curation_writes_parseable_cron_log(
+    monkeypatch, tmp_path, result, expected_status
+):
+    workflows = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+    monkeypatch.syspath_prepend(str(workflows))
+    from scripts.utils.cron_helpers import get_cron_job_status
+
+    def session():
+        yield object()
+
+    class Jobs:
+        def reconcile(self, _db, _settings):
+            pass
+
+    class Service:
+        def __init__(self, _db, service_settings):
+            self.settings = service_settings
+            self.job_service = Jobs()
+
+        def reconcile(self, **_kwargs):
+            return result
+
+    monkeypatch.setenv("PWC_CRON_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(curation_cli, "get_database_session", session)
+    monkeypatch.setattr(curation_cli, "get_settings", object)
+    monkeypatch.setattr(curation_cli, "HFDailyCurationService", Service)
+    monkeypatch.setattr(sys, "argv", ["enqueue_hf_daily_paper_curation"])
+
+    assert curation_cli.main() == 0
+    for handler in logging.getLogger(f"cron.{curation_cli.JOB_NAME}").handlers:
+        handler.flush()
+    status = get_cron_job_status(
+        curation_cli.JOB_NAME,
+        datetime.now(UTC).strftime("%Y%m%d"),
+        logs_dir=tmp_path,
+    )
+    assert status["status"] == expected_status

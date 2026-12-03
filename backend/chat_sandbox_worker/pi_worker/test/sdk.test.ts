@@ -243,7 +243,7 @@ test(`worker compacts oversized ${protocol} history and completes successfully`,
   Reflect.set(worker, "boundAgentSession", "test-session");
   const run: RunTurn = { request_id: "test-request", chat_session_id: "test-chat", prompt: "continue", model: "test-route", provider_protocol: protocol,
     resume: null, web_search_enabled: false, reader_mode: false, poster_mode: false,
-    paper_artifacts_enabled: false, reasoning_effort: "low", hf_username: "test" };
+    reasoning_effort: "low", hf_username: "test" };
   try {
     await worker.run(run);
 

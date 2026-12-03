@@ -18,17 +18,17 @@ from backend.models.database import (
     AutonomousRepairLease,
     AutonomousRun,
 )
-from backend.services.autonomous_alert_service import (
+from backend.services.autonomous.alerts import (
     AlertDeliveryError,
     AutonomousAlert,
     AutonomousAlertService,
 )
-from backend.services.autonomous_digest_service import (
+from backend.services.autonomous.digest import (
     AutonomousBudgetService,
     AutonomousDigestService,
     BudgetLimits,
 )
-from backend.services.autonomous_operations_repository import Operator
+from backend.services.autonomous.operations_repository import Operator
 
 
 NOW = datetime(2026, 8, 28, 12, tzinfo=UTC)

@@ -6,7 +6,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 For `Verify evals on Papers with Code` outreach, do not create an issue when:
 
-- the repository is excluded in `backend/services/github_issue_publish_service.py`
+- the repository is excluded in `backend/services/github_issues/issue_publish_service.py`
   (`EXCLUDED_REPOSITORY_OWNERS`, `EXCLUDED_REPOSITORY_NAMES`,
   `EXCLUDED_REPOSITORIES`; see the scheduled section below);
 - the repository already has an open issue authored by the outreach login

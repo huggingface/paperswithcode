@@ -6,14 +6,16 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from backend.services.autonomous_capabilities import (
+import pytest
+
+from backend.services.autonomous.capabilities import (
     AuthorizationDecision,
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_codex_runner import ProposedAction
-from backend.services.autonomous_cron_operator import (
+from backend.services.autonomous.codex_runner import ProposedAction
+from backend.services.autonomous.cron_operator import (
     AutonomousCronOperator,
     CronCandidateEditor,
     CronCandidateReviewer,
@@ -24,18 +26,19 @@ from backend.services.autonomous_cron_operator import (
     RepairResult,
     build_cron_repair_contracts,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.operations_repository import (
     Operator,
+    OperatorDisabled,
     RunContext,
 )
-from backend.services.autonomous_release_service import ReleaseVerificationError
-from backend.services.autonomous_source_repair import RepairCandidate
-from backend.services.autonomous_source_repair import (
+from backend.services.autonomous.release import ReleaseVerificationError
+from backend.services.autonomous.source_repair import RepairCandidate
+from backend.services.autonomous.source_repair import (
     CheckOutcome,
     ReviewBundle,
 )
-from backend.services.cron_registry import list_cron_jobs
+from backend.services.cron.registry import list_cron_jobs
 from deploy.cron_launcher import COMMANDS
 from deploy.autonomous_cron_retry_bridge import SAFE_JOBS as BROKER_SAFE_JOBS
 
@@ -200,7 +203,7 @@ def test_retrier_routes_exact_run_and_job_through_privileged_broker(monkeypatch)
         executed.update({"argv": argv, **kwargs})
         return type("Result", (), {"returncode": 0})()
 
-    monkeypatch.setattr("backend.services.autonomous_cron_operator.subprocess.run", run)
+    monkeypatch.setattr("backend.services.autonomous.cron_operator.subprocess.run", run)
 
     assert PwcCronRetrier(run_id)("calculate_trending_scores") == 0
     assert executed["argv"] == [
@@ -520,3 +523,38 @@ def test_source_pipeline_cleans_candidate_after_failed_deploy(tmp_path):
     assert result.status == "failed"
     assert result.reason_code == "production_deploy_failed"
     assert source_service.cleaned is True
+
+
+def _source_repair_with_mutation_error(error):
+    service, repository, alerts, _ = operator(
+        diagnoses=(
+            action(
+                Capability.REPAIR_DECLARED_CRON_SOURCE,
+                "calculate_trending_scores",
+            ),
+        ),
+    )
+
+    def refuse(_db, _context):
+        raise error
+
+    repository.assert_mutation_allowed = refuse
+    return service, alerts
+
+
+def test_source_repair_blocks_on_mutation_gate_refusal():
+    service, alerts = _source_repair_with_mutation_error(
+        OperatorDisabled("cron operator is disabled")
+    )
+    outcome = service.handle_cron_findings(
+        context(), (finding("calculate_trending_scores"),)
+    )
+    assert outcome.status == "blocked"
+    assert outcome.reason_code == "operatordisabled"
+    assert alerts[-1]["reason_code"] == "operatordisabled"
+
+
+def test_source_repair_mutation_gate_bugs_propagate():
+    service, _ = _source_repair_with_mutation_error(TypeError("bug"))
+    with pytest.raises(TypeError):
+        service.handle_cron_findings(context(), (finding("calculate_trending_scores"),))

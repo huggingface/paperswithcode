@@ -6,18 +6,27 @@ import asyncio
 import uuid
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.models.chat import ChatRequest
-from backend.models.database import ChatMessageRecord, ChatSession
+from backend.models.database import (
+    ChatMessageRecord,
+    ChatOpenAIProviderCall,
+    ChatOpenRouterProviderCall,
+    ChatSession,
+    ChatTurnAdmissionBudget,
+    ChatTurnJob,
+    ChatTurnReservation,
+)
 from backend.services import chat_admission_service as admission_module
 from backend.services import chat_application_service as application
 from backend.services.chat_admission_service import (
@@ -28,11 +37,15 @@ from backend.services.chat_paper_context_service import PreparedPaperTurn
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatServiceError,
+    ChatSessionService,
     ReplayAssistant,
     TurnAdmission,
 )
 from backend.services.chat_stream_service import ChatStreamFrame
+from backend.services.chat_turn_admission import ChatTurnAdmissionService
 from backend.services.chat_turn_event_repository import JournalFrame
+from backend.services.chat_turn_job_repository import ChatTurnJobRepository
+from backend.services.chat_turn_lifecycle import NONTERMINAL_STATES
 
 
 @compiles(JSONB, "sqlite")
@@ -77,22 +90,14 @@ def turn(**updates):
     )
 
 
-@pytest.mark.parametrize(
-    "kind,durable",
-    [("execute", False), ("execute", True), ("replay", True), ("attach", True)],
-)
+@pytest.mark.parametrize("kind", ["execute", "attach"])
 def test_application_outcomes_select_single_source_without_rebilling_duplicates(
-    monkeypatch, kind, durable
+    monkeypatch, kind
 ):
     events = []
-    admission = turn(
-        attach_only=kind == "attach",
-        replay_assistant=ReplayAssistant("saved", []) if kind == "replay" else None,
-    )
+    admission = turn(attach_only=kind == "attach")
     prepared = PreparedAdmission(admission, "openrouter", None, [], False)
-    service = application.ChatApplicationService(
-        settings(chat_durable_turn_dispatch_enabled=durable)
-    )
+    service = application.ChatApplicationService(settings())
     monkeypatch.setattr(
         application.deployment_lifecycle,
         "status",
@@ -137,10 +142,6 @@ def test_application_outcomes_select_single_source_without_rebilling_duplicates(
         def events(self):
             return frames()
 
-    def live_start(**kwargs):
-        events.append("live")
-        return SimpleNamespace(subscribe=lambda: kwargs["source"])
-
     async def durable_start(**kwargs):
         assert kwargs["claim"] == "claim"
         events.append("durable")
@@ -152,11 +153,6 @@ def test_application_outcomes_select_single_source_without_rebilling_duplicates(
         yield JournalFrame(8, "answer_delta", {"text": "saved"})
 
     monkeypatch.setattr(application, "ChatStreamOrchestrator", Orchestrator)
-    monkeypatch.setattr(
-        application,
-        "live_chat_stream_registry",
-        lambda: SimpleNamespace(start=live_start),
-    )
     monkeypatch.setattr(
         application,
         "detached_chat_runtime",
@@ -177,12 +173,10 @@ def test_application_outcomes_select_single_source_without_rebilling_duplicates(
 
     asyncio.run(run())
     expected = {
-        ("execute", False): ["admit", "bill", "orchestrator", "live"],
-        ("execute", True): ["admit", "bill", "orchestrator", "claim", "durable"],
-        ("replay", True): ["admit", "orchestrator", "live"],
-        ("attach", True): ["admit", "attach"],
+        "execute": ["admit", "bill", "orchestrator", "claim", "durable"],
+        "attach": ["admit", "attach"],
     }
-    assert events == expected[kind, durable]
+    assert events == expected[kind]
 
 
 @pytest.mark.parametrize(
@@ -362,11 +356,34 @@ def test_latency_failure_rolls_back_title_and_new_session(monkeypatch, admission
     assert admission_db.get(ChatSession, admission.session_id) is None
 
 
-def test_post_commit_billing_failure_compensates_before_start(
-    monkeypatch, admission_db
-):
+@pytest.fixture
+def billing_db(monkeypatch):
+    engine = create_engine("sqlite://")
+    for model in (
+        ChatSession,
+        ChatMessageRecord,
+        ChatTurnJob,
+        ChatTurnAdmissionBudget,
+        ChatTurnReservation,
+        ChatOpenRouterProviderCall,
+        ChatOpenAIProviderCall,
+    ):
+        model.__table__.create(engine)
+    with Session(engine) as db:
+
+        @contextmanager
+        def session():
+            yield db
+
+        monkeypatch.setattr(application.db_manager, "_session_local", session)
+        yield db
+    engine.dispose()
+
+
+def _admit_for_billing(db, app_settings, *, reserve: bool):
+    now = datetime.now(UTC)
     admission = turn()
-    admission_db.add(
+    db.add(
         ChatSession(
             id=admission.session_id,
             hf_user_id="owner",
@@ -375,7 +392,7 @@ def test_post_commit_billing_failure_compensates_before_start(
             active_turn_id=admission.turn_id,
         )
     )
-    admission_db.add(
+    db.add(
         ChatMessageRecord(
             id=admission.user_message_id,
             session_id=admission.session_id,
@@ -387,18 +404,52 @@ def test_post_commit_billing_failure_compensates_before_start(
             model="model",
         )
     )
-    admission_db.commit()
-    service = application.ChatApplicationService(settings())
+    db.flush()
+    ChatTurnJobRepository(advisory_locker=lambda *_args: None).admit(
+        db,
+        turn_id=admission.turn_id,
+        chat_session_id=admission.session_id,
+        hf_user_id="owner",
+        request_id="request",
+        revision=1,
+        dispatch_class="interactive",
+        dispatch_route="local",
+        app_release_id="release",
+        worker_contract_version="local-v1",
+        now=now,
+        emergency_capacity=8,
+    )
+    if reserve:
+        ledger = ChatTurnAdmissionService(
+            environment=app_settings.environment,
+            spend_limit_microusd=app_settings.chat_sandbox_application_cap_microusd,
+        )
+        ledger.initialize(db, now=now)
+        reservation = ledger.reserve(
+            db,
+            turn_id=admission.turn_id,
+            request_id="request",
+            owner_id="owner",
+            reserve_microusd=10_000,
+            now=now,
+        )
+        admission = replace(
+            admission, executor_reservation_revision=reservation.revision
+        )
+    db.commit()
+    return admission
+
+
+def _reject_billing(monkeypatch, app_settings, admission, billing_error):
+    service = application.ChatApplicationService(app_settings)
     prepared = PreparedAdmission(admission, "openrouter", None, [], False)
     monkeypatch.setattr(service, "_check_available", lambda *_: False)
     monkeypatch.setattr(service, "_prepare", AsyncMock(return_value=PREPARED))
     monkeypatch.setattr(application, "admit_prepared_turn", lambda **_: prepared)
     start = AsyncMock(side_effect=AssertionError("started after rejected billing"))
     monkeypatch.setattr(service, "_start", start)
-    billing_error = ChatServiceError("openrouter_unavailable", 503, "unavailable")
-    monkeypatch.setattr(
-        application, "authorize_openrouter", AsyncMock(side_effect=billing_error)
-    )
+    authorize = AsyncMock(side_effect=billing_error)
+    monkeypatch.setattr(application, "authorize_openrouter", authorize)
     with pytest.raises(ChatServiceError) as caught:
         asyncio.run(
             service.start_turn(
@@ -410,10 +461,73 @@ def test_post_commit_billing_failure_compensates_before_start(
         )
     assert caught.value is billing_error
     start.assert_not_awaited()
-    admission_db.rollback()
-    admission_db.expire_all()
-    assert admission_db.get(ChatSession, admission.session_id).active_turn_id is None
+
+
+def test_post_commit_billing_failure_compensates_before_start(monkeypatch, billing_db):
+    app_settings = settings()
+    admission = _admit_for_billing(billing_db, app_settings, reserve=False)
+    billing_error = ChatServiceError("openrouter_unavailable", 503, "unavailable")
+
+    _reject_billing(monkeypatch, app_settings, admission, billing_error)
+
+    billing_db.expire_all()
+    assert billing_db.get(ChatSession, admission.session_id).active_turn_id is None
+    message = billing_db.get(ChatMessageRecord, admission.user_message_id)
+    assert message.status == "error"
+    assert message.error_code == "openrouter_unavailable"
+    job = billing_db.get(ChatTurnJob, admission.turn_id)
+    assert job.state == "failed"
+    assert job.failure_code == "openrouter_unavailable"
+    assert job.terminal_at is not None
+    assert job.lease_expires_at is None
     assert (
-        admission_db.get(ChatMessageRecord, admission.user_message_id).error_code
-        == "openrouter_unavailable"
+        billing_db.scalar(
+            select(func.count())
+            .select_from(ChatTurnJob)
+            .where(ChatTurnJob.state.in_(NONTERMINAL_STATES))
+        )
+        == 0
+    )
+
+
+def test_post_commit_billing_failure_releases_reservations_once(
+    monkeypatch, billing_db
+):
+    app_settings = settings(environment="staging")
+    admission = _admit_for_billing(billing_db, app_settings, reserve=True)
+    budget = billing_db.get(ChatTurnAdmissionBudget, "staging")
+    assert budget.active_turns == 1
+    assert budget.reserved_microusd == 10_000
+    billing_error = ChatServiceError(
+        "openrouter_monthly_budget_exhausted", 429, "exhausted"
+    )
+
+    _reject_billing(monkeypatch, app_settings, admission, billing_error)
+    with application.db_manager.session_local() as db:
+        ChatSessionService(db, app_settings).reject_admitted_turn(
+            OWNER, admission, billing_error.code
+        )
+        db.commit()
+
+    billing_db.expire_all()
+    reservation = billing_db.get(ChatTurnReservation, admission.turn_id)
+    budget = billing_db.get(ChatTurnAdmissionBudget, "staging")
+    assert reservation.state == "failed"
+    assert reservation.terminal_outcome == "failed"
+    assert reservation.actual_microusd == 0
+    assert budget.active_turns == 0
+    assert budget.reserved_microusd == 0
+    assert budget.spent_microusd == 0
+    assert (
+        billing_db.scalar(select(func.count()).select_from(ChatOpenRouterProviderCall))
+        == 0
+    )
+    job = billing_db.get(ChatTurnJob, admission.turn_id)
+    assert (job.state, job.failure_code) == (
+        "failed",
+        "openrouter_monthly_budget_exhausted",
+    )
+    assert (
+        billing_db.get(ChatMessageRecord, admission.user_message_id).error_code
+        == "openrouter_monthly_budget_exhausted"
     )

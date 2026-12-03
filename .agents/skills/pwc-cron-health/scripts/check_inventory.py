@@ -30,32 +30,51 @@ def literal_keyword(call: ast.Call, name: str, default: Any = None) -> Any:
     return default
 
 
+REGISTRY_SOURCES = (
+    "backend/services/cron/registry.py",
+    "backend/services/cron/jobs.py",
+    "backend/services/cron/leaderboard_jobs.py",
+)
+SYNC_FACTORIES = {"_sync", "_two_hourly_sync"}
+
+
 def registry_jobs(repo_root: Path) -> list[dict[str, Any]]:
-    path = repo_root / "backend/services/cron_registry.py"
+    jobs: list[dict[str, Any]] = []
+    for relative in REGISTRY_SOURCES:
+        path = repo_root / relative
+        if path.exists():
+            jobs.extend(_declared_jobs(path))
+    return jobs
+
+
+def _declared_jobs(path: Path) -> list[dict[str, Any]]:
     tree = ast.parse(path.read_text(), filename=str(path))
     jobs: list[dict[str, Any]] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         function = node.func
-        if not isinstance(function, ast.Name) or function.id != "CronJobDefinition":
+        if not isinstance(function, ast.Name):
             continue
-        job_id = literal_keyword(node, "id")
-        if isinstance(job_id, str):
-            category = literal_keyword(node, "category")
-            scheduler = literal_keyword(node, "scheduler", "github_actions")
-            # The deployed registry currently normalizes the manual category in
-            # a final dataclass replacement rather than on the constructor.
-            if category == "manual":
-                scheduler = "manual"
-            jobs.append(
-                {
-                    "id": job_id,
-                    "scheduler": scheduler,
-                    "workflow_file": literal_keyword(node, "workflow_file"),
-                    "systemd_timer": literal_keyword(node, "systemd_timer"),
-                }
-            )
+        if function.id == "CronJobDefinition":
+            job_id = literal_keyword(node, "id")
+        elif function.id in SYNC_FACTORIES and node.args:
+            first = node.args[0]
+            job_id = first.value if isinstance(first, ast.Constant) else None
+        else:
+            continue
+        if not isinstance(job_id, str):
+            continue
+        category = literal_keyword(node, "category")
+        scheduler = literal_keyword(node, "scheduler", "systemd")
+        # Older releases normalize the manual category in a final dataclass
+        # replacement rather than on the constructor.
+        if category == "manual":
+            scheduler = "manual"
+        timer = literal_keyword(node, "systemd_timer")
+        if timer is None and scheduler == "systemd":
+            timer = f"pwc-cron-{job_id.replace('_', '-')}.timer"
+        jobs.append({"id": job_id, "scheduler": scheduler, "systemd_timer": timer})
     return jobs
 
 

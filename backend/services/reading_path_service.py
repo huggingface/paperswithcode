@@ -20,7 +20,7 @@ from backend.models.reading_paths import (
     ReadingPathStep,
     TaskReadingPath,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 SURVEY_TITLE_PATTERN = r"(^|[^a-z])(survey|review)"
@@ -91,7 +91,9 @@ class ReadingPathService:
         for spec in STEPS:
             rows = [pair for pair in curated if pair[0].step == spec.kind]
             if rows:
-                papers = self.papers.hydrate_cards([paper for _, paper in rows])
+                papers = self.papers.presenter.hydrate_cards(
+                    [paper for _, paper in rows]
+                )
                 entries = [
                     ReadingPathPaper(paper=paper, note=row.note)
                     for paper, (row, _) in zip(papers, rows)
@@ -102,7 +104,7 @@ class ReadingPathService:
                 chosen.update(picks)
                 entries = [
                     ReadingPathPaper(paper=paper)
-                    for paper in self.papers.hydrate_cards(picks)
+                    for paper in self.papers.presenter.hydrate_cards(picks)
                 ]
                 source = "automatic"
             if entries:

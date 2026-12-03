@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.config import get_settings
 from backend.models.database import Paper, PaperCurationJob
 from backend.routers import codex_add_evals, codex_enrich_paper
-from backend.services.codex_paper_job_admin_service import (
+from backend.services.curation.paper_job_admin import (
     CodexPaperJobAdminService,
     CodexPaperJobNotFoundError,
     CodexPaperJobsDisabledError,
@@ -23,27 +23,47 @@ def _settings(*, enabled: bool = True):
     return get_settings().model_copy(update={"codex_jobs_enabled": enabled})
 
 
-class _PaperQuery:
-    def __init__(self, paper):
-        self.paper = paper
+class _Query:
+    def __init__(self, row):
+        self.row = row
+        self.criteria = []
 
-    def filter(self, *_criteria):
+    def filter(self, *criteria):
+        self.criteria.extend(criteria)
+        return self
+
+    def with_for_update(self):
+        self.locked = True
+        return self
+
+    def order_by(self, *_columns):
         return self
 
     def one_or_none(self):
-        return self.paper
+        return self.row
+
+    def first(self):
+        return self.row
 
 
 class _Database:
-    def __init__(self, *, paper=None, job_row=None):
+    def __init__(self, *, paper=None, job_row=None, active_job=None):
         self.paper = paper
         self.job_row = job_row
+        self.active_job = active_job
         self.queries = []
+        self.built = []
         self.gets = []
+        self.rollbacks = 0
 
     def query(self, model):
         self.queries.append(model)
-        return _PaperQuery(self.paper)
+        query = _Query(self.paper if model is Paper else self.active_job)
+        self.built.append(query)
+        return query
+
+    def rollback(self):
+        self.rollbacks += 1
 
     def get(self, model, key):
         self.gets.append((model, key))
@@ -67,6 +87,10 @@ class _JobService:
         self.calls.append(("cancel", db, row, settings))
         return self.job
 
+    def serialize(self, row, settings):
+        self.calls.append(("serialize", row, settings))
+        return self.job
+
 
 @pytest.mark.parametrize("kind", ["add-evals", "enrich-paper"])
 def test_start_job_owns_exact_paper_projection_and_kind(kind):
@@ -88,7 +112,8 @@ def test_start_job_owns_exact_paper_projection_and_kind(kind):
     )
 
     assert result is expected_job
-    assert db.queries == [Paper]
+    assert db.queries == [Paper, PaperCurationJob]
+    assert db.built[0].locked
     assert jobs.calls == [
         (
             "enqueue",
@@ -100,9 +125,48 @@ def test_start_job_owns_exact_paper_projection_and_kind(kind):
                 "paper_title": "A useful paper",
                 "requested_by": "admin",
                 "settings": _settings(),
+                "shadow_model": None,
             },
         )
     ]
+
+
+@pytest.mark.parametrize("kind", ["add-evals", "enrich-paper"])
+def test_start_returns_the_active_admin_job_instead_of_enqueueing(kind):
+    paper = SimpleNamespace(
+        id=42,
+        source="arxiv",
+        arxiv_id="2601.00042",
+        title="A useful paper",
+    )
+    active = object()
+    db = _Database(paper=paper, active_job=active)
+    expected_job = object()
+    jobs = _JobService(job=expected_job)
+    settings = _settings()
+
+    result = CodexPaperJobAdminService(db, job_service=jobs).start(
+        kind=kind,
+        paper_id=42,
+        requested_by="admin",
+        settings=settings,
+        shadow_model="gpt-6.2-sol",
+    )
+
+    assert result is expected_job
+    assert jobs.calls == [("serialize", active, settings)]
+    assert db.rollbacks == 1
+    sql = " ".join(
+        str(criterion.compile(compile_kwargs={"literal_binds": True}))
+        for criterion in db.built[1].criteria
+    )
+    assert "paper_curation_jobs.paper_id = 42" in sql
+    assert f"paper_curation_jobs.kind = '{kind}'" in sql
+    assert "paper_curation_jobs.trigger = 'admin'" in sql
+    assert "paper_curation_jobs.requested_by = 'admin'" in sql
+    assert "paper_curation_jobs.parent_workflow_id IS NULL" in sql
+    assert "paper_curation_jobs.status NOT IN" in sql
+    assert "'canceled'" in sql and "'completed'" in sql and "'failed'" in sql
 
 
 def test_disabled_and_missing_paper_fail_before_job_enqueue():
@@ -269,7 +333,7 @@ def test_blocking_job_operations_run_off_the_event_loop(
         with pytest.raises(HTTPException) as error:
             if operation == "start":
                 await router_module.start_job(
-                    SimpleNamespace(paper_id=42),
+                    SimpleNamespace(paper_id=42, shadow_model=None),
                     {"username": "admin"},
                     object(),
                     _settings(),

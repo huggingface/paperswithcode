@@ -10,7 +10,7 @@ import pytest
 
 import deploy.external_pi_slot_lifecycle as lifecycle
 from backend.config import Settings
-from backend.services.chat_external_worker_capacity import external_worker_endpoints
+from backend.services.chat_external_pi.worker_capacity import external_worker_endpoints
 from backend.services.runtime_validation import validate_external_pi_migration_policy
 from backend.tests.external_pi.slot_harness import (
     _release,

@@ -293,3 +293,61 @@ def test_release_merge_skips_ambiguous_external_matches(monkeypatch):
     assert (
         merge_module.find_external_release_for_arxiv_paper(db, arxiv_paper) is pages[1]
     )
+
+
+def test_release_merge_leaves_the_commit_to_its_caller(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from backend.models.database import Evaluation
+
+    external = SimpleNamespace(id=1, source="external", source_url=None)
+    arxiv_paper = SimpleNamespace(id=7, source="arxiv", arxiv_id="2611.00001")
+    moved = [
+        SimpleNamespace(
+            task_id=task_id,
+            dataset_id=dataset_id,
+            model_name="Model",
+            harness=None,
+            best_metric="Accuracy",
+            source_url=None,
+            paper_id=1,
+        )
+        for task_id, dataset_id in ((3, 10), (3, 11))
+    ]
+    db = MagicMock()
+    db.get.side_effect = lambda _model, paper_id: {1: external, 7: arxiv_paper}[
+        paper_id
+    ]
+
+    def query(model, *_args):
+        result = MagicMock()
+        result.filter.return_value.all.return_value = (
+            list(moved) if model is Evaluation else []
+        )
+        result.filter.return_value.first.return_value = None
+        return result
+
+    db.query.side_effect = query
+    recalculations = []
+
+    class Ranks:
+        def __init__(self, _db):
+            pass
+
+        def recalculate_ranks(self, **values):
+            recalculations.append(values)
+
+    monkeypatch.setattr(paper_merge, "EvaluationService", Ranks)
+    for name in dir(paper_merge):
+        if name.startswith(("_merge_", "_repoint_", "_move_")) and callable(
+            getattr(paper_merge, name)
+        ):
+            monkeypatch.setattr(paper_merge, name, lambda *_a, **_k: 0)
+    monkeypatch.setattr(paper_merge, "record_paper_merge_redirect", lambda *_a: None)
+
+    stats = paper_merge.merge_external_paper_into_arxiv(db, 1, 7)
+
+    assert stats["evaluations_moved"] == 2
+    assert sorted(item["dataset_id"] for item in recalculations) == [10, 11]
+    assert all(item["commit"] is False for item in recalculations)
+    db.commit.assert_not_called()

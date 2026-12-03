@@ -28,22 +28,24 @@ from backend.cli_papers import (
 )
 from backend.cli_submissions import register_submission_commands
 from backend.database.connection import db_manager
-from backend.services.autonomous_capabilities import CAPABILITY_MANIFESTS
-from backend.services.autonomous_codex_runner import (
+from backend.services.autonomous.capabilities import CAPABILITY_MANIFESTS
+from backend.services.autonomous.codex_runner import (
     CodexRequest,
     codex_result_schema,
     run_codex,
 )
-from backend.services.autonomous_operations_repository import Operator, RunContext
-from backend.services.cron_health import build_cron_dashboard
-from backend.services.cron_registry import get_cron_job, list_cron_jobs
-from backend.services.cron_token_probe import TOKEN_PROBES, probe_cron_token
+from backend.services.autonomous.operations_repository import Operator, RunContext
+from backend.services.cron.health import build_cron_dashboard
+from backend.services.cron.registry import get_cron_job, list_cron_jobs
+from backend.services.cron.token_probe import TOKEN_PROBES, probe_cron_token
 from backend.services.embedding_contracts import EmbeddingRunManifest
 from backend.services.entity_image_service import add_entity_image
-from backend.services.github_issue_body_service import generate_github_issue_draft
-from backend.services.github_issue_publish_service import publish_github_issue
+from backend.services.github_issues.issue_body_service import (
+    generate_github_issue_draft,
+)
+from backend.services.github_issues.issue_publish_service import publish_github_issue
 from backend.services.method_admin_service import add_or_update_method
-from backend.services.paper_embedding_pipeline import (
+from backend.services.papers.embedding_pipeline import (
     activate_generation,
     build_generation_index,
     bucket_retention_plan,
@@ -53,12 +55,12 @@ from backend.services.paper_embedding_pipeline import (
     import_embeddings,
     mark_generation_ready,
 )
-from backend.services.paper_lineage_service import (
+from backend.services.papers.lineage import (
     add_lineage_chain,
     get_paper_lineage,
     remove_lineage_edge,
 )
-from backend.services.paper_thumbnail_service import regenerate_paper_thumbnail
+from backend.services.paper_thumbnails.regeneration import regenerate_paper_thumbnail
 
 
 def build_parser() -> argparse.ArgumentParser:

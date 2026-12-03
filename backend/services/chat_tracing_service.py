@@ -26,7 +26,7 @@ from backend.services.chat_trackio_service import (
     TrackioClient,
     configured_trackio_client,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
 
 logger = logging.getLogger(__name__)
 
@@ -464,28 +464,23 @@ class ChatTurnTrace:
         execution_backend: str,
         reasoning_effort: str = "high",
         display_prompt: str | None = None,
-        content_free: bool = False,
     ) -> None:
         self.root = root
-        self.content_free = content_free
-        self.prompt = "" if content_free else prompt
-        self.display_prompt = "" if content_free else display_prompt or prompt
+        self.prompt = prompt
+        self.display_prompt = display_prompt or prompt
         self.execution_backend = execution_backend
         generation_metadata = {
             "aggregation": "agent-run",
             "ttft_semantics": "first-worker-delta",
             "reasoning_effort": reasoning_effort,
         }
-        if content_free:
-            generation_metadata["content_policy"] = "content-free"
         generation_fields: dict[str, Any] = {
             "name": "generate-research-response",
             "as_type": "generation",
             "model": model,
             "metadata": generation_metadata,
+            "input": [{"role": "user", "content": prompt}],
         }
-        if not content_free:
-            generation_fields["input"] = [{"role": "user", "content": prompt}]
         self.generation = root.start_observation(**generation_fields)
         self.title_generation: Any | None = None
         self.tools: dict[str, Any] = {}
@@ -509,8 +504,6 @@ class ChatTurnTrace:
         return self.root.trace_id
 
     def start_title(self, model: str) -> None:
-        if getattr(self, "content_free", False):
-            return
         if self.title_generation is None:
             self.title_generation = self.root.start_observation(
                 name="generate-session-title",
@@ -723,14 +716,9 @@ class ChatTurnTrace:
         fields: dict[str, Any] = {
             "name": names.get(tool_name, "use-tool"),
             "as_type": observation_type,
-            "metadata": (
-                {"content_policy": "content-free"}
-                if getattr(self, "content_free", False)
-                else {"tool_name": tool_name}
-            ),
+            "metadata": {"tool_name": tool_name},
+            "input": event.get("args") or {},
         }
-        if not getattr(self, "content_free", False):
-            fields["input"] = event.get("args") or {}
         self.tools[tool_id] = self.root.start_observation(**fields)
 
     def finish_tool(self, event: dict[str, Any]) -> None:
@@ -743,11 +731,10 @@ class ChatTurnTrace:
             "level": "ERROR" if status == "error" else "DEFAULT",
             "status_message": status,
         }
-        if not getattr(self, "content_free", False):
-            output = event.get("results")
-            if output is None:
-                output = event.get("content") or []
-            fields["output"] = output
+        output = event.get("results")
+        if output is None:
+            output = event.get("content") or []
+        fields["output"] = output
         tool.update(**fields).end()
 
     def finish(
@@ -759,7 +746,7 @@ class ChatTurnTrace:
         interruption_reason: str | None = None,
     ) -> None:
         self.answer_present = bool(answer.strip())
-        self.answer = "" if getattr(self, "content_free", False) else answer
+        self.answer = answer
         self.status = status
         if terminal_code is not None:
             self.terminal_code = terminal_code
@@ -808,8 +795,6 @@ class ChatTurnTrace:
         if self.interruption_reason:
             terminal_metadata["interruption_reason"] = self.interruption_reason
         terminal_metadata = {**self.warm_assignment_metadata, **terminal_metadata}
-        if getattr(self, "content_free", False):
-            terminal_metadata["content_policy"] = "content-free"
         status_message = self.terminal_code or self.interruption_reason or self.status
         generation_fields: dict[str, Any] = {
             "usage_details": self.usage or None,
@@ -823,10 +808,9 @@ class ChatTurnTrace:
             "status_message": status_message,
             "metadata": terminal_metadata,
         }
-        if not getattr(self, "content_free", False):
-            output = [{"role": "assistant", "content": self.answer}]
-            generation_fields["output"] = output
-            root_fields["output"] = output
+        output = [{"role": "assistant", "content": self.answer}]
+        generation_fields["output"] = output
+        root_fields["output"] = output
         self.generation.update(**generation_fields).end()
         self.root.update(**root_fields).end()
 
@@ -1059,7 +1043,6 @@ def trace_chat_turn(
     is_replacement: bool,
     display_prompt: str | None = None,
     reasoning_effort: str = "high",
-    content_free: bool = False,
 ) -> Iterator[ChatTurnTrace | NullChatTurnTrace]:
     """Create one trace per turn, using Trackio when explicitly enabled."""
 
@@ -1082,8 +1065,6 @@ def trace_chat_turn(
             "is_replacement": str(is_replacement).lower(),
             "reasoning_effort": reasoning_effort,
         }
-        if content_free:
-            propagation_metadata["content_policy"] = "content-free"
         propagation = (
             nullcontext()
             if settings.chat_trackio_enabled
@@ -1096,7 +1077,6 @@ def trace_chat_turn(
                     "chat",
                     "research-assistant",
                     execution_backend,
-                    *(["content-free"] if content_free else []),
                 ],
                 trace_name="answer-research-question",
                 environment=settings.environment,
@@ -1107,10 +1087,7 @@ def trace_chat_turn(
                 "trace_context": {"trace_id": trace_id},
                 "name": "answer-research-question",
                 "as_type": "agent",
-                "metadata": {
-                    "request_id": request_id,
-                    **({"content_policy": "content-free"} if content_free else {}),
-                },
+                "metadata": {"request_id": request_id},
             }
             if settings.chat_trackio_enabled:
                 root_fields["metadata"].update(
@@ -1120,8 +1097,7 @@ def trace_chat_turn(
                         "user_id": pseudonymous_user,
                     }
                 )
-            if not content_free:
-                root_fields["input"] = [{"role": "user", "content": prompt}]
+            root_fields["input"] = [{"role": "user", "content": prompt}]
             root = client.start_observation(**root_fields)
             trace = ChatTurnTrace(
                 root,
@@ -1130,7 +1106,6 @@ def trace_chat_turn(
                 model=model,
                 execution_backend=execution_backend,
                 reasoning_effort=reasoning_effort,
-                content_free=content_free,
             )
             try:
                 yield trace

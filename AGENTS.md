@@ -35,12 +35,16 @@ It runs on a Hetzner CPX42 with 8 vCPUs, 16 GB RAM, and an 80 GB disk.
 
 ## Development workflow
 
-- Give each feature request and non-hotfix bug fix an isolated worktree and a
-  dedicated `<agent>/<short-feature-name>` branch, where `<agent>` is the name
-  of the coding agent doing the work (for example `codex/…`, `claude/…`,
-  `cursor/…`). If the agent supplies a detached-HEAD worktree, create the
-  branch before the first commit. Do not develop independent features in the
-  primary `main` checkout.
+- Commit each feature request and non-hotfix bug fix on a dedicated
+  `<agent>/<short-feature-name>` branch, where `<agent>` is the name of the
+  coding agent doing the work (for example `codex/…`, `claude/…`, `cursor/…`).
+- Let the agent harness decide on worktrees. If it already runs you in a
+  worktree, work there and do not create another; if that worktree has a
+  detached HEAD, create the branch before the first commit. Read-only
+  investigations, data curation, database operations, and local-only work may
+  run in the primary checkout without a worktree. Create a worktree yourself
+  only when you are about to commit from the primary checkout: it must stay on
+  `main`, so never switch its branch or develop features in it.
 - Commit only the task's intended changes. Never switch, reset, delete, or reuse
   another task's worktree or branch.
 - Implementation approval includes validation, committing and pushing the task

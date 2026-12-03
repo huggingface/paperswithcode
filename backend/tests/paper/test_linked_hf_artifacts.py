@@ -7,8 +7,8 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.models.database import Base, HfArtifact, PaperHfArtifact
-from backend.services import paper_relation_loader
-from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
+from backend.services.papers import relation_loader as paper_relation_loader
+from backend.services.papers.relation_loader import PaperRelationLoader, PaperRelations
 
 
 @compiles(ARRAY, "sqlite")

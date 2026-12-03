@@ -351,6 +351,7 @@ def test_process_paper_passes_title_and_pdf_url_for_external_papers(tmp_path: Pa
     job = _make_job(cache_dir=tmp_path)
     job.dry_run = False
     job._persist_external_thumbnail_url = MagicMock()
+    job._artwork_agent_owns = MagicMock(return_value=False)
 
     thumbnail_service = MagicMock()
     thumbnail_service._get_active_cache_path.return_value = tmp_path / "missing.jpg"
@@ -383,3 +384,151 @@ def test_process_paper_passes_title_and_pdf_url_for_external_papers(tmp_path: Pa
     assert status == "generated"
     assert captured["title"] == "A Speech Paper"
     assert captured["pdf_url"] == "https://www.isca-archive.org/x/paper.pdf"
+    job._artwork_agent_owns.assert_called_once_with(7)
+
+
+def test_process_paper_leaves_papers_an_artwork_agent_owns(tmp_path: Path):
+    from scripts.daily.preload_thumbnails import Candidate, ThumbnailPreloadJob
+
+    job = _make_job(cache_dir=tmp_path)
+    job.dry_run = False
+    job._artwork_agent_owns = MagicMock(return_value=True)
+    thumbnail_service = MagicMock()
+
+    import asyncio
+
+    status = asyncio.run(
+        ThumbnailPreloadJob._process_paper(
+            job,
+            thumbnail_service,
+            Candidate(7, None, "external", source_url="https://openreview.net/x"),
+        )
+    )
+
+    assert status == "agent"
+    thumbnail_service.generate_external_thumbnail.assert_not_called()
+
+
+def test_iter_trending_ranks_this_week_first_then_all_time(monkeypatch):
+    from datetime import date, datetime, timedelta, timezone
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+    from sqlalchemy.ext.compiler import compiles
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from backend.models.database import Paper
+    from backend.services.papers.service import PaperService
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb(_type, _compiler, **_kwargs):
+        return "JSON"
+
+    @compiles(ARRAY, "sqlite")
+    def _array(_type, _compiler, **_kwargs):
+        return "JSON"
+
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    Paper.__table__.create(engine)
+    calls = []
+
+    def fake_trending_paper_ids(
+        self, limit, published_after=None, published_before=None
+    ):
+        calls.append((limit, published_after, published_before))
+        if published_before is not None:
+            return [4, 2, 1]
+        return [3, 1, 5]
+
+    monkeypatch.setattr(PaperService, "trending_paper_ids", fake_trending_paper_ids)
+
+    with Session(engine) as session:
+        session.add_all(
+            [
+                Paper(
+                    id=1,
+                    arxiv_id="2611.00001",
+                    source="arxiv",
+                    version="v2",
+                    is_latest_version=True,
+                    title="X-only trending paper",
+                ),
+                Paper(
+                    id=2,
+                    source="external",
+                    source_url="https://example.com/release",
+                    conference_url_pdf="https://example.com/release.pdf",
+                    is_latest_version=True,
+                    title="External release",
+                ),
+                Paper(
+                    id=3,
+                    arxiv_id="2512.00003",
+                    source="arxiv",
+                    version=None,
+                    is_latest_version=True,
+                    title="GitHub trending paper",
+                ),
+                Paper(
+                    id=4,
+                    arxiv_id="2611.00004",
+                    source="arxiv",
+                    version="v1",
+                    is_latest_version=True,
+                    title="New paper trending this week",
+                ),
+                Paper(
+                    id=5,
+                    source="external",
+                    source_url="https://example.com/other",
+                    thumbnail_url="/api/thumbnails/custom/external_5_abc.jpg",
+                    is_latest_version=True,
+                    title="External release with a thumbnail",
+                ),
+            ]
+        )
+        session.commit()
+
+        job = _make_job(priority="trending")
+        job.trending_max_age_days = None
+        candidates = list(job._iter_trending(session, limit_override=10))
+        job.trending_max_age_days = 30
+        list(job._iter_trending(session, limit_override=5))
+
+    today = datetime.now(timezone.utc).date()
+    assert [(c.paper_id, c.arxiv_id, c.version) for c in candidates] == [
+        (4, "2611.00004", "v1"),
+        (2, None, "external"),
+        (1, "2611.00001", "v2"),
+        (3, "2512.00003", "v1"),
+    ]
+    external = candidates[1]
+    assert external.source_url == "https://example.com/release"
+    assert external.title == "External release"
+    assert external.pdf_url == "https://example.com/release.pdf"
+    assert calls == [
+        (10, today - timedelta(days=6), today),
+        (10, None, None),
+        (5, today - timedelta(days=6), today),
+        (5, date.today() - timedelta(days=30), None),
+    ]
+
+
+def test_missing_only_filter_keeps_external_trending_papers(tmp_path: Path):
+    from scripts.daily.preload_thumbnails import Candidate
+
+    (tmp_path / "external_2.jpg").write_bytes(b"not a jpeg")
+    job = _make_job(priority="trending", cache_dir=tmp_path)
+    job._local_thumbnail_is_valid = lambda filename: True  # type: ignore[method-assign]
+    external = Candidate(
+        paper_id=2,
+        arxiv_id=None,
+        version="external",
+        source_url="https://example.com/release",
+    )
+    job._iter_trending = lambda session, limit_override=None: iter(
+        [Candidate(1, "2611.00001", "v1"), external]
+    )
+
+    assert job._collect_candidates(MagicMock()) == [external]

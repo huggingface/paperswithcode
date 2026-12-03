@@ -13,8 +13,9 @@ from sqlalchemy.pool import StaticPool
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.database import Base, Paper, PaperXPost, XInsightPost, XPostRequest
-from backend.services import x_post_candidates, x_post_requests
-from backend.services.x_post_candidates import Candidate
+from backend.services.x_social import post_candidates as x_post_candidates
+from backend.services.x_social import post_requests as x_post_requests
+from backend.services.x_social.post_candidates import Candidate
 from backend.utils.auth import require_admin, require_hf_admin
 
 

@@ -8,7 +8,7 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 The gateway meters OpenAI input as JSON bytes / 4, which can undercount real tokens. Turn admission therefore prices each metered token at up to four actual tokens at long-context rates (input and cache-write x8, output x1.5) so the reservation is a true upper bound.
 
-Code: `backend/services/chat_executor_turn_admission.py::maximum_provider_turn_microusd`
+Code: `backend/services/chat_executor/turn_admission.py::maximum_provider_turn_microusd`
 
 ## All historical routes keep a provider mapping
 
@@ -38,7 +38,7 @@ Code: `backend/services/chat_provider_gateway/lifecycle.py::ProviderCallLifecycl
 
 The minimum fundable OpenRouter call is priced at the normal MAX_OUTPUT_TOKENS ceiling plus request and input fees. When a user's remaining budget is smaller, the call is refused rather than silently lowering output or quality settings to fit.
 
-Code: `backend/services/openrouter_user_budget_service.py::minimum_fundable_call_microusd`
+Code: `backend/services/chat_spend/openrouter_user_budget.py::minimum_fundable_call_microusd`
 
 ## Chat gateway calls its environment's MCP release over loopback
 
@@ -50,7 +50,7 @@ Code: `backend/services/chat_pwc_mcp.py::ENDPOINTS`
 
 Concurrency, rate, daily and monthly admission checks for direct OpenAI run under a single pg_advisory_xact_lock keyed by environment, so gateway processes cannot race past a limit. Splitting the lock per limit would reintroduce check-then-act races.
 
-Code: `backend/services/chat_openai_budget_service.py::ChatOpenAIBudgetService._enforce_limits`
+Code: `backend/services/chat_spend/openai_budget.py::ChatOpenAIBudgetService._enforce_limits`
 
 ## Excalidraw App HTML is pinned to a reviewed digest
 
@@ -104,7 +104,7 @@ Code: `backend/services/chat_provider_gateway/lifecycle.py::ProviderCallLifecycl
 
 The OpenRouter abuse circuit checks global spend across all users. A transaction-scoped pg_advisory_xact_lock serializes that check with the reservation insert across users and workers, while each user's monthly usage row serializes that user's own reservations.
 
-Code: `backend/services/openrouter_user_budget_service.py::OpenRouterUserBudgetService._enforce_abuse_circuit`
+Code: `backend/services/chat_spend/openrouter_user_budget.py::OpenRouterUserBudgetService._enforce_abuse_circuit`
 
 ## Historical Luna ID in the alternative-model flag is ignored
 
@@ -160,7 +160,7 @@ Code: `backend/services/chat_hf_hub_service.py::_split_card`
 
 Each user's monthly usage row snapshots the budget limit when created. Changing the configured limit only affects newly created monthly buckets; existing months keep their limit, which is logged when it differs.
 
-Code: `backend/services/openrouter_user_budget_service.py::OpenRouterUserBudgetService.reserve_call`
+Code: `backend/services/chat_spend/openrouter_user_budget.py::OpenRouterUserBudgetService.reserve_call`
 
 ## WebFetch is removed; web search covers discovery
 
@@ -178,7 +178,7 @@ Code: `backend/chat_sandbox_worker/tool_policy.py::ToolBudget.authorize`
 
 MAX_BILLABLE_INPUT_TOKENS (1,050,000) and LONG_CONTEXT_INPUT_THRESHOLD (272,000) are taken from OpenAI's GPT-6 Luna model documentation (https://developers.openai.com/api/docs/models/gpt-6-luna) and must be updated from there when the model changes.
 
-Code: `backend/services/chat_openai_budget_service.py::MAX_BILLABLE_INPUT_TOKENS`
+Code: `backend/services/chat_spend/openai_budget.py::MAX_BILLABLE_INPUT_TOKENS`
 
 ## OpenRouter receives only an opaque owner identifier
 
@@ -326,7 +326,7 @@ The free DeepSeek V4.1 Flash route for signed-in users is billed to the Hugging 
 
 The free DeepSeek route is bounded by the Hugging Face organization's Inference Providers spending limit, so sponsored and user-billed HF routes reserve nothing from the application spend cap at turn admission.
 
-Code: `backend/chat_configuration/settings.py::ChatModelSettings`, `backend/services/chat_executor_turn_admission.py::maximum_provider_turn_microusd`
+Code: `backend/chat_configuration/settings.py::ChatModelSettings`, `backend/services/chat_executor/turn_admission.py::maximum_provider_turn_microusd`
 
 ## Luna failover replays once on the sponsored route and reports only Luna's errors
 
@@ -350,7 +350,7 @@ Code: `backend/chat_configuration/registry.py::chat_model_records`
 
 Recovery of dispatched OpenAI calls with unknown cost only considers turns that reached a terminal state more than one minute ago, so in-flight provider settlement can finish first and is not overwritten.
 
-Code: `backend/services/chat_openai_budget_service.py::ChatOpenAIBudgetService.mark_stale_dispatched_unknown`
+Code: `backend/services/chat_spend/openai_budget.py::ChatOpenAIBudgetService.mark_stale_dispatched_unknown`
 
 ## Starlette's disconnect probe swallows a cancellation
 
@@ -374,7 +374,7 @@ Code: `backend/scripts/run_chat_synthetic_probe.py::main`
 
 In-flight title reservations may settle below their conservative bounds. The title budget circuit becomes sticky-tripped only when spend has reached the cap or no reservations are outstanding; otherwise a cap-exceeding request is rejected without tripping.
 
-Code: `backend/services/chat_title_budget_service.py::ChatTitleBudgetService.reserve_call`
+Code: `backend/services/chat_spend/title_budget.py::ChatTitleBudgetService.reserve_call`
 
 ## Tool starts without an intervening result share a round
 
@@ -422,4 +422,4 @@ Code: `backend/services/chat_turn_admission.py::ChatTurnAdmissionService.initial
 
 Files attached by OpenAI file_id are not in the request body, so request_bytes cannot bound them. OpenAIRequestBounds carries an upload-time token estimate (file_input_tokens) that budget checks add to the byte-based estimate.
 
-Code: `backend/services/chat_openai_budget_service.py::OpenAIRequestBounds`
+Code: `backend/services/chat_spend/openai_budget.py::OpenAIRequestBounds`

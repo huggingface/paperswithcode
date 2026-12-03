@@ -28,7 +28,7 @@ release tree and calls this through `pwc-cron x_post_candidates`:
         --resolution removed
         Closes a request whose post was dropped from the agent's queue.
 
-See backend/services/x_post_candidates.py for what each kind means.
+See backend/services/x_social/post_candidates.py for what each kind means.
 """
 
 from __future__ import annotations
@@ -42,13 +42,13 @@ from sqlalchemy import select
 
 from backend.database.connection import get_database_session
 from backend.models.database import Paper
-from backend.services.x_post_candidates import (
+from backend.services.x_social.post_candidates import (
     KINDS,
     gather,
     paper_page_card,
     record,
 )
-from backend.services.x_post_requests import (
+from backend.services.x_social.post_requests import (
     RESOLUTIONS,
     requested_candidates,
     resolve_request,
@@ -101,7 +101,7 @@ def main() -> int:
             output = {"generated_at": now.isoformat(), "candidates": candidates}
         elif args.command == "card":
             papers = db.scalars(select(Paper).where(Paper.id.in_(args.paper_id)))
-            cards = {str(paper.id): paper_page_card(db, paper) for paper in papers}
+            cards = {str(paper.id): paper_page_card(paper) for paper in papers}
             output = {
                 "cards": {
                     paper_id: base64.b64encode(card).decode() if card else None

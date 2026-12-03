@@ -13,11 +13,13 @@ import subprocess
 from sqlalchemy import text
 
 from backend.database.connection import get_database_session
-from backend.services.github_eval_outreach_catalog import candidates
-from backend.services.github_eval_outreach_service import OutreachRunner
-from backend.services.github_eval_outreach_state import OutreachState
-from backend.services.github_issue_body_service import generate_github_issue_draft
-from backend.services.github_issue_publish_service import (
+from backend.services.github_issues.eval_outreach_catalog import candidates
+from backend.services.github_issues.eval_outreach_service import OutreachRunner
+from backend.services.github_issues.eval_outreach_state import OutreachState
+from backend.services.github_issues.issue_body_service import (
+    generate_github_issue_draft,
+)
+from backend.services.github_issues.issue_publish_service import (
     GithubApiError,
     gh_json,
     github_environment,

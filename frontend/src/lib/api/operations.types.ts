@@ -3,28 +3,12 @@ export type CronJobHealth = 'healthy' | 'degraded' | 'broken' | 'running' | 'stu
 export interface CronHealthAxis {
   status: CronJobHealth;
   reason: string;
-  scheduler?: 'github_actions' | 'systemd' | 'manual';
+  scheduler?: 'systemd' | 'manual';
   last_expected_at?: string | null;
   last_started_at?: string | null;
   last_completed_at?: string | null;
   next_expected_at?: string | null;
   last_verified_at?: string | null;
-}
-
-export interface CronWorkflowStatus {
-  available: boolean;
-  workflow_file: string;
-  run_id?: number | null;
-  status?: string | null;
-  conclusion?: string | null;
-  created_at?: string | null;
-  updated_at?: string | null;
-  event?: string | null;
-  failed_jobs?: string[];
-  running_jobs?: string[];
-  job_conclusions?: Record<string, string | null>;
-  error?: string | null;
-  view_error?: string | null;
 }
 
 export interface CronJobStatus {
@@ -46,7 +30,6 @@ export interface CronJobStatus {
   work_metrics?: Record<string, string | number>;
   work_summary?: string | null;
   db_metrics?: Record<string, string | number>;
-  workflow_status?: CronWorkflowStatus | null;
   systemd_status?: Record<
     string,
     string | number | boolean | string[] | null
@@ -71,7 +54,6 @@ export interface CronJobStatus {
     evidence: Record<string, unknown>;
   }>;
   operator_url?: string | null;
-  run_url?: string | null;
 }
 
 export interface CronJobsResponse {

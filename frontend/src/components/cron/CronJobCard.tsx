@@ -24,7 +24,6 @@ import {
   type CronHealthAxis,
   type CronJobHealth,
   type CronJobStatus,
-  type CronWorkflowStatus,
   type PaperMarkdownJobsResponse,
   type PaperMarkdownBudget,
   type PaperMarkdownRemoteJob,
@@ -38,12 +37,6 @@ function formatDuration(duration: number | null): string {
   if (duration < 60) return `${duration.toFixed(1)}s`;
   if (duration < 3600) return `${(duration / 60).toFixed(1)}m`;
   return `${(duration / 3600).toFixed(1)}h`;
-}
-
-function formatWorkflowStatus(workflow: CronWorkflowStatus): string {
-  if (!workflow.available) return "Unavailable";
-  if (workflow.status === "completed") return workflow.conclusion ?? "completed";
-  return workflow.status ?? "unknown";
 }
 
 function metricLabel(key: string): string {
@@ -162,53 +155,6 @@ function MetricGroup({
             </div>
           </div>
         ))}
-      </div>
-    </div>
-  );
-}
-
-function WorkflowDetails({ workflow }: { workflow: CronWorkflowStatus }) {
-  return (
-    <div>
-      <div className="cron-section-heading">
-        <Activity className="h-4 w-4" />
-        <h4>GitHub Actions</h4>
-      </div>
-      <div className="cron-metric-card space-y-2 text-sm">
-        {[
-          ["Workflow", workflow.workflow_file],
-          ["Run", workflow.run_id ?? "N/A"],
-          ["Status", formatWorkflowStatus(workflow)],
-          ...(workflow.updated_at ? [["Updated", formatCronDate(workflow.updated_at)]] : []),
-        ].map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between gap-3">
-            <span className="cron-label">{label}</span>
-            <span className={label === "Workflow" ? "font-mono text-xs" : undefined}>{value}</span>
-          </div>
-        ))}
-        {workflow.failed_jobs && workflow.failed_jobs.length > 0 && (
-          <div>
-            <div className="cron-label mb-1">Failed jobs</div>
-            <div className="flex gap-2 flex-wrap">
-              {workflow.failed_jobs.map((jobName) => (
-                <StatusBadge key={jobName} tone="broken">{jobName}</StatusBadge>
-              ))}
-            </div>
-          </div>
-        )}
-        {workflow.job_conclusions && Object.keys(workflow.job_conclusions).length > 0 && (
-          <div>
-            <div className="cron-label mb-1">Job conclusions</div>
-            <div className="flex gap-2 flex-wrap">
-              {Object.entries(workflow.job_conclusions).map(([jobName, conclusion]) => (
-                <Badge key={jobName} variant="outline">{jobName}: {conclusion ?? "running"}</Badge>
-              ))}
-            </div>
-          </div>
-        )}
-        {(workflow.error || workflow.view_error) && (
-          <div className="cron-message cron-message--error">{workflow.error ?? workflow.view_error}</div>
-        )}
       </div>
     </div>
   );
@@ -455,7 +401,6 @@ export function CronJobCard({
                 {job.duration != null && <span className="cron-fact"><Activity />Duration: {formatDuration(job.duration)}</span>}
                 {job.schedule && <span className="cron-fact md:col-span-2"><Calendar /><span className="font-mono text-xs">{job.schedule}</span></span>}
                 {job.log_status && <span className="cron-fact"><FileText />Log status: {job.log_status}</span>}
-                {job.workflow_status && <span className="cron-fact"><Activity />Actions: {formatWorkflowStatus(job.workflow_status)}</span>}
                 {job.failure_alert && (
                   <span className="cron-fact md:col-span-2">
                     <AlertTriangle />
@@ -504,7 +449,6 @@ export function CronJobCard({
             </div>
             {job.work_metrics && hasWorkMetrics && <MetricGroup icon={FileText} title="Log Metrics" metrics={job.work_metrics} />}
             {job.db_metrics && hasDbMetrics && <MetricGroup icon={Database} title="Database Metrics" metrics={job.db_metrics} />}
-            {job.workflow_status && <WorkflowDetails workflow={job.workflow_status} />}
             {hasRemoteJobs && (
               <PaperMarkdownJobs
                 monitor={paperMarkdownJobs.data}
@@ -552,7 +496,6 @@ export function CronJobCard({
                   ))}
                   <div className="flex gap-4">
                     {job.operator_url && <a className="cron-info-text inline-flex items-center gap-1" href={job.operator_url}>Open operator <ExternalLink className="h-3.5 w-3.5" /></a>}
-                    {job.run_url && <a className="cron-info-text inline-flex items-center gap-1" href={job.run_url} target="_blank" rel="noreferrer">Open run <ExternalLink className="h-3.5 w-3.5" /></a>}
                   </div>
                 </div>
               </div>

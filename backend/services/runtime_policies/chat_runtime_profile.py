@@ -86,7 +86,6 @@ def _resolve_chat_runtime_profile(
     Admission, unlike a disabled bridge, must always have a complete contract.
     """
     contract = ExternalAdmissionContract(
-        durable_dispatch=settings.chat_durable_turn_dispatch_enabled,
         event_journal_schema=settings.chat_turn_event_journal_schema_enabled,
         external_supervisor=settings.chat_external_pi_supervisor_enabled,
         ready_worker_registry=settings.chat_external_pi_ready_registry_enabled,

@@ -85,6 +85,15 @@
           },
           "additionalProperties": false
         },
+        "external_paper_substance": {
+          "type": ["object", "null"],
+          "required": ["kind", "url"],
+          "properties": {
+            "kind": {"enum": ["technical_report", "evaluations"]},
+            "url": {"type": "string", "format": "uri"}
+          },
+          "additionalProperties": false
+        },
         "model_release": {
           "type": ["object", "null"],
           "required": ["canonical_name", "publisher", "is_open", "aliases"],

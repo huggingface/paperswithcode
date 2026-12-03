@@ -29,9 +29,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import rsi_inference_sync_service as service
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.rsi_inference_sync_service import (
+from backend.services.leaderboard_sync import rsi_inference as service
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.rsi_inference import (
     BOARDS,
     MODEL_IDENTITIES,
     MODEL_SUPPORT_BOARD,

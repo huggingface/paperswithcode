@@ -11,7 +11,7 @@ import pytest
 
 from backend.config import Settings
 from backend.services import chat_synthetic_service
-from backend.services.autonomous_cron_probe import FindingState
+from backend.services.autonomous.cron_probe import FindingState
 from backend.services.chat_synthetic_service import run_synthetic_chat
 from backend.scripts import monitor_chat_operational_alerts as monitor
 from backend.services.chat_synthetic_service import SyntheticChatResult
@@ -174,7 +174,7 @@ def test_synthetic_pause_ignores_chat_operator_enablement(
 ):
     from contextlib import nullcontext
 
-    from backend.services.autonomous_operations_repository import (
+    from backend.services.autonomous.operations_repository import (
         ControlState,
         Operator,
     )

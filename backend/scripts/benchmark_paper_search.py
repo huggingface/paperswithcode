@@ -16,8 +16,8 @@ from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.config import get_settings
-from backend.services.paper_service import PaperService
 
 
 DEFAULT_FIXTURE = (
@@ -110,7 +110,7 @@ def benchmark(
     try:
         with sessions() as session:
             for mode in modes or ["keyword", "semantic", "hybrid"]:
-                service = PaperService(session)
+                service = PaperRetrievalService(session)
                 service.settings.paper_search_mode = mode
                 rows = []
                 all_latencies = []

@@ -26,16 +26,19 @@ from backend.models.database import (
     PaperMethod,
     PaperTask,
 )
-from backend.services import codex_curation_callback_service as callback_module
-from backend.services.codex_add_evals_service import (
+from backend.services.curation import callback_service as callback_module
+from backend.services.curation.callback_rules import CodexCurationPaperNotFoundError
+from backend.services.curation.job_policy import (
     PI_CURATOR_COMMAND,
     PI_SHADOW_TRIGGER,
-    CodexPaperJobService,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.runner import live_runner
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_pair_diff import curation_pair_diff
+from backend.services.curation.pair_diff import curation_pair_diff
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 from backend.services.runtime_policies.codex_jobs import (
     validate_codex_jobs_configuration,
 )
@@ -78,7 +81,7 @@ def _codex_row(**overrides):
         "validator_version": "scheduled-policy-v1",
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def _job(**overrides):
@@ -95,7 +98,7 @@ def _job(**overrides):
         "context_snapshot": None,
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def test_sampling_is_off_by_default_and_stable_per_paper():
@@ -244,7 +247,7 @@ def test_full_pi_pool_skips_the_pair_instead_of_queueing(monkeypatch):
 @pytest.mark.parametrize(
     "error",
     [
-        callback_module.CodexCurationPaperNotFoundError("Paper not found"),
+        CodexCurationPaperNotFoundError("Paper not found"),
         OperationalError("SELECT", {}, Exception("catalog unavailable")),
     ],
 )
@@ -556,6 +559,7 @@ def test_pair_diff_is_stored_on_the_pi_job_once_both_are_terminal():
     codex = _job(proposal={"enrich": {"task_ids": [1]}})
     pi = _job(
         runner="pi",
+        trigger=PI_SHADOW_TRIGGER,
         status="running",
         paired_job_id=codex.id,
         pair_diff=None,
@@ -581,10 +585,10 @@ def test_pair_diff_is_stored_on_the_pi_job_once_both_are_terminal():
 def test_unpaired_codex_stages_skip_the_partner_lookup():
     class Database:
         def query(self, *_args):
-            pytest.fail("admin stages are never paired")
+            pytest.fail("trending stages are never paired")
 
     CodexPaperJobService._record_pair_diff(
-        Database(), _codex_row(trigger="admin", status="completed")
+        Database(), _codex_row(trigger="hf-trending-cron", status="completed")
     )
 
 
@@ -823,6 +827,7 @@ def test_production_pi_image_pins_the_current_runner_pair():
         values["PWC_CURATION_PI_JOBS_IMAGE"],
     )
     assert float(values["PWC_CURATION_PI_SHADOW_SAMPLE_RATE"]) == 0.2
+    assert values["PWC_CURATION_ENRICH_RUNNER"] == "pi"
     assert "PWC_CURATION_PI_HF_TOKEN" not in values
 
 
@@ -928,3 +933,249 @@ def test_oversized_or_missing_sessions_are_left_out_of_the_trace(
     assert codex._session_field(None) == {}
     monkeypatch.setattr(codex, "EVENTS", tmp_path / "missing.jsonl")
     assert codex.codex_session_file() is None
+
+
+@pytest.mark.parametrize(
+    ("runner_setting", "overrides", "expected"),
+    [
+        ("pi", {}, "pi"),
+        ("pi", {"retry_of_id": uuid.uuid4()}, "pi"),
+        ("pi", {"kind": "add-evals"}, "codex"),
+        ("pi", {"trigger": "hf-trending-cron"}, "codex"),
+        ("pi", {"trigger": "admin"}, "codex"),
+        ("codex", {}, "codex"),
+    ],
+)
+def test_only_daily_enrich_runs_live_on_pi(runner_setting, overrides, expected):
+    settings = _pi_settings(curation_enrich_runner=runner_setting)
+    assert live_runner(settings, _codex_row(**overrides)) == expected
+
+
+class _DispatchDatabase:
+    def commit(self):
+        pass
+
+
+def _dispatch(monkeypatch, settings, row):
+    service = CodexPaperJobService()
+    launched = []
+    paired = []
+    patch_everywhere(monkeypatch, "authorize_curation_launch", lambda *_a: None)
+    monkeypatch.setattr(service, "_bind_active_release", lambda *_a: None)
+    monkeypatch.setattr(service, "_release_signal", lambda *_a: None)
+    monkeypatch.setattr(
+        service, "_pair_pi_shadow", lambda _db, _settings, row: paired.append(row)
+    )
+
+    def run(*, settings, row, callback_token, image):
+        launched.append((row.runner, image))
+        return SimpleNamespace(id="hf-job")
+
+    monkeypatch.setattr(service, "_run_job_with_retry", run)
+    service._dispatch_row(_DispatchDatabase(), settings, row)
+    return launched, paired
+
+
+def _queued_row(**overrides):
+    return _codex_row(
+        **{
+            "status": "queued",
+            "attempt_count": 0,
+            "candidate_id": None,
+            "model": "gpt-6-luna",
+            "reasoning_effort": "medium",
+            "codex_cli_version": "0.75.0",
+            **overrides,
+        }
+    )
+
+
+def test_live_daily_enrich_dispatches_on_pi_without_a_shadow(monkeypatch):
+    row = _queued_row()
+
+    launched, paired = _dispatch(
+        monkeypatch, _pi_settings(curation_enrich_runner="pi"), row
+    )
+
+    assert launched == [("pi", PI_IMAGE)]
+    assert paired == []
+    assert row.status == "running"
+    assert row.model == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+    assert row.reasoning_effort == "medium"
+    assert row.codex_cli_version == "pi@1.3.0"
+
+
+def test_switching_back_to_codex_rebinds_a_requeued_pi_row(monkeypatch):
+    settings = _pi_settings(
+        curation_enrich_runner="codex",
+        curation_pi_shadow_sample_rate=0.0,
+        codex_jobs_image="cr.hf.co/example/codex@sha256:" + "e" * 64,
+    )
+    row = _queued_row(runner="pi", model="deepseek-ai/DeepSeek-V4.1-Flash-1017")
+
+    launched, paired = _dispatch(monkeypatch, settings, row)
+
+    assert launched == [("codex", settings.codex_jobs_image)]
+    assert paired == [row]
+    assert row.model == settings.codex_jobs_model
+
+
+def test_live_pi_enrich_requires_a_separate_token_and_pinned_image():
+    base = _pi_settings(
+        environment="production",
+        codex_jobs_enabled=True,
+        codex_jobs_api_url="https://paperswithcode.co/api/v1",
+        codex_curation_scheduler_enabled=True,
+        codex_jobs_image="cr.hf.co/example/codex@sha256:" + "e" * 64,
+        curation_pi_shadow_sample_rate=0.0,
+        curation_enrich_runner="pi",
+    )
+    validate_codex_jobs_configuration(base)
+    for overrides, message in (
+        ({"curation_pi_jobs_image": "cr.hf.co/example/pi:latest"}, "immutable Pi"),
+        ({"curation_pi_hf_token": "jobs-token"}, "inference-only"),
+    ):
+        with pytest.raises(RuntimeError, match=message):
+            validate_codex_jobs_configuration(base.model_copy(update=overrides))
+
+
+def test_live_pi_enrich_applies_like_codex(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.database.connection import get_database_session
+    from backend.main import create_app
+    from backend.routers import codex_curation_callbacks
+
+    settings = get_settings().model_copy(
+        update={
+            "codex_jobs_enabled": True,
+            "codex_curation_direct_apply_enabled": True,
+        }
+    )
+    row = _codex_row(runner="pi", proposal=None, submitted_at=None)
+    applied = []
+
+    class Service:
+        def shadow_validation_body(self, *_args):
+            pytest.fail("a live Pi job is not validated as a shadow")
+
+        def apply(self, job, body, *, autonomous_context):
+            applied.append((job, autonomous_context))
+            return {"status": "applied"}
+
+    monkeypatch.setattr(codex_curation_callbacks, "_callback_job", lambda *_a: row)
+    monkeypatch.setattr(codex_curation_callbacks, "_service", lambda _db: Service())
+    monkeypatch.setattr(
+        codex_curation_callbacks, "_autonomous_callback_context", lambda *_a: "run"
+    )
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_database_session] = lambda: _DispatchDatabase()
+
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v1/admin/codex-curation/jobs/{row.id}/apply",
+            headers={"Authorization": "Bearer scoped-token"},
+            json={"enrich": {"task_ids": [3], "method_ids": []}},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "applied"}
+    assert applied == [(row, "run")]
+
+
+def test_runner_summary_splits_daily_outcomes_and_counts_unjudged_pairs():
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from sqlalchemy import create_engine  # noqa: PLC0415
+    from sqlalchemy.dialects.postgresql import JSONB  # noqa: PLC0415
+    from sqlalchemy.ext.compiler import compiles  # noqa: PLC0415
+    from sqlalchemy.orm import Session  # noqa: PLC0415
+
+    from backend.models.database import PaperCurationJob  # noqa: PLC0415
+    from backend.services.curation.runner import runner_summary
+
+    @compiles(JSONB, "sqlite")
+    def _jsonb_as_json(_element, _compiler, **_kw):
+        return "JSON"
+
+    engine = create_engine("sqlite:///:memory:")
+    PaperCurationJob.__table__.create(engine)
+    now = datetime.now(UTC)
+
+    def job(kind, trigger, runner, status, **values):
+        return PaperCurationJob(
+            id=uuid.uuid4(),
+            kind=kind,
+            paper_id=42,
+            policy_version="hf-daily-v1",
+            requested_by=trigger,
+            trigger=trigger,
+            runner=runner,
+            status=status,
+            created_at=now,
+            **values,
+        )
+
+    with Session(engine) as db:
+        db.add_all(
+            [
+                job("enrich-paper", "hf-daily-cron", "pi", "completed"),
+                job("enrich-paper", "hf-daily-cron", "pi", "failed"),
+                job("add-evals", "hf-daily-cron", "codex", "completed"),
+                job("add-evals", "hf-daily-cron", "codex", "running"),
+                job("enrich-paper", "admin", "codex", "completed"),
+                job(
+                    "add-evals",
+                    PI_SHADOW_TRIGGER,
+                    "pi",
+                    "completed",
+                    pair_diff={"status": "both"},
+                ),
+                job(
+                    "add-evals",
+                    PI_SHADOW_TRIGGER,
+                    "pi",
+                    "completed",
+                    pair_diff={"status": "both"},
+                    pair_judgment={"verdicts": []},
+                ),
+                job(
+                    "add-evals",
+                    PI_SHADOW_TRIGGER,
+                    "codex",
+                    "completed",
+                    pair_diff={"status": "both"},
+                ),
+            ]
+        )
+        db.flush()
+
+        summary = runner_summary(db, _pi_settings(curation_enrich_runner="pi"))
+
+    assert summary["enrich_runner"] == "pi"
+    assert summary["daily_last_7_days"] == [
+        {"runner": "codex", "kind": "add-evals", "completed": 1, "failed": 0},
+        {"runner": "pi", "kind": "enrich-paper", "completed": 1, "failed": 1},
+    ]
+    assert summary["shadow"] == {
+        "sample_rate": 1.0,
+        "completed_last_7_days": 2,
+        "failed_last_7_days": 0,
+        "pairs_unjudged": 1,
+    }
+
+
+def test_scheduled_enrichment_without_task_ids_keeps_manual_tasks():
+    row = _codex_row(trace_status="disabled", url_candidates={"complete": True})
+    body = ApplyMutationRequest(
+        enrich=EnrichPaperMutation(task_ids=None, method_ids=[12], urls_extracted=True)
+    )
+    row.proposal = body.model_dump(mode="json")
+    service = CodexCurationCallbackService(_LiveCatalog(), association_service=object())
+    policy = callback_module.CodexCurationCallbackService._validate_scheduled_policy
+
+    result = policy(service, row, body)
+
+    assert result["policy"] == "scheduled-enrich-v1"
+    assert result["removed_auto_tasks"] == []

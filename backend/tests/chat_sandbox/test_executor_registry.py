@@ -30,7 +30,7 @@ from backend.models.database import (
     ChatExecutorShard,
 )
 from backend.config import Settings
-from backend.services.chat_executor_registry import (
+from backend.services.chat_executor.registry import (
     ChatExecutorRegistry,
     ExecutorAuthorizationRejected,
     ExecutorCircuitConflict,
@@ -38,12 +38,12 @@ from backend.services.chat_executor_registry import (
     ExecutorRollbackRejected,
     ExecutorStorageUnavailable,
 )
-from backend.services.chat_executor_runtime import (
+from backend.services.chat_executor.runtime import (
     ChatExecutorRuntime,
     executor_environment_generation,
 )
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_executor_admission import (
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_executor.admission import (
     AdmissionManifest,
     AdmissionSigningKey,
     canonical_claims,
@@ -76,7 +76,7 @@ def test_launch_issuer_persists_digest_only_nonce_and_signs_rust_canonical_frame
     now_ms = int(_database_now(db).timestamp() * 1000)
     private_key = Ed25519PrivateKey.from_private_bytes(b"\x19" * 32)
     monkeypatch.setattr(
-        "backend.services.chat_executor_admission.secrets.token_bytes",
+        "backend.services.chat_executor.admission.secrets.token_bytes",
         lambda size: b"\x08" * size,
     )
     frame = issue_launch_admission(

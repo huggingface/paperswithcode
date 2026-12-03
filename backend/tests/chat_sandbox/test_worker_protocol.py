@@ -20,7 +20,7 @@ from backend.chat_sandbox_worker.protocol import (
     encode_frame,
 )
 from backend.models.chat import sse_event
-from backend.services.chat_sandbox_worker_transport import WorkerTurnExecution
+from backend.services.chat_sandbox.worker_transport import WorkerTurnExecution
 from backend.services.chat_session_service import detect_poster_intent
 
 

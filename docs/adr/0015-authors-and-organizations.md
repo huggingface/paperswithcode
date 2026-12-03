@@ -34,7 +34,7 @@ When a new arXiv version replaces a paper's authors, Hugging Face author claims 
 
 When a new arXiv version replaces a paper's authors, Hugging Face author claims on this or the previous latest version stay attached to the claiming author only if the byline still contains that author's exact name (case-insensitive); the refresh never guesses by fuzzy matching, which could hand a claim to a namesake. If a claimed author's name no longer appears (usually because the author row took a new name from Hugging Face), the claim is dropped and refresh_arxiv_paper re-applies it from Hugging Face's verified paper claims. If the HF papers API is unavailable, the claim stays dropped until the sync_hf_author_profiles CRON sees the paper. The session is flushed before AuthorHfProfileSyncService.sync_paper runs because that sync queries the new author links and the new latest version.
 
-Code: `backend/services/paper_version_refresh_service.py::PaperVersionRefreshService.refresh_arxiv_paper`, `backend/services/paper_version_refresh_service.py::PaperVersionRefreshService._replace_paper_authors`, `backend/services/paper_version_refresh_service.py::_fetch_hf_paper`
+Code: `backend/services/papers/version_refresh.py::PaperVersionRefreshService.refresh_arxiv_paper`, `backend/services/papers/version_refresh.py::PaperVersionRefreshService._replace_paper_authors`, `backend/services/papers/version_refresh.py::_fetch_hf_paper`
 
 ## Author photos store source, credit and license for attribution
 

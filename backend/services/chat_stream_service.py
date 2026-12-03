@@ -33,7 +33,6 @@ from backend.database.connection import db_manager
 from backend.models.database import (
     ChatArtifact,
     ChatArtifactVersion,
-    ChatSession,
     ChatTurnJob,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
@@ -50,9 +49,9 @@ from backend.services.chat_citation_service import (
 )
 from backend.services.chat_latency_service import ChatLatencyService
 from backend.services.chat_local_turn_lease import ChatLocalTurnLeaseService
-from backend.services.chat_pi_transcript_service import ChatPiTranscriptService
-from backend.services.chat_sandbox_service import SandboxError
-from backend.services.chat_sandbox_executor import ExecutorExecutionLost
+from backend.services.chat_external_pi.transcripts import ChatPiTranscriptService
+from backend.services.chat_sandbox.service import SandboxError
+from backend.services.chat_sandbox.executor import ExecutorExecutionLost
 from backend.services.chat_scope_guardrail_service import (
     BoundedRawEventQueue,
     REFUSAL_TEXT,
@@ -65,7 +64,7 @@ from backend.services.chat_session_service import (
     ChatSessionService,
     TurnAdmission,
 )
-from backend.services.chat_title_budget_service import (
+from backend.services.chat_spend.title_budget import (
     ChatTitleBudgetService,
     ChatTitleBudgetUnavailable,
 )
@@ -115,8 +114,9 @@ from backend.services.chat_turn_event_service import (
     from_legacy_event,
 )
 from backend.services.chat_turn_runner import ChatTurnRunner, create_chat_turn_runner
-from backend.services.latex_paper_service import LatexPaperService
-from backend.services.openrouter_user_budget_service import OpenRouterUserBudgetService
+from backend.services.chat_spend.openrouter_user_budget import (
+    OpenRouterUserBudgetService,
+)
 from backend.services.postgres_sdk_session_store import PostgresSDKSessionStore
 from backend.utils.urls import parse_arxiv_url
 
@@ -845,52 +845,6 @@ def _trusted_artifact_ready(
         }
 
 
-def _trusted_paper_artifact(
-    event: dict[str, Any],
-    owner: ChatOwner,
-    admission: TurnAdmission,
-    settings: Settings,
-) -> dict[str, Any] | None:
-    if event.get("operation") not in {
-        "create",
-        "begin-edit",
-        "draft",
-        "repair",
-    } or not isinstance(event.get("activated"), bool):
-        return None
-    try:
-        artifact_id = uuid.UUID(str((event.get("descriptor") or {})["artifact_id"]))
-    except (KeyError, TypeError, ValueError):
-        return None
-    with db_manager.session_local() as db:
-        artifact = db.scalar(
-            select(ChatArtifact)
-            .join(ChatSession)
-            .where(
-                ChatArtifact.id == artifact_id,
-                ChatArtifact.session_id == admission.session_id,
-                ChatArtifact.kind == "latex_paper",
-                ChatSession.hf_user_id == owner.hf_user_id,
-            )
-        )
-        if artifact is None:
-            return None
-        descriptor = LatexPaperService(db, settings).get_descriptor(
-            owner.hf_user_id, admission.session_id
-        )
-        if descriptor is None or descriptor.artifact_id != artifact.id:
-            return None
-        expected = descriptor.model_dump(mode="json")
-        if event.get("descriptor") != expected:
-            return None
-        return {
-            "type": "paper_artifact",
-            "operation": event["operation"],
-            "activated": event["activated"],
-            "descriptor": expected,
-        }
-
-
 def _public_poster_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any]:
     if kind == "tool_call":
         args, redacted = _safe_poster_tool_args(
@@ -929,67 +883,6 @@ def _public_poster_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any
             ],
         }
     return event
-
-
-_PRIVATE_PAPER_TOOL_NAMES = frozenset(
-    {
-        "Bash",
-        "Read",
-        "Grep",
-        "Glob",
-        "Ls",
-        "Write",
-        "Edit",
-        "WebFetch",
-        "search_web",
-    }
-)
-
-
-def _private_paper_tool_event(kind: str, event: dict[str, Any]) -> dict[str, Any]:
-    """Project paper-authoring tool activity without retaining source text."""
-
-    tool_id = str(event.get("id") or "")
-    tool_name = str(event.get("name") or "private-paper-tool")
-    if tool_name not in _PRIVATE_PAPER_TOOL_NAMES:
-        tool_name = "private-paper-tool"
-    base = {"type": kind, "id": tool_id, "name": tool_name, "redacted": True}
-    if kind == "tool_call":
-        return {**base, "args": {}}
-    if kind == "tool_call_start":
-        raw_content_index = event.get("content_index")
-        content_index = raw_content_index if isinstance(raw_content_index, int) else 0
-        return {**base, "content_index": max(0, content_index)}
-    if kind == "tool_call_arguments_delta":
-        return {
-            **base,
-            "delta": "{}",
-            "partial_args": {},
-            "snapshot": True,
-        }
-    if kind == "tool_call_arguments_done":
-        return {**base, "args": {}}
-    if kind == "tool_result":
-        status = str(event.get("status") or "success")
-        if status not in {"success", "error"}:
-            status = "error"
-        raw_took_ms = event.get("took_ms")
-        took_ms = raw_took_ms if isinstance(raw_took_ms, int) else 0
-        return {
-            **base,
-            "status": status,
-            "took_ms": max(0, took_ms),
-            "content": [
-                {
-                    "type": "text",
-                    "text": "Private paper tool output omitted.",
-                    "truncated": True,
-                }
-            ],
-            "metadata": {"exit_code": None, "output_truncated": True},
-            "results": [],
-        }
-    return base
 
 
 _SECRET_ASSIGNMENT = re.compile(
@@ -1163,17 +1056,7 @@ def _persist_failure(
         except Exception:
             db.rollback()
             logger.exception("chat cleanup failed session_id=%s", admission.session_id)
-            if settings.chat_durable_turn_dispatch_enabled:
-                raise
-
-
-def _legacy_turn_is_active(
-    owner: ChatOwner, settings: Settings, admission: TurnAdmission
-) -> bool:
-    with db_manager.session_local() as db:
-        return ChatSessionService(db, settings).turn_is_active(
-            owner, admission.session_id, admission.turn_id
-        )
+            raise
 
 
 def _persist_preparation_failure(
@@ -1192,8 +1075,7 @@ def _persist_preparation_failure(
                 "chat edit preparation cleanup failed session_id=%s",
                 admission.session_id,
             )
-            if settings.chat_durable_turn_dispatch_enabled:
-                raise
+            raise
 
 
 def _claim_local_turn(settings: Settings, admission: TurnAdmission) -> TurnAdmission:
@@ -1604,13 +1486,10 @@ class ChatStreamOrchestrator:
         self.pending_latency_phases: list[_LatencyPhase] = []
         self.interruption_reason: str | None = None
         self.trace: ChatTurnTrace | NullChatTurnTrace = NullChatTurnTrace()
-        self.private_paper_tool_ids: set[str] = set()
         self.tool_timing = _ToolTimingFallback(
             enabled=getattr(admission, "agent_harness", "claude") == "pi"
         )
         self._detached_cancel_requested = False
-        self.legacy_cancel_seen = False
-        self.legacy_cancel_polled_at = 0.0
         self.lifecycle_observer = durable_lifecycle_observer(settings)
 
     def _transition_interruption(self, reason: InterruptionReason) -> None:
@@ -1691,12 +1570,7 @@ class ChatStreamOrchestrator:
             await self._cancel_runner(force=True)
         if self.title_task is not None and not self.title_task.done():
             self.title_task.cancel()
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            await self._persist_interruption(
-                "cancelled", lifecycle_event=CancellationEvent()
-            )
-        else:
-            self._transition_interruption(InterruptionReason.WORKER_CANCELLED)
+        self._transition_interruption(InterruptionReason.WORKER_CANCELLED)
         self.trace.finish("".join(self.projection.answer_parts), "stopped")
         return ChatStreamFrame("done", {"followups": [], "finish_reason": "stopped"})
 
@@ -1744,7 +1618,6 @@ class ChatStreamOrchestrator:
             execution_backend=self.admission.execution_backend,
             is_replacement=self.admission.is_replacement,
             reasoning_effort=getattr(self.admission, "reasoning_effort", "high"),
-            content_free=getattr(self.admission, "paper_artifacts_enabled", False),
         ) as trace:
             self.trace = trace
             try:
@@ -1800,9 +1673,6 @@ class ChatStreamOrchestrator:
                 return
 
             await self._claim_durable_turn()
-            if await self._legacy_cancel_requested(force=True):
-                yield await self._finish_legacy_cancel()
-                return
             replacement_ready, resume_id = await self._replacement_or_error()
             if not replacement_ready:
                 self.trace.finish(
@@ -1817,18 +1687,11 @@ class ChatStreamOrchestrator:
                 )
                 return
 
-            if await self._legacy_cancel_requested(force=True):
-                yield await self._finish_legacy_cancel()
-                return
-
             if self._detached_cancel_requested:
                 yield await self._finalize_cancellation(cancel_runner=False)
                 return
 
-            if self.settings.chat_durable_turn_dispatch_enabled:
-                await asyncio.to_thread(
-                    _start_local_turn, self.settings, self.admission
-                )
+            await asyncio.to_thread(_start_local_turn, self.settings, self.admission)
             self._assert_durable_lease()
 
             if self._detached_cancel_requested:
@@ -1853,9 +1716,6 @@ class ChatStreamOrchestrator:
                 ScopeGuardrailService(self.settings).classify(self.scope_messages)
             )
             decision = await guardrail_task
-            if await self._legacy_cancel_requested(force=True):
-                yield await self._finish_legacy_cancel()
-                return
             if decision.decision == "block":
                 pre_block_events = queue.event_count
                 pre_block_bytes = queue.byte_count
@@ -1898,15 +1758,11 @@ class ChatStreamOrchestrator:
                     wasted_usage=wasted_usage,
                     wasted_cost=wasted_cost,
                 )
-                if self.settings.chat_durable_turn_dispatch_enabled:
-                    self.terminal_persistence.scope_block = (
-                        REFUSAL_TEXT,
-                        "scope_blocked",
-                    )
-                else:
-                    await self._persist_scope_block(REFUSAL_TEXT, "scope_blocked")
-                if self.settings.chat_durable_turn_dispatch_enabled:
-                    self._transition_completion(TerminalOutcome.SCOPE_BLOCKED)
+                self.terminal_persistence.scope_block = (
+                    REFUSAL_TEXT,
+                    "scope_blocked",
+                )
+                self._transition_completion(TerminalOutcome.SCOPE_BLOCKED)
                 self.trace.finish(REFUSAL_TEXT, "scope_blocked")
                 logger.info(
                     "chat scope blocked request_id=%s provider=%s attempts=%s "
@@ -1965,18 +1821,7 @@ class ChatStreamOrchestrator:
                 self.admission.session_id,
                 type(exc).__name__,
             )
-            if not self.settings.chat_durable_turn_dispatch_enabled:
-                await self._persist_terminal_with_lease(
-                    _persist_failure,
-                    self.owner,
-                    self.settings,
-                    self.admission,
-                    "persistence_error",
-                    False,
-                    lifecycle_event=FailureEvent(code="persistence_error"),
-                )
-            else:
-                self._transition_failure("persistence_error")
+            self._transition_failure("persistence_error")
             self.trace.finish(
                 "".join(self.projection.answer_parts),
                 "error",
@@ -2005,17 +1850,7 @@ class ChatStreamOrchestrator:
                 self.admission.session_id,
                 type(exc).__name__,
             )
-            if not self.settings.chat_durable_turn_dispatch_enabled:
-                await self._persist_terminal_with_lease(
-                    _persist_preparation_failure,
-                    self.owner,
-                    self.settings,
-                    self.admission,
-                    "replacement_prepare_failed",
-                    lifecycle_event=FailureEvent(code="replacement_prepare_failed"),
-                )
-            else:
-                self._transition_failure("replacement_prepare_failed")
+            self._transition_failure("replacement_prepare_failed")
             return False, None
 
     async def _prepare_replacement_with_lease(self) -> uuid.UUID | None:
@@ -2052,8 +1887,6 @@ class ChatStreamOrchestrator:
             raise
 
     async def _claim_durable_turn(self) -> None:
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            return
         if self.admission.durable_claim is not None:
             return
         self.admission = await asyncio.to_thread(
@@ -2159,8 +1992,6 @@ class ChatStreamOrchestrator:
             self.lease_heartbeat_error = exc
 
     def _assert_durable_lease(self) -> None:
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            return
         if self.admission.durable_claim is None:
             raise RuntimeError("Durable turn claim is missing")
         if self.lease_heartbeat_error is not None:
@@ -2343,16 +2174,9 @@ class ChatStreamOrchestrator:
         self, event: MirrorFailureEvent
     ) -> _HandledTurnEvent:
         await self._await_sdk_session_persistence()
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            self.lifecycle = self.lifecycle.transition(event)
-            self.terminal_persistence.mirror_failure = event
-            frame = await asyncio.to_thread(self._fail_mirror, event)
-        else:
-            frame = await self._persist_terminal_with_lease(
-                self._fail_mirror,
-                event,
-                lifecycle_event=event,
-            )
+        self.lifecycle = self.lifecycle.transition(event)
+        self.terminal_persistence.mirror_failure = event
+        frame = await asyncio.to_thread(self._fail_mirror, event)
         self.trace.finish(
             "".join(self.projection.answer_parts),
             self.terminal_label,
@@ -2491,37 +2315,6 @@ class ChatStreamOrchestrator:
                 }
             else:
                 payload = trusted
-        if kind == "paper_artifact":
-            trusted_paper = _trusted_paper_artifact(
-                payload, self.owner, self.admission, self.settings
-            )
-            if trusted_paper is None:
-                logger.warning(
-                    "chat paper receipt rejected request_id=%s turn_id=%s",
-                    self.request_id,
-                    self.admission.turn_id,
-                )
-                return None
-            payload = trusted_paper
-        paper_tool_event = kind in {
-            "tool_call",
-            "tool_call_start",
-            "tool_call_arguments_delta",
-            "tool_call_arguments_done",
-            "tool_result",
-        }
-        tool_id = str(payload.get("id") or "")
-        if (
-            getattr(self.admission, "paper_artifacts_enabled", False)
-            and paper_tool_event
-            and (
-                str(payload.get("name") or "") in _PRIVATE_PAPER_TOOL_NAMES
-                or tool_id in self.private_paper_tool_ids
-            )
-        ):
-            if kind != "tool_result":
-                self.private_paper_tool_ids.add(tool_id)
-            payload = _private_paper_tool_event(kind, payload)
         if getattr(self.admission, "poster_mode", False) and kind in {
             "tool_call",
             "tool_call_start",
@@ -2563,7 +2356,6 @@ class ChatStreamOrchestrator:
             self.trace.start_tool(payload)
         elif kind == "tool_result":
             self.trace.finish_tool(payload)
-            self.private_paper_tool_ids.discard(tool_id)
         return kind, payload
 
     async def _handle_projection_event(self, event: ChatTurnEvent) -> _HandledTurnEvent:
@@ -2651,19 +2443,7 @@ class ChatStreamOrchestrator:
             event,
             **{key: payload[key] for key in ("code", "message") if key in payload},
         )
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            self.lifecycle = self.lifecycle.transition(typed_failure)
-        else:
-            await self._persist_terminal_with_lease(
-                _persist_failure,
-                self.owner,
-                self.settings,
-                self.admission,
-                payload.get("code") or "provider_error",
-                budget_interrupted,
-                self.projection.completed_blocks(),
-                lifecycle_event=typed_failure,
-            )
+        self.lifecycle = self.lifecycle.transition(typed_failure)
         self.trace.finish(
             "".join(self.projection.answer_parts),
             "error",
@@ -2682,15 +2462,8 @@ class ChatStreamOrchestrator:
         completion = replace(
             event, citations=self.projection.citations, field_order=("type", *payload)
         )
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            self.lifecycle = self.lifecycle.transition(completion)
-            self.terminal_persistence.completion = completion
-        else:
-            await self._persist_terminal_with_lease(
-                self._complete_turn,
-                completion,
-                lifecycle_event=completion,
-            )
+        self.lifecycle = self.lifecycle.transition(completion)
+        self.terminal_persistence.completion = completion
         self.trace.finish("".join(self.projection.answer_parts), self.terminal_label)
         return _HandledTurnEvent(frame=ChatStreamFrame("done", payload))
 
@@ -2707,9 +2480,6 @@ class ChatStreamOrchestrator:
                 yield await self._finalize_cancellation(cancel_runner=False)
                 return
             self._assert_durable_lease()
-            if await self._legacy_cancel_requested():
-                yield await self._finish_legacy_cancel()
-                return
             try:
                 raw_event = await asyncio.wait_for(queue.get(), timeout=1)
             except TimeoutError:
@@ -2791,7 +2561,7 @@ class ChatStreamOrchestrator:
             and isinstance(terminal, dict)
             and terminal.get("type") == "done"
         )
-        if self.settings.chat_durable_turn_dispatch_enabled and not persist:
+        if not persist:
             if completed_result:
                 terminal_payload = {
                     key: value
@@ -2991,40 +2761,12 @@ class ChatStreamOrchestrator:
     async def _cancel_requested_after_error(self) -> bool:
         if self._detached_cancel_requested:
             return True
-        if not self.settings.chat_durable_turn_dispatch_enabled:
-            return await self._legacy_cancel_requested(force=True)
         try:
             cancelled = await asyncio.to_thread(_durable_turn_cancelled, self.admission)
         except SQLAlchemyError:
             return False
         self._detached_cancel_requested = cancelled
         return cancelled
-
-    async def _legacy_cancel_requested(self, *, force: bool = False) -> bool:
-        if self.settings.chat_durable_turn_dispatch_enabled:
-            return False
-        if self.legacy_cancel_seen:
-            return True
-        now = time.monotonic()
-        if not force and now - self.legacy_cancel_polled_at < 1.0:
-            return False
-        self.legacy_cancel_polled_at = now
-        try:
-            active = await asyncio.to_thread(
-                _legacy_turn_is_active, self.owner, self.settings, self.admission
-            )
-        except (OSError, SQLAlchemyError) as error:
-            logger.warning(
-                "chat legacy cancel fence unavailable session_id=%s error=%s",
-                self.admission.session_id,
-                type(error).__name__,
-            )
-            return False
-        self.legacy_cancel_seen = not active
-        return self.legacy_cancel_seen
-
-    async def _finish_legacy_cancel(self) -> ChatStreamFrame:
-        return await self._finalize_cancellation(cancel_runner=True)
 
     async def _close(self) -> None:
         if self.lifecycle.terminal is TurnTerminalState.ACTIVE:
@@ -3033,10 +2775,7 @@ class ChatStreamOrchestrator:
                 InterruptionReason(self.interruption_reason)
             )
         await self._cancel_runner()
-        if (
-            not self.settings.chat_durable_turn_dispatch_enabled
-            or self.terminal_persistence.completed
-        ):
+        if self.terminal_persistence.completed:
             await self._stop_lease_heartbeat()
         if self.runner:
             with contextlib.suppress(Exception):
@@ -3058,10 +2797,7 @@ class ChatStreamOrchestrator:
             (time.perf_counter() - self.started) * 1000,
             self.terminal_label,
         )
-        if (
-            self.settings.chat_durable_turn_dispatch_enabled
-            and not self.terminal_persistence.completed
-        ):
+        if not self.terminal_persistence.completed:
             await self.release_admission()
             return
         status = {

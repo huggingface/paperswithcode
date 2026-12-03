@@ -12,9 +12,6 @@ import type {
   ChatUploadedFile,
   ChatWebSearchBudgetStatus,
   InferenceBillingStatus,
-  LatexPaperArtifactDescriptor,
-  LatexPaperHistoryPage,
-  LatexPaperManifest,
   OpenAIUsageStatus,
   OpenRouterCredentialStatus,
   OpenRouterUsageStatus,
@@ -212,68 +209,10 @@ export class ChatApi {
     return this.request(`${versionPath(artifactId, versionId)}/manifest`, { cache: "no-store" });
   }
 
-  getLatexPaper(artifactId: string): Promise<LatexPaperArtifactDescriptor> {
-    return this.request(artifactPath(artifactId), { cache: "no-store" });
-  }
-
-  getLatexPaperHistory(artifactId: string, cursor: string | null): Promise<LatexPaperHistoryPage> {
-    const query = new URLSearchParams({ limit: "20" });
-    if (cursor) query.set("cursor", cursor);
-    return this.request(`${artifactPath(artifactId)}/versions?${query}`, { cache: "no-store" });
-  }
-
-  getLatexPaperManifest(artifactId: string, versionId: string): Promise<LatexPaperManifest> {
-    return this.request(`${versionPath(artifactId, versionId)}/manifest`, { cache: "no-store" });
-  }
-
   /** One source file as text. */
   getArtifactSource(artifactId: string, versionId: string, path: string): Promise<string> {
     return apiResponse(`${versionPath(artifactId, versionId)}/source/${filePath(path)}`, { cache: "no-store" })
       .then((response) => response.text());
-  }
-
-  saveLatexPaper(
-    artifactId: string,
-    expectedParentVersionId: string,
-    files: Record<string, string>,
-  ): Promise<LatexPaperArtifactDescriptor> {
-    return this.request(`${artifactPath(artifactId)}/save-compile`, {
-      method: "POST",
-      body: JSON.stringify({
-        expected_parent_version_id: expectedParentVersionId,
-        files: Object.entries(files).map(([path, content]) => ({ path, content })),
-      }),
-    });
-  }
-
-  restoreLatexPaperVersion(
-    artifactId: string,
-    sourceVersionId: string,
-    expectedParentVersionId: string,
-  ): Promise<LatexPaperArtifactDescriptor> {
-    return this.request(`${artifactPath(artifactId)}/versions/restore`, {
-      method: "POST",
-      body: JSON.stringify({ source_version_id: sourceVersionId, expected_parent_version_id: expectedParentVersionId }),
-    });
-  }
-
-  uploadLatexPaperFigure(
-    artifactId: string,
-    expectedParentVersionId: string,
-    figure: File,
-  ): Promise<LatexPaperArtifactDescriptor> {
-    const form = new FormData();
-    form.set("expected_parent_version_id", expectedParentVersionId);
-    form.set("path", `figures/${figure.name}`);
-    form.set("figure", figure);
-    return this.request<LatexPaperArtifactDescriptor>(`${artifactPath(artifactId)}/figures`, {
-      method: "POST",
-      body: form,
-    });
-  }
-
-  refreshLatexPaperCompile(artifactId: string): Promise<LatexPaperArtifactDescriptor> {
-    return this.request(`${artifactPath(artifactId)}/refresh-compile`, { method: "POST" });
   }
 
   stream(body: ChatStreamRequest, signal?: AbortSignal): Promise<Response> {

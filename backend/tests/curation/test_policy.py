@@ -1,20 +1,20 @@
 import uuid
 import pytest
 
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     CAPABILITY_MANIFESTS,
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     DryRunMutation,
     ManualModeEnabled,
     Operator,
     OperatorDisabled,
     RunContext,
 )
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.policy import AutonomousPolicy
 
 
 class FakeRepository:

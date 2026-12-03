@@ -57,6 +57,7 @@ STAGING_EXCLUDED_KEYS = {
     "PWC_OPENROUTER_API_KEY",
 }
 CRON_ONLY_KEYS = {
+    "KAGGLE_API_TOKEN",
     "PWC_AUTONOMOUS_ALERT_FALLBACK_WEBHOOK_URL",
     "PWC_AUTONOMOUS_ALERT_SLACK_WEBHOOK_URL",
     "PWC_AUTONOMOUS_CODEX_API_KEY",
@@ -1039,12 +1040,6 @@ def staging_chat_pool_values(*, enabled: bool) -> dict[str, str]:
     return values
 
 
-def staging_chat_durable_dispatch_values(*, enabled: bool) -> dict[str, str]:
-    """Toggle only the staging durable-turn compatibility bridge."""
-
-    return {"PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED": "true" if enabled else "false"}
-
-
 _STAGING_DURABLE_EXTERNAL_QUALIFICATION_ENABLED = {
     "PWC_CHAT_EXTERNAL_PI_READY_REGISTRY_ENABLED": "true",
     "PWC_CHAT_EXTERNAL_PI_RUNTIME_CONTRACT_VERSION": "durable-external-pi-v1",
@@ -1084,7 +1079,6 @@ def staging_durable_external_qualification_values(
         "PWC_CHAT_EXTERNAL_PI_ADMISSION_ENABLED": "false",
         "PWC_CHAT_EXTERNAL_PI_SHADOW_ENABLED": "true",
         "PWC_CHAT_EXTERNAL_PI_SUPERVISOR_ENABLED": "true",
-        "PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED": "true",
         "PWC_CHAT_MAX_CONCURRENCY": "2",
         "PWC_CHAT_SANDBOX_TOTAL_LIVE_CAP": "3",
         **(
@@ -1139,7 +1133,6 @@ _PRODUCTION_DURABLE_EXTERNAL_ENABLED = {
     "PWC_CHAT_REMOTE_BASH_ENABLED": "true",
     "PWC_CHAT_REMOTE_READ_ENABLED": "true",
     "PWC_CHAT_LAZY_WORKSPACE_ENABLED": "true",
-    "PWC_CHAT_DURABLE_TURN_DISPATCH_ENABLED": "true",
     "PWC_CHAT_EXTERNAL_PI_SHADOW_ENABLED": "true",
     "PWC_CHAT_EXTERNAL_PI_ADMISSION_ENABLED": "true",
     "PWC_CHAT_EXTERNAL_PI_SUPERVISOR_ENABLED": "true",
@@ -1641,10 +1634,10 @@ def production_codex_image_values() -> dict[str, str]:
 
 
 def production_pi_shadow_values() -> dict[str, str]:
-    """Shadow-only Pi runs on a stable 20% of scheduled daily papers.
+    """Pi runs daily enrich-paper live and shadows 20% of daily add-evals.
 
-    Production only: the startup check refuses a positive sample rate without
-    scheduled curation, which staging never runs. The inference-only
+    Production only: the startup check refuses Pi curation without scheduled
+    curation, which staging never runs. The inference-only
     PWC_CURATION_PI_HF_TOKEN is stored separately and preserved.
     """
     return {
@@ -1653,6 +1646,7 @@ def production_pi_shadow_values() -> dict[str, str]:
             "@sha256:bd3a959beb9a19db5b67c3cc70a5fe3de2c1b36b2bb9e863aebc824ba9cfe4c2"
         ),
         "PWC_CURATION_PI_SHADOW_SAMPLE_RATE": "0.2",
+        "PWC_CURATION_ENRICH_RUNNER": "pi",
         "PWC_CURATION_PI_SHADOW_MAX_ACTIVE": "2",
         "PWC_CURATION_PI_BILL_TO": "huggingface",
     }
@@ -1680,12 +1674,6 @@ def main() -> int:
     parser.add_argument("--staging-chat-alerts-only", action="store_true")
     parser.add_argument("--staging-chat-pool-enable-only", action="store_true")
     parser.add_argument("--staging-chat-pool-disable-only", action="store_true")
-    parser.add_argument(
-        "--staging-chat-durable-dispatch-enable-only", action="store_true"
-    )
-    parser.add_argument(
-        "--staging-chat-durable-dispatch-disable-only", action="store_true"
-    )
     parser.add_argument(
         "--staging-durable-external-qualification-enable-only", action="store_true"
     )
@@ -2063,44 +2051,6 @@ def main() -> int:
         print(
             f"{'enabled' if enabled else 'disabled'} staging durable external "
             "qualification profile; no service was restarted"
-        )
-        return 0
-    durable_dispatch_modes = (
-        args.staging_chat_durable_dispatch_enable_only,
-        args.staging_chat_durable_dispatch_disable_only,
-    )
-    if any(durable_dispatch_modes):
-        other_modes = [
-            value
-            for key, value in vars(args).items()
-            if key
-            not in {
-                "staging_chat_durable_dispatch_enable_only",
-                "staging_chat_durable_dispatch_disable_only",
-            }
-            and isinstance(value, bool)
-            and value
-        ]
-        if (
-            sum(durable_dispatch_modes) != 1
-            or other_modes
-            or args.confirm is not None
-            or args.codex_jobs_namespace
-            or args.modal_profile
-        ):
-            parser.error(
-                "staging durable dispatch enable/disable must run alone "
-                "without --confirm"
-            )
-        enabled = args.staging_chat_durable_dispatch_enable_only
-        staging = assign(
-            read_lines(CONFIG_ROOT / "staging.env"),
-            staging_chat_durable_dispatch_values(enabled=enabled),
-        )
-        write_env(CONFIG_ROOT / "staging.env", staging, "pwc-staging")
-        print(
-            f"{'enabled' if enabled else 'disabled'} staging chat durable dispatch; "
-            "no service was restarted"
         )
         return 0
     if args.production_codex_image_only:

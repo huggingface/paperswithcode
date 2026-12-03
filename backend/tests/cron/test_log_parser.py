@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.services.cron_health import evaluate_job_health
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron import log_parser
+from backend.services.cron.health import evaluate_job_health
+from backend.services.cron.registry import get_cron_job
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -18,6 +19,10 @@ WORKFLOW_SCRIPTS = REPO_ROOT / ".github" / "workflows"
 
 
 def _load_cron_helpers():
+    return log_parser
+
+
+def test_workflow_cron_helpers_reexport_the_backend_parser():
     if str(WORKFLOW_SCRIPTS) not in sys.path:
         sys.path.append(str(WORKFLOW_SCRIPTS))
     module_path = WORKFLOW_SCRIPTS / "scripts" / "utils" / "cron_helpers.py"
@@ -25,7 +30,8 @@ def _load_cron_helpers():
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
-    return module
+    assert module.get_cron_job_status is log_parser.get_cron_job_status
+    assert log_parser.DEFAULT_LOGS_DIR == WORKFLOW_SCRIPTS / "scripts" / "logs"
 
 
 def test_get_cron_job_status_uses_current_run_start_not_earlier_completion(
@@ -129,7 +135,7 @@ def test_evaluate_job_health_does_not_mark_recent_run_as_stuck():
     job = get_cron_job("extract_urls")
     assert job is not None
     recent = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    with patch("backend.services.cron_health.is_process_running", return_value=True):
+    with patch("backend.services.cron.evidence.is_process_running", return_value=True):
         evaluated = evaluate_job_health(
             job,
             {
@@ -364,3 +370,44 @@ def test_evaluate_job_health_measures_running_age_from_newest_systemd_start():
         now=now,
     )
     assert evaluated["output_health"]["status"] == "running"
+
+
+def test_merge_duplicate_authors_run_log_reads_as_a_finished_run(monkeypatch, tmp_path):
+    from backend.scripts import merge_duplicate_authors as script
+
+    cron_helpers = _load_cron_helpers()
+    monkeypatch.setenv("PWC_CRON_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        script, "merge_authors", lambda args: '{"dry_run": false, "merged": 3}'
+    )
+    handlers = list(script.logger.handlers)
+    script.add_cron_log_file()
+    try:
+        script.run_logged(None)
+    finally:
+        for handler in script.logger.handlers[len(handlers) :]:
+            handler.close()
+            script.logger.removeHandler(handler)
+
+    with patch(
+        "subprocess.run",
+        return_value=subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="", stderr=""
+        ),
+    ):
+        status = cron_helpers.get_cron_job_status(
+            "merge_duplicate_authors",
+            datetime.now(timezone.utc).strftime("%Y%m%d"),
+            logs_dir=tmp_path,
+        )
+    assert status["status"] in {"success", "success_no_work"}
+    assert status["last_run"] is not None
+
+    with patch("backend.services.cron.evidence.is_process_running", return_value=False):
+        evaluated = evaluate_job_health(
+            get_cron_job("merge_duplicate_authors"),
+            status,
+            db_metrics={"merged_author_aliases": 5706},
+            lock_state={"exists": False, "stale": False},
+        )
+    assert evaluated["output_health"]["status"] == "healthy"

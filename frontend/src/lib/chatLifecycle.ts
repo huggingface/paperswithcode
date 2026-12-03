@@ -46,7 +46,6 @@ export const EVENT_TRAITS: Readonly<Record<ChatEvent["type"], ChatEventTraits>> 
   artifact_start: traits("structural", "clear"),
   artifact_ready: traits("structural", "clear"),
   artifact_error: traits("structural", "clear"),
-  paper_artifact: traits("structural"),
   answer_delta: traits("delta", "clear"),
   done: traits("structural", "clear", "complete"),
   error: traits("structural", "clear", "error"),

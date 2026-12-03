@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -18,10 +18,14 @@ from backend.models.database import (
     PaperCurationSchedulerState,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
+from backend.services.curation.job_policy import THUMBNAIL_ARTWORK_POLICY_VERSION
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,
+    enqueue_missing_thumbnail_artwork,
+    has_live_thumbnail_artwork_job,
+    retry_failed_thumbnail_handoffs,
 )
 from backend.services.external_resource_service import (
     ExternalResourceInput,
@@ -292,6 +296,42 @@ def test_ingestion_archives_the_pdf_only_for_newly_created_rows(db, monkeypatch)
     assert archive.call_args.args == (1, "https://huggingface.co/org/new-model")
 
 
+def test_ingestion_records_a_pdf_served_from_a_plain_address(db, monkeypatch):
+    archive = Mock()
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.archive_new_external_paper_pdf",
+        archive,
+    )
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.served_pdf_url", lambda url: url
+    )
+
+    _ingest(db, monkeypatch, Mock(return_value=True))
+
+    url = "https://huggingface.co/org/new-model"
+    assert db.query(Paper).one().conference_url_pdf == url
+    assert archive.call_args.kwargs["conference_url_pdf"] == url
+
+
+def test_ingestion_skips_the_probe_when_the_url_cannot_fit_the_pdf_column(
+    db, monkeypatch
+):
+    probe = Mock(side_effect=lambda url: url)
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.served_pdf_url", probe
+    )
+    monkeypatch.setattr(
+        "backend.services.external_resource_service.archive_new_external_paper_pdf",
+        Mock(),
+    )
+    monkeypatch.setattr(Paper.conference_url_pdf.type, "length", 10)
+
+    _ingest(db, monkeypatch, Mock(return_value=True))
+
+    probe.assert_not_called()
+    assert db.query(Paper).one().conference_url_pdf is None
+
+
 def test_backfill_queues_recent_uncurated_papers_hf_models_first(db):
     from datetime import timedelta
 
@@ -415,7 +455,7 @@ def test_enrich_completion_merges_external_release_before_add_evals(db, monkeypa
     enrich.status = "completed"
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation.job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id) or {"evaluations_moved": 3},
     )
 
@@ -441,7 +481,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
         raise IntegrityError("INSERT", {}, Exception("duplicate key"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation.job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -452,7 +492,7 @@ def test_conflicting_release_merge_is_recorded_and_still_queues_add_evals(
     assert workflow.error == "External release merge failed: duplicate key"
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation.job_lifecycle.merge_external_release_duplicate",
         lambda _db, _paper_id: None,
     )
     add_evals = db.query(PaperCurationJob).filter_by(kind="add-evals").one()
@@ -477,7 +517,7 @@ def test_unexpected_release_merge_database_errors_propagate(db, monkeypatch):
         raise OperationalError("SELECT", {}, Exception("boom"))
 
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation.job_lifecycle.merge_external_release_duplicate",
         fail,
     )
 
@@ -493,7 +533,7 @@ def test_add_evals_completion_retries_skipped_release_merge(db, monkeypatch):
     enrich = db.query(PaperCurationJob).one()
     merged = []
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.merge_external_release_duplicate",
+        "backend.services.curation.job_lifecycle.merge_external_release_duplicate",
         lambda _db, paper_id: merged.append(paper_id),
     )
     enrich.status = "completed"
@@ -507,3 +547,148 @@ def test_add_evals_completion_retries_skipped_release_merge(db, monkeypatch):
     assert db.get(PaperCurationWorkflow, add_evals.parent_workflow_id).status == (
         "completed"
     )
+
+
+def _missing_thumbnail_paper(db, number, *, age_days=5, thumbnail_url=None):
+    paper = _paper(db, number=number)
+    paper.thumbnail_url = thumbnail_url
+    paper.created_at = datetime.now(UTC) - timedelta(days=age_days)
+    paper.date_published = date(2026, 1, number)
+    db.flush()
+    return paper
+
+
+def _queue_artwork(db, **kwargs):
+    return enqueue_missing_thumbnail_artwork(
+        db, settings=SETTINGS, jobs=CodexPaperJobService(), **kwargs
+    )
+
+
+def test_artwork_queue_takes_old_enough_external_papers_without_a_thumbnail(db):
+    _missing_thumbnail_paper(db, 1)
+    _missing_thumbnail_paper(db, 2)
+    _missing_thumbnail_paper(db, 3, age_days=0)
+    _missing_thumbnail_paper(db, 4, thumbnail_url="/api/thumbnails/custom/x.jpg")
+    _paper(db, number=5, source="arxiv").created_at = datetime(2026, 1, 1)
+    db.commit()
+
+    result = _queue_artwork(db)
+
+    assert result["queued_paper_ids"] == [2, 1]
+    jobs = db.query(PaperCurationJob).all()
+    assert {job.kind for job in jobs} == {"enrich-paper"}
+    assert {job.policy_version for job in jobs} == {THUMBNAIL_ARTWORK_POLICY_VERSION}
+    assert {job.trigger for job in jobs} == {"admin"}
+    assert db.query(PaperCurationWorkflow).count() == 0
+
+
+def test_artwork_queue_honors_the_daily_cap_and_the_cooldown(db):
+    for number in range(1, 6):
+        _missing_thumbnail_paper(db, number)
+    db.commit()
+
+    first = _queue_artwork(db, daily_cap=2)
+    second = _queue_artwork(db, daily_cap=2)
+
+    assert first["queued_paper_ids"] == [5, 4]
+    assert second["queued"] == 0
+    assert second["queued_last_24h"] == 2
+
+    for job in db.query(PaperCurationJob).all():
+        job.created_at = datetime.now(UTC) - timedelta(days=2)
+        job.status = "completed"
+    db.commit()
+
+    third = _queue_artwork(db, daily_cap=2)
+
+    assert third["queued_paper_ids"] == [3, 2]
+
+
+def test_artwork_queue_skips_papers_with_live_curation_and_dry_runs_write_nothing(db):
+    _missing_thumbnail_paper(db, 1)
+    paper = _missing_thumbnail_paper(db, 2)
+    db.commit()
+    _enqueue(db, paper)
+    db.commit()
+    before = db.query(PaperCurationJob).count()
+
+    result = _queue_artwork(db, dry_run=True)
+
+    assert result["queued_paper_ids"] == [1]
+    assert db.query(PaperCurationJob).count() == before
+    assert not has_live_thumbnail_artwork_job(db, 1)
+    _queue_artwork(db)
+    assert has_live_thumbnail_artwork_job(db, 1)
+
+
+def test_dispatch_runs_one_artwork_job_at_a_time(db, monkeypatch):
+    for number in range(1, 4):
+        _missing_thumbnail_paper(db, number)
+    db.commit()
+    service = CodexPaperJobService()
+    enqueue_missing_thumbnail_artwork(db, settings=SETTINGS, jobs=service)
+
+    def launch(_db, _settings, row):
+        row.status = "running"
+        _db.commit()
+
+    monkeypatch.setattr(service, "_dispatch_row", launch)
+    service.dispatch_next(
+        db,
+        SimpleNamespace(
+            codex_jobs_enabled=True,
+            codex_jobs_max_active=4,
+            codex_jobs_max_scheduled_active=3,
+            codex_curation_scheduler_enabled=False,
+        ),
+    )
+
+    statuses = sorted(job.status for job in db.query(PaperCurationJob).all())
+    assert statuses == ["queued", "queued", "running"]
+
+
+def _failed_handoff(db, number, *, source=True, attempts=1, hours_ago=13):
+    paper = _missing_thumbnail_paper(db, number)
+    _queue_artwork(db)
+    job = db.query(PaperCurationJob).filter_by(paper_id=paper.id).one()
+    job.status = "failed"
+    job.thumbnail_status = "failed"
+    job.thumbnail_attempt_count = attempts
+    job.thumbnail_finished_at = datetime.now(UTC) - timedelta(hours=hours_ago)
+    job.thumbnail_error = "Thumbnail worker failed (SafeOutboundHttpError)"
+    if source:
+        job.proposal = {
+            "enrich": {
+                "thumbnail_source": {
+                    "kind": "artwork",
+                    "url": f"https://example.com/{number}.png",
+                    "evidence_url": "https://example.com/",
+                }
+            }
+        }
+    db.commit()
+    return job
+
+
+def test_failed_supplied_handoffs_are_requeued_without_a_new_agent_run(db):
+    retry = _failed_handoff(db, 1)
+    _failed_handoff(db, 2, source=False)
+    _failed_handoff(db, 3, attempts=3)
+    _failed_handoff(db, 4, hours_ago=1)
+    published = _failed_handoff(db, 5)
+    db.get(Paper, published.paper_id).thumbnail_url = "/api/thumbnails/custom/x.jpg"
+    db.commit()
+    jobs_before = db.query(PaperCurationJob).count()
+
+    dry = retry_failed_thumbnail_handoffs(db, dry_run=True)
+    assert dry["handoffs_requeued_paper_ids"] == [1]
+    assert retry.thumbnail_status == "failed"
+
+    result = retry_failed_thumbnail_handoffs(db)
+
+    assert result["handoffs_requeued_paper_ids"] == [1]
+    assert retry.thumbnail_status == "queued"
+    assert retry.thumbnail_attempt_count == 1
+    assert retry.thumbnail_error is None
+    assert has_live_thumbnail_artwork_job(db, 1)
+    assert db.query(PaperCurationJob).count() == jobs_before

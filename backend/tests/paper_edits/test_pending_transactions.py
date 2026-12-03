@@ -19,13 +19,13 @@ from backend.models.database import (
     Paper,
     PendingPaperEdit,
 )
-from backend.services.autonomous_submission_service import AutonomousSubmissionDecision
-from backend.services.pending_edit_errors import (
+from backend.services.autonomous.submissions import AutonomousSubmissionDecision
+from backend.services.pending_edits.errors import (
     PendingEditApplyError,
     PendingEditConflictError,
 )
-from backend.services.pending_edit_mutations import PendingEditMutationService
-from backend.services.pending_edit_service import PendingEditService
+from backend.services.pending_edits.mutations import PendingEditMutationService
+from backend.services.pending_edits.service import PendingEditService
 from backend.tests.curation.submission_harness import _run, _service
 from backend.tests.paper_edits import pending_harness
 

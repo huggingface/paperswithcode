@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.paper_service import PaperService
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.paper_thumbnails.service import ThumbnailService
 
 
 def thumbnail_service(tmp_path):
@@ -14,7 +14,7 @@ def thumbnail_service(tmp_path):
 
 
 def paper_service(thumbnails):
-    service = object.__new__(PaperService)
+    service = object.__new__(PaperPresenter)
     service._thumbnail_service = thumbnails
     return service
 
@@ -37,7 +37,7 @@ def test_invalid_catalog_thumbnail_does_not_abort_batch(tmp_path, arxiv_id, vers
     (tmp_path / "2401_00002_v1.jpg").touch()
 
     urls = [
-        service._resolve_thumbnail_url(row)
+        service.resolve_thumbnail_url(row)
         for row in [paper(arxiv_id, version), paper("2401.00002")]
     ]
 
@@ -48,7 +48,7 @@ def test_invalid_catalog_thumbnail_does_not_abort_batch(tmp_path, arxiv_id, vers
 def test_existing_thumbnail_url_needs_no_filename_resolution(tmp_path):
     service = paper_service(thumbnail_service(tmp_path))
     assert (
-        service._resolve_thumbnail_url(
+        service.resolve_thumbnail_url(
             paper("0306050", thumbnail_url="https://example.com/thumbnail.jpg")
         )
         == "https://example.com/thumbnail.jpg"
@@ -63,4 +63,4 @@ def test_thumbnail_storage_errors_remain_visible(tmp_path):
 
     thumbnails._get_active_cache_path = unavailable
     with pytest.raises(OSError, match="cache unavailable"):
-        paper_service(thumbnails)._resolve_thumbnail_url(paper("2401.00001"))
+        paper_service(thumbnails).resolve_thumbnail_url(paper("2401.00001"))

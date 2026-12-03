@@ -43,13 +43,14 @@ from backend.models.database.research import (
     ResearchTopicVerdict,
 )
 from backend.models.research import TopicSuggestion, TopicView
+from backend.services.papers.filters import PaperFilters
 from backend.services.abstract_link_service import JEV_MODEL, SYSTEMONE_URL
 from backend.services.embedding_retrieval_service import (
     EmbeddingRetrievalService,
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_tldr_service import RESPONSES_URL
+from backend.services.papers.tldr import RESPONSES_URL
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,
     get_query_embedding_client,
@@ -352,7 +353,7 @@ def recall_older(db: Session, topic: str, now: datetime) -> list[int]:
         db.execute(text("SET LOCAL hnsw.ef_search = 1000"))
         db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
         dense = retrieval.encode_and_search(
-            topic, generation, client, RECALL_DEPTH, end_date=end
+            topic, generation, client, RECALL_DEPTH, filters=PaperFilters(end_date=end)
         )
         branches = [
             (branches[0][0], settings.hybrid_lexical_weight),
@@ -566,9 +567,12 @@ def save_preview(db: Session, topic: ResearchTopic, now: datetime) -> None:
     start = window_start(now)
     paper_ids = {
         c.paper_id
-        for kwargs in ({"start_date": start}, {"end_date": start - timedelta(days=1)})
+        for filters in (
+            PaperFilters(start_date=start),
+            PaperFilters(end_date=start - timedelta(days=1)),
+        )
         for c in retrieval.semantic_search(
-            vector, generation, limit=PREVIEW_DEPTH, **kwargs
+            vector, generation, limit=PREVIEW_DEPTH, filters=filters
         )
     }
     if paper_ids:

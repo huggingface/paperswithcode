@@ -1,5 +1,6 @@
+import { useSearchParamState } from "@/hooks/useSearchParamState";
 import React, { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -39,20 +40,18 @@ const Logo: React.FC<{ organization: Organization }> = ({ organization }) => {
 
 const OrganizationsIndexView: React.FC = () => {
   useDocumentTitle(INDEX_PAGE_TITLES.organizations);
-  const [params, setParams] = useSearchParams();
+  const { searchParams: params, updateSearchParams: updateParams } = useSearchParamState();
   const sort = parseSort(params.get("sort"));
   const query = params.get("q") ?? "";
   const organizationsQ = useQuery(catalogQueries.organizationIndex());
 
   const setView = (next: { sort?: SortMode; query?: string }) => {
-    const updated = new URLSearchParams(params);
     const nextSort = next.sort ?? sort;
     const nextQuery = next.query ?? query;
-    if (nextSort === "trending") updated.delete("sort");
-    else updated.set("sort", nextSort);
-    if (nextQuery.trim()) updated.set("q", nextQuery);
-    else updated.delete("q");
-    setParams(updated);
+    updateParams({
+      sort: nextSort === "trending" ? null : nextSort,
+      q: nextQuery.trim() ? nextQuery : null,
+    });
   };
 
   const organizations = useMemo(() => {

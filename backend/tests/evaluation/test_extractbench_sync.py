@@ -1,8 +1,6 @@
 """Validation and idempotency tests for the ExtractBench live sync."""
 
-import asyncio
-from datetime import date
-from types import SimpleNamespace
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -28,21 +26,22 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import extractbench_sync_service as eb
-from backend.services.extractbench_sync_service import (
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.extractbench import (
+    BOARD,
     EXCLUDED_PROVIDERS,
     EXTRACTBENCH_CSV_URL,
     EXTRACTBENCH_SOURCE_URL,
-    MANAGED_METHODOLOGY_PREFIX,
-    METRIC_NAMES,
+    GROUNDING_METRICS,
     MODEL_PAPER_IDENTITIES,
     PRIMARY_METRIC_NAME,
-    ExtractBenchDiscovery,
-    ExtractBenchPaperDiscoveryService,
-    ExtractBenchSyncService,
     fetch_extractbench_leaderboard,
+    leaderboard_entries,
     parse_extractbench_leaderboard,
 )
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.model_evidence import add_release_evidence
 
 
@@ -87,18 +86,6 @@ def _csv(count: int = 30) -> str:
     )
 
 
-def _identities(count: int = 30) -> dict[str, eb.PaperIdentity]:
-    return {
-        f"model-{index}": eb.external(
-            f"https://example.com/model-{index}",
-            f"Model {index}",
-            "2026-08-01",
-            is_open=True,
-        )
-        for index in range(count)
-    }
-
-
 def _session() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(
@@ -125,7 +112,7 @@ def _session() -> Session:
     dataset = Dataset(id=900, name="ExtractBench", slug="extractbench")
     metrics = [
         Metric(id=100 + index, name=name, direction="higher_is_better")
-        for index, name in enumerate(METRIC_NAMES)
+        for index, name in enumerate(BOARD.metrics)
     ]
     session.add_all([task, dataset, *metrics])
     session.add(TaskDataset(task_id=task.id, dataset_id=dataset.id))
@@ -148,24 +135,6 @@ def _session() -> Session:
     return session
 
 
-def _discovery(count: int = 30) -> ExtractBenchDiscovery:
-    return ExtractBenchDiscovery(
-        papers={
-            f"https://example.com/model-{index}": 1000 + index for index in range(count)
-        }
-    )
-
-
-def test_reviewed_identities_are_well_formed():
-    assert not set(MODEL_PAPER_IDENTITIES) & EXCLUDED_PROVIDERS
-    for identity in MODEL_PAPER_IDENTITIES.values():
-        assert identity.key
-    with pytest.raises(ValueError, match="exactly one stable identity"):
-        eb.PaperIdentity()
-    with pytest.raises(ValueError, match="title and publication date"):
-        eb.PaperIdentity(source_url="https://example.com")
-
-
 def test_parse_and_fetch_leaderboard_csv():
     def handler(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == EXTRACTBENCH_CSV_URL
@@ -179,7 +148,7 @@ def test_parse_and_fetch_leaderboard_csv():
     assert entries[0].value_f1 == 50
     assert entries[0].grounding == {"Word Grounding F1": 40, "Page Grounding F1": 45}
     assert entries[0].cost_per_page_usd is None
-    assert set(entries[0].metrics) == set(METRIC_NAMES)
+    assert set(entries[0].metrics) == set(BOARD.metrics)
 
 
 def test_parser_omits_grounding_only_for_systems_without_evidence():
@@ -209,232 +178,6 @@ def test_parser_rejects_malformed_upstream_data():
         parse_extractbench_leaderboard(_csv() + _row("bad-cost", 10, cost="-1"))
 
 
-def test_sync_upserts_managed_rows_and_preserves_manual_rows(monkeypatch):
-    session = _session()
-    identities = _identities()
-    identities.pop("model-29")
-    monkeypatch.setattr(eb, "MODEL_PAPER_IDENTITIES", identities)
-    monkeypatch.setattr(eb, "EXCLUDED_PROVIDERS", frozenset({"model-29"}))
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=1000,
-                task_id=308,
-                dataset_id=900,
-                model_name="Old label",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} provider=model-0; old",
-                metrics={PRIMARY_METRIC_NAME: 10},
-                best_metric=PRIMARY_METRIC_NAME,
-            ),
-            Evaluation(
-                paper_id=1000,
-                task_id=308,
-                dataset_id=900,
-                model_name="Gone model",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} provider=gone; old",
-                metrics={PRIMARY_METRIC_NAME: 5},
-                best_metric=PRIMARY_METRIC_NAME,
-            ),
-            Evaluation(
-                paper_id=1000,
-                task_id=308,
-                dataset_id=900,
-                model_name="Manual model",
-                methodology="Human curated",
-                metrics={PRIMARY_METRIC_NAME: 99},
-                best_metric=PRIMARY_METRIC_NAME,
-            ),
-        ]
-    )
-    session.commit()
-    csv_text = (
-        HEADER
-        + "".join(_row(f"model-{index}", 50 + index / 10) for index in range(1, 30))
-        + _row("Brand New Product", 95)
-        + _row("model-0", 70, word=0, page=0, cost="0.075")
-    )
-    entries = parse_extractbench_leaderboard(csv_text)
-
-    first = ExtractBenchSyncService(session).sync(entries, discovery=_discovery())
-    assert first.to_dict() == {
-        "fetched": 31,
-        "matched": 29,
-        "created": 28,
-        "updated": 1,
-        "deleted": 1,
-        "excluded": 1,
-        "auto_matched": [],
-        "unreviewed": ["Brand New Product"],
-        "missing_papers": [],
-    }
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert "Gone model" not in rows and "Old label" not in rows
-    assert "model-29" not in rows and "Brand New Product" not in rows
-    assert rows["Manual model"].metrics == {PRIMARY_METRIC_NAME: 99}
-    updated = rows["model-0"]
-    assert updated.metrics == {PRIMARY_METRIC_NAME: 70}
-    assert updated.best_metric == PRIMARY_METRIC_NAME
-    assert updated.is_open is True
-    assert updated.external is True
-    assert updated.source_url == EXTRACTBENCH_SOURCE_URL
-    assert "$0.075/page" in updated.methodology
-    assert "no grounding evidence returned" in updated.methodology
-    assert rows["model-1"].metrics["Word Grounding F1"] == pytest.approx(40.1)
-    assert rows["Manual model"].best_rank == 1
-    assert updated.best_rank == 2
-    assert session.query(PaperTask).count() == 29
-
-    second = ExtractBenchSyncService(session).sync(entries, discovery=_discovery())
-    assert second.created == 0
-    assert second.updated == 29
-    assert second.deleted == 0
-    assert session.query(Evaluation).count() == 30
-
-
-def test_unknown_models_match_announcements_or_become_radar_signals(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(eb, "MODEL_PAPER_IDENTITIES", _identities())
-    session.add(
-        Paper(
-            id=2000,
-            title="Introducing Nova Parse 2",
-            source="external",
-            source_url="https://example.com/nova-parse-2",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    add_release_evidence(session, 2000)
-    session.commit()
-    entries = parse_extractbench_leaderboard(
-        _csv()
-        + _row("Nova Parse 2", 91, category="Commercial VLM")
-        + _row("OpenAI GPT-9 Mini", 88, category="Commercial VLM")
-        + _row("Acme Extract", 93, category="Specialized APIs")
-    )
-
-    first = ExtractBenchSyncService(session).sync(entries, discovery=_discovery())
-    second = ExtractBenchSyncService(session).sync(entries, discovery=_discovery())
-
-    assert first.auto_matched == second.auto_matched == ["Nova Parse 2"]
-    assert first.unreviewed == ["Acme Extract", "OpenAI GPT-9 Mini"]
-    assert (first.created, second.created, second.updated) == (31, 0, 31)
-    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
-    assert (row.model_name, row.metrics[PRIMARY_METRIC_NAME]) == ("Nova Parse 2", 91)
-    assert row.is_open is False
-    assert session.query(PaperTask).filter(PaperTask.paper_id == 2000).count() == 1
-    signal = session.query(ModelReleaseSignal).one()
-    assert (signal.lab, signal.model_name) == ("OpenAI", "GPT-9 Mini")
-    assert signal.sightings == 2
-
-
-def test_auto_matched_oss_rows_are_open(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(eb, "MODEL_PAPER_IDENTITIES", _identities())
-    session.add(
-        Paper(
-            id=2000,
-            title="Nova Parse 2: Open Document Extraction",
-            source="external",
-            source_url="https://example.com/nova-parse-2",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    add_release_evidence(session, 2000)
-    session.commit()
-    entries = parse_extractbench_leaderboard(
-        _csv() + _row("Nova Parse 2", 91, category="OSS")
-    )
-
-    ExtractBenchSyncService(session).sync(entries, discovery=_discovery())
-
-    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
-    assert row.is_open is True
-
-
-def test_sync_refuses_when_reviewed_coverage_collapses(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(eb, "MODEL_PAPER_IDENTITIES", _identities(10))
-    with pytest.raises(RuntimeError, match="only 10 reviewed rows"):
-        ExtractBenchSyncService(session).sync(
-            parse_extractbench_leaderboard(_csv()), discovery=_discovery()
-        )
-    assert session.query(Evaluation).count() == 0
-
-
-def test_sync_refuses_until_metrics_are_linked():
-    session = _session()
-    session.query(TaskDatasetMetric).delete()
-    session.commit()
-    with pytest.raises(RuntimeError, match="not linked to the task"):
-        ExtractBenchSyncService(session).sync(
-            parse_extractbench_leaderboard(_csv()), discovery=_discovery()
-        )
-
-
-def test_sync_requires_resolved_papers_unless_dry_run(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(eb, "MODEL_PAPER_IDENTITIES", _identities())
-    entries = parse_extractbench_leaderboard(_csv())
-    partial = _discovery(29)
-
-    with pytest.raises(RuntimeError, match="No reviewed paper resolved for 'model-29'"):
-        ExtractBenchSyncService(session).sync(entries, discovery=partial)
-    assert session.query(Evaluation).count() == 0
-
-    stats = ExtractBenchSyncService(session).sync(
-        entries, discovery=partial, commit=False
-    )
-    assert stats.missing_papers == ["model-29"]
-    assert stats.matched == 29
-    assert session.query(Evaluation).count() == 0
-
-
-def test_discovery_reuses_existing_and_indexes_missing_external_papers(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        eb,
-        "MODEL_PAPER_IDENTITIES",
-        {
-            "Existing A": eb.external(
-                "https://example.com/model-0", "Model 0", "2026-08-01"
-            ),
-            "Existing A (Evidence)": eb.external(
-                "https://example.com/model-0", "Model 0", "2026-08-01"
-            ),
-            "New Model": eb.external(
-                "https://example.com/new", "New Model", "2026-08-01"
-            ),
-        },
-    )
-
-    class External:
-        def add_external_resource(self, payload):
-            assert payload.date_published == date(2026, 8, 1)
-            paper = Paper(
-                title=payload.title,
-                source="external",
-                source_url=payload.source_url,
-                date_published=payload.date_published,
-                version="v1",
-                is_latest_version=True,
-            )
-            session.add(paper)
-            session.flush()
-            return SimpleNamespace(paper=SimpleNamespace(id=paper.id))
-
-    service = ExtractBenchPaperDiscoveryService(session, external_service=External())
-    dry = asyncio.run(service.discover(persist=False))
-    assert dry.papers == {"https://example.com/model-0": 1000}
-    assert dry.would_index == ["https://example.com/new"]
-
-    result = asyncio.run(service.discover())
-    assert result.papers["https://example.com/model-0"] == 1000
-    assert result.papers["https://example.com/new"]
-    assert result.indexed_papers == ["https://example.com/new"]
-
-
 @pytest.mark.parametrize(
     ("provider", "key"),
     [
@@ -455,3 +198,180 @@ def test_codex_rows_resolve_to_the_gpt_6_1_releases(provider, key):
 def test_third_party_harness_is_a_reviewed_exclusion():
     assert "KYNEX (GPT-5.4)" in EXCLUDED_PROVIDERS
     assert "KYNEX (GPT-5.4)" not in MODEL_PAPER_IDENTITIES
+
+
+LEGACY_PREFIX = managed_methodology_prefix("ExtractBench")
+
+
+def _board(count: int = 30, excluded: frozenset[str] = frozenset()):
+    return replace(
+        BOARD,
+        identities={
+            f"model-{index}": ModelIdentity(
+                f"model-{index}",
+                source_url=f"https://example.com/model-{index}",
+                is_open=True,
+            )
+            for index in range(count)
+            if f"model-{index}" not in excluded
+        },
+        excluded={label: "not a model" for label in excluded},
+    )
+
+
+def _sync(session, board, entries, *, commit: bool = True):
+    return LiveLeaderboardSyncService(session, board).sync(
+        leaderboard_entries(entries, board), commit=commit
+    )
+
+
+def _legacy(model_name: str, provider: str, value: float) -> Evaluation:
+    return Evaluation(
+        paper_id=1000,
+        task_id=308,
+        dataset_id=900,
+        model_name=model_name,
+        methodology=f"{LEGACY_PREFIX} provider={provider}; old.",
+        metrics={PRIMARY_METRIC_NAME: value, "Word Grounding F1": 1.0},
+        best_metric=PRIMARY_METRIC_NAME,
+        source_url=EXTRACTBENCH_SOURCE_URL,
+    )
+
+
+def test_reviewed_identities_are_well_formed_and_registered():
+    assert not set(MODEL_PAPER_IDENTITIES) & EXCLUDED_PROVIDERS
+    assert all(identity.key for identity in MODEL_PAPER_IDENTITIES.values())
+    assert BOARD_SYNCS["sync_extractbench"].board is BOARD
+    assert BOARD.extra_metrics == tuple(name for name, _ in GROUNDING_METRICS)
+    assert len(BOARD.identities) >= BOARD.min_selected
+
+
+def test_engine_revises_legacy_rows_and_never_adopts_hand_rows():
+    session = _session()
+    board = _board(excluded=frozenset({"model-29"}))
+    legacy = _legacy("Old label", "model-0", 10)
+    session.add_all(
+        [
+            legacy,
+            _legacy("Gone model", "gone", 5),
+            Evaluation(
+                paper_id=1001,
+                task_id=308,
+                dataset_id=900,
+                model_name="Model One (paper table)",
+                methodology="Human curated",
+                metrics={PRIMARY_METRIC_NAME: 99},
+                best_metric=PRIMARY_METRIC_NAME,
+            ),
+        ]
+    )
+    session.commit()
+    legacy_id = legacy.id
+    entries = parse_extractbench_leaderboard(
+        HEADER
+        + "".join(_row(f"model-{index}", 50 + index / 10) for index in range(1, 30))
+        + _row("Brand New Product", 95, category="Specialized APIs")
+        + _row("model-0", 70, word=0, page=0, cost="0.075")
+    )
+
+    first = _sync(session, board, entries)
+
+    assert (first.matched, first.renamed, first.excluded) == (29, 1, 1)
+    assert first.deleted == ["Gone model"]
+    assert first.unreviewed == []
+    rows = {row.model_name: row for row in session.query(Evaluation).all()}
+    updated = rows["model-0"]
+    assert updated.id == legacy_id
+    assert updated.metrics == {PRIMARY_METRIC_NAME: 70}
+    assert "$0.075/page" in updated.methodology
+    assert "no grounding evidence returned" in updated.methodology
+    assert rows["Model One (paper table)"].methodology == "Human curated"
+    assert rows["model-1"].metrics["Word Grounding F1"] == pytest.approx(40.1)
+    assert session.query(PaperTask).count() == 29
+
+    second = _sync(session, board, entries)
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
+
+
+def test_unknown_models_match_announcements_or_become_radar_signals():
+    session = _session()
+    session.add(
+        Paper(
+            id=2000,
+            title="Introducing Nova Parse 2",
+            source="external",
+            source_url="https://example.com/nova-parse-2",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 2000)
+    session.commit()
+    entries = parse_extractbench_leaderboard(
+        _csv()
+        + _row("Nova Parse 2", 91, category="Commercial VLM")
+        + _row("OpenAI GPT-9 Mini", 88, category="Commercial VLM")
+        + _row("Acme Extract", 93, category="Specialized APIs")
+    )
+
+    first = _sync(session, _board(), entries)
+    second = _sync(session, _board(), entries)
+
+    assert first.auto_matched == second.auto_matched == ["Nova Parse 2"]
+    assert first.unreviewed == ["OpenAI GPT-9 Mini"]
+    assert (first.created, second.created) == (31, 0)
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
+    assert (row.model_name, row.metrics[PRIMARY_METRIC_NAME]) == ("Nova Parse 2", 91)
+    assert row.is_open is False
+    signal = session.query(ModelReleaseSignal).one()
+    assert (signal.lab, signal.model_name, signal.sightings) == (
+        "OpenAI",
+        "GPT-9 Mini",
+        2,
+    )
+
+
+def test_auto_matched_oss_rows_are_open():
+    session = _session()
+    session.add(
+        Paper(
+            id=2000,
+            title="Nova Parse 2: Open Document Extraction",
+            source="external",
+            source_url="https://example.com/nova-parse-2",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 2000)
+    session.commit()
+
+    _sync(
+        session,
+        _board(),
+        parse_extractbench_leaderboard(_csv() + _row("Nova Parse 2", 91)),
+    )
+
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
+    assert row.is_open is True
+
+
+def test_collapse_unlinked_metrics_and_missing_papers():
+    session = _session()
+    entries = parse_extractbench_leaderboard(_csv())
+    with pytest.raises(RuntimeError, match="only 10 reviewed models"):
+        _sync(session, _board(10), entries)
+
+    board = _board()
+    identities = dict(board.identities)
+    identities["model-29"] = ModelIdentity(
+        "model-29", source_url="https://example.com/unindexed"
+    )
+    stats = _sync(session, replace(board, identities=identities), entries, commit=False)
+    assert (stats.missing_papers, stats.matched) == (["model-29"], 29)
+    assert session.query(Evaluation).count() == 0
+
+    session.query(TaskDatasetMetric).delete()
+    session.commit()
+    with pytest.raises(RuntimeError, match="not linked to the task"):
+        _sync(session, board, entries)

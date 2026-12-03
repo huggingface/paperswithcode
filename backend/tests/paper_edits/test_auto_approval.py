@@ -14,12 +14,12 @@ from backend.models.database import (
 from backend.models.database import Paper as DBPaper
 from backend.models.database import ProjectPage as DBProjectPage
 from backend.models.database import Task as DBTask
-from backend.services.pending_edit_auto_approval import (
+from backend.services.pending_edits.auto_approval import (
     AutoApprovalPolicy,
     removed_values,
 )
 from backend.services.hf_organization_service import HFOrganizationProfile
-from backend.services.pending_edit_service import PendingEditService
+from backend.services.pending_edits.service import PendingEditService
 from backend.tests.paper_edits import pending_harness
 
 db_session = pending_harness.db_session
@@ -304,7 +304,7 @@ def test_apply_failure_leaves_the_edit_queued(db_session, paper_fixture, monkeyp
         raise RuntimeError("database is unhappy")
 
     monkeypatch.setattr(
-        "backend.services.pending_edit_mutations.PendingEditMutationService.apply_human_review",
+        "backend.services.pending_edits.mutations.PendingEditMutationService.apply_human_review",
         fail,
     )
 

@@ -19,7 +19,7 @@ def test_chat_search_never_calls_shared_query_embedding_endpoint(monkeypatch):
 
     from backend.services import chat_gateway_service
 
-    monkeypatch.setattr(chat_gateway_service, "PaperService", PaperService)
+    monkeypatch.setattr(chat_gateway_service, "PaperRetrievalService", PaperService)
     result = ChatGatewayService(object(), Settings(_env_file=None)).catalog(
         "search",
         {"query": "vision transformers", "mode": "hybrid", "limit": 5},

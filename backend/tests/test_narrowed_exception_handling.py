@@ -8,11 +8,11 @@ import aiohttp
 import pytest
 
 import backend.database.repos_and_pages_setup.batch_extract as batch_extract
-import backend.services.paper_service as paper_service_module
+import backend.services.papers.service as paper_service_module
 import backend.utils.paper_utils as paper_utils
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.semantic_scholar_service import SemanticScholarUnavailableError
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils import pdf_utils
 
 
@@ -97,7 +97,9 @@ def test_retry_reraises_last_failure():
 def test_semantic_scholar_outage_keeps_local_results(monkeypatch):
     service = PaperService(Mock())
     local = [SimpleNamespace(title="Local")]
-    monkeypatch.setattr(service, "search_papers", lambda _query, _limit: local)
+    monkeypatch.setattr(
+        service.retrieval, "search_papers", lambda _query, _limit: local
+    )
 
     class Unavailable:
         def __init__(self, _db):
@@ -115,7 +117,7 @@ def test_semantic_scholar_supplement_database_errors_propagate(monkeypatch):
     db = Mock()
     db.query.side_effect = RuntimeError("database down")
     service = PaperService(db)
-    monkeypatch.setattr(service, "search_papers", lambda _query, _limit: [])
+    monkeypatch.setattr(service.retrieval, "search_papers", lambda _query, _limit: [])
 
     class Cited:
         def __init__(self, _db):

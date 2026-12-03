@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import UTC, datetime
 from io import BytesIO
 
 from pydantic import TypeAdapter
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -37,41 +36,11 @@ from backend.services.chat_session_service import (
     ChatServiceError,
     ChatSessionService,
 )
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
+from backend.utils.time import utc_now
 
 
 SNAPSHOT_VERSION = 1
 PUBLIC_MESSAGES_ADAPTER = TypeAdapter(list[PublicChatMessage])
-
-
-def _is_private_paper_block(block: object) -> bool:
-    """Fail closed if a private paper block reaches the share projector."""
-    return (
-        isinstance(block, dict)
-        and block.get("kind") == "artifact"
-        and block.get("artifact_kind") == "latex_paper"
-    )
-
-
-def _shareable_blocks(row: ChatMessageRecord) -> list[object]:
-    return [
-        block
-        for block in (row.display_blocks or [])
-        if not _is_private_paper_block(block)
-    ]
-
-
-def _has_private_paper_block(rows: list[ChatMessageRecord]) -> bool:
-    """Treat an unexpected persisted paper event as private rather than public."""
-
-    return any(
-        _is_private_paper_block(block)
-        for row in rows
-        for block in (row.display_blocks or [])
-    )
 
 
 def _failure_message(code: str | None) -> str:
@@ -90,7 +59,7 @@ def _failure_message(code: str | None) -> str:
 def _public_blocks(
     row: ChatMessageRecord, shared: dict[str, ChatSharedArtifact]
 ) -> list[dict]:
-    blocks = DISPLAY_BLOCKS_ADAPTER.validate_python(_shareable_blocks(row))
+    blocks = DISPLAY_BLOCKS_ADAPTER.validate_python(row.display_blocks or [])
     projection: list[dict] = []
     for block in blocks:
         value = block.model_dump(mode="json", exclude_defaults=True)
@@ -201,14 +170,6 @@ class ChatShareService:
 
     def create_or_refresh(self, owner: ChatOwner, session_id: uuid.UUID) -> ChatShare:
         session = self.sessions._owned(owner, session_id, lock=True)
-        if (
-            getattr(getattr(self.db, "bind", None), "dialect", None) is not None
-            and self.db.bind.dialect.name == "postgresql"
-        ):
-            self.db.execute(
-                text("SELECT pg_advisory_xact_lock(hashtext(:session))"),
-                {"session": f"chat-latex-paper:{session.id}"},
-            )
         if session.active_turn_id:
             raise ChatServiceError(
                 "session_busy", 409, "Wait for the response to finish before sharing"
@@ -227,20 +188,6 @@ class ChatShareService:
             raise ChatServiceError(
                 "empty_chat", 409, "Start the conversation before sharing it"
             )
-        has_private_paper = self.db.scalar(
-            select(ChatArtifact.id)
-            .where(
-                ChatArtifact.session_id == session.id,
-                ChatArtifact.kind == "latex_paper",
-            )
-            .limit(1)
-        )
-        if has_private_paper is not None or _has_private_paper_block(messages):
-            raise ChatServiceError(
-                "paper_share_disabled",
-                409,
-                "Chats with private papers cannot be shared",
-            )
         share = self.db.execute(
             select(ChatShare).where(ChatShare.chat_session_id == session.id)
         ).scalar_one_or_none()
@@ -250,7 +197,7 @@ class ChatShareService:
                 chat_session_id=session.id,
                 snapshot_version=SNAPSHOT_VERSION,
                 messages=[],
-                updated_at=_now(),
+                updated_at=utc_now(),
             )
             self.db.add(share)
             self.db.flush()
@@ -270,7 +217,7 @@ class ChatShareService:
         )
         share.snapshot_version = SNAPSHOT_VERSION
         share.messages = snapshot
-        share.updated_at = _now()
+        share.updated_at = utc_now()
         self.db.flush()
         return share
 
@@ -282,7 +229,7 @@ class ChatShareService:
     ) -> dict[str, ChatSharedArtifact]:
         referenced: dict[str, tuple[int, uuid.UUID]] = {}
         for message in messages:
-            for block in _shareable_blocks(message):
+            for block in message.display_blocks or []:
                 if (
                     isinstance(block, dict)
                     and block.get("kind") == "artifact"

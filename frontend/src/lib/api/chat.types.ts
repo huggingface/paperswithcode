@@ -147,7 +147,6 @@ export type ChatEvent =
       total_bytes: number;
     }
   | { type: "artifact_error"; publication_id: string; code: string; message: string }
-  | PaperArtifactEvent
   | { type: "sandbox_start"; session_id: string }
   | { type: "sandbox_ready"; session_id: string; cold_start_ms: number }
   | { type: "answer_delta"; text: string }
@@ -281,23 +280,16 @@ export interface ArtifactBlock {
   public_capability?: string;
   identifier: string;
   version?: number;
-  artifact_kind: "posterly" | "latex_paper";
+  artifact_kind: "posterly";
   title: string;
   status: "generating" | "ready" | "error";
   phase?: "preparing_paper" | "designing_poster" | "checking_poster" | "rendering_poster" | "publishing_poster";
-  preview_mime?: "image/png" | "application/pdf";
-  source_language?: "html" | "latex";
+  preview_mime?: "image/png";
+  source_language?: "html";
   gate_status?: "passed" | "warnings" | "failed";
   total_bytes?: number;
   error_code?: string;
   error_message?: string;
-}
-
-export interface PaperArtifactEvent {
-  type: "paper_artifact";
-  operation: "create" | "begin-edit" | "draft" | "repair";
-  activated: boolean;
-  descriptor: LatexPaperArtifactDescriptor;
 }
 
 export type ChatBlock = ReasoningBlock | ToolBlock | AppBlock | ArtifactBlock | AnswerBlock;
@@ -338,7 +330,6 @@ export interface ChatSession {
 
 export interface ChatSessionDetail extends ChatSession {
   transcript_status: string;
-  latex_paper?: LatexPaperArtifactDescriptor | null;
   messages: Array<{
     id: string;
     turn_id: string;
@@ -366,59 +357,6 @@ export interface ChatSessionDetail extends ChatSession {
     error_code: string | null;
     reasoning_effort?: ReasoningEffort;
   }>;
-}
-
-export interface LatexPaperVersionDescriptor {
-  version_id: string;
-  version: number;
-  source_digest: string;
-  compile_status: "queued" | "compiling" | "succeeded" | "failed";
-  created_at?: string | null;
-  actor_type?: "ai" | "human" | "restore";
-  parent_version_id?: string | null;
-  preview_head_version_id?: string | null;
-  compile_diagnostics?: Array<{
-    severity: "error" | "warning";
-    phase?: string | null;
-    file?: string | null;
-    line?: number | null;
-    message: string;
-  }>;
-  repair_attempts_remaining?: number;
-  repair_exhausted?: boolean;
-  generation_provenance?: Record<string, unknown> | null;
-  display_metadata: {
-    summary?: string | null;
-    unresolved_todo_count: number;
-    warning_count: number;
-  };
-  provenance?: {
-    action: "human_save" | "ai_draft" | "ai_repair" | "restore";
-    model_identity?: string | null;
-    change_summary?: string | null;
-    changed_files: string[];
-    reference_changes: string[];
-    restored_from_version_id?: string | null;
-  };
-}
-
-export interface LatexPaperHistoryPage {
-  items: LatexPaperVersionDescriptor[];
-  next_cursor?: string | null;
-}
-
-export interface LatexPaperArtifactDescriptor {
-  artifact_id: string;
-  title: string;
-  source_head?: LatexPaperVersionDescriptor | null;
-  preview_head?: LatexPaperVersionDescriptor | null;
-  editing_enabled?: boolean;
-}
-
-/** Files of one LaTeX paper version. */
-export interface LatexPaperManifest {
-  root_document: string;
-  files: Array<{ path: string; media_type: string }>;
 }
 
 /** One published version of a Posterly poster. */
@@ -536,7 +474,6 @@ export interface ChatAvailability {
   paper_reader_chat_enabled?: boolean;
   paper_reader_selection_enabled?: boolean;
   paper_reader_citations_enabled?: boolean;
-  paper_artifacts_enabled?: boolean;
   file_uploads_enabled?: boolean;
 }
 

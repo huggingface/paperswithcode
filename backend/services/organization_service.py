@@ -30,6 +30,7 @@ from backend.models.database import PaperOrganization
 from backend.models.database import PaperTask
 from backend.models.database import Task as DBTask
 from backend.models.database import OrganizationTrendingHistory
+from backend.services.papers.filters import PaperFilters
 from backend.services.organization_trending_service import AUTO_FEATURE_MIN_PAPERS
 from backend.services.sitemap_service import eligible_paper_filter
 from backend.services.trending_ranking_service import (
@@ -648,11 +649,11 @@ class OrganizationService:
                     DBPaper.id == PaperTask.paper_id,
                 ).filter(PaperTask.task_id == task.id)
 
-            from backend.services.paper_feed_executor import (
+            from backend.services.papers.feed_executor import (
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )
-            from backend.services.paper_service import PaperService
+            from backend.services.papers.service import PaperService
 
             return PaperFeedExecutor(PaperService(self.db)).execute(
                 query,
@@ -661,11 +662,13 @@ class OrganizationService:
                 order_by=order_by,
                 order_dir=order_dir,
                 ordering=SCOPED_ORDERING,
-                latest_only=latest_only,
-                has_code=has_code,
-                has_hf_artifacts=has_hf_artifacts,
-                start_date=start_date,
-                end_date=end_date,
+                filters=PaperFilters(
+                    latest_only=latest_only,
+                    has_code=has_code,
+                    has_hf_artifacts=has_hf_artifacts,
+                    start_date=start_date,
+                    end_date=end_date,
+                ),
                 include_resources=include_resources,
             )
 

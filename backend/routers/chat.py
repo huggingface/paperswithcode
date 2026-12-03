@@ -16,7 +16,6 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
-    Form,
     HTTPException,
     Query,
     Request,
@@ -41,9 +40,6 @@ from backend.models.chat import (
     ChatFeedbackRequest,
     ChatMessageResponse,
     ChatRequest,
-    LatexPaperHistoryPage,
-    LatexPaperRestoreRequest,
-    LatexPaperSaveCompileRequest,
     ChatSandboxSpendResponse,
     ChatQualificationEvidenceRequest,
     ChatQualificationEvidenceResponse,
@@ -60,7 +56,6 @@ from backend.models.chat import (
     ChatWebSearchBudgetResponse,
     CreateSessionRequest,
     UpdateSessionRequest,
-    sse_event,
 )
 from backend.models.database import (
     ChatArtifactVersion,
@@ -76,13 +71,9 @@ from backend.services.chat_feedback_service import (
     ChatFeedbackUnavailable,
 )
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.latex_paper_service import LatexPaperService
 from backend.services.chat_detached_runtime import (
     detached_chat_runtime,
     replay_detached_frames,
-)
-from backend.services.chat_live_stream_service import (
-    live_chat_stream_registry,
 )
 from backend.services.chat_mcp_app_proxy import (
     APP_HTML_MIME,
@@ -92,15 +83,15 @@ from backend.services.chat_mcp_app_proxy import (
 from backend.services.chat_paper_context_service import (
     ChatPaperContextService,
 )
-from backend.services.chat_pi_release_window import (
+from backend.services.chat_external_pi.release_window import (
     PiReleaseWindowUnavailable,
     require_pi_release_window,
 )
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxCleanupUnverified,
     SandboxSessionManager,
 )
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     chat_sandbox_spend_available,
     chat_sandbox_spend_status,
 )
@@ -128,18 +119,18 @@ from backend.services.chat_web_search_service import (
     ChatWebSearchBudgetService,
     web_search_available,
 )
-from backend.services.chat_openai_budget_service import ChatOpenAIBudgetService
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openai_budget import ChatOpenAIBudgetService
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetUnavailable,
     openrouter_budget_status,
 )
-from backend.services.openrouter_byok_service import (
+from backend.services.chat_spend.openrouter_byok import (
     OpenRouterBYOKService,
     OpenRouterCredentialError,
     OpenRouterCredentialUnavailable,
 )
 from backend.utils.csrf import has_valid_non_cookie_admin_credential
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterUserBudgetService,
 )
 from backend.utils.auth import require_admin, require_user
@@ -497,11 +488,6 @@ def chat_availability():
             "paper_reader_selection_enabled": settings.paper_reader_selection_enabled,
             "paper_reader_citations_enabled": settings.paper_reader_citations_enabled,
             "file_uploads_enabled": settings.chat_file_uploads_enabled,
-            "paper_artifacts_enabled": (
-                settings.chat_artifacts_enabled
-                and settings.chat_latex_paper_enabled
-                and settings.chat_latex_compiler_jobs_enabled
-            ),
         }
     if (
         settings.chat_default_backend != "modal_cli"
@@ -518,11 +504,6 @@ def chat_availability():
             "paper_reader_selection_enabled": settings.paper_reader_selection_enabled,
             "paper_reader_citations_enabled": settings.paper_reader_citations_enabled,
             "file_uploads_enabled": settings.chat_file_uploads_enabled,
-            "paper_artifacts_enabled": (
-                settings.chat_artifacts_enabled
-                and settings.chat_latex_paper_enabled
-                and settings.chat_latex_compiler_jobs_enabled
-            ),
         }
     if chat_sandbox_spend_available(
         settings,
@@ -539,11 +520,6 @@ def chat_availability():
             "paper_reader_selection_enabled": settings.paper_reader_selection_enabled,
             "paper_reader_citations_enabled": settings.paper_reader_citations_enabled,
             "file_uploads_enabled": settings.chat_file_uploads_enabled,
-            "paper_artifacts_enabled": (
-                settings.chat_artifacts_enabled
-                and settings.chat_latex_paper_enabled
-                and settings.chat_latex_compiler_jobs_enabled
-            ),
         }
     return {
         "status": "paused",
@@ -556,11 +532,6 @@ def chat_availability():
         "paper_reader_selection_enabled": settings.paper_reader_selection_enabled,
         "paper_reader_citations_enabled": settings.paper_reader_citations_enabled,
         "file_uploads_enabled": settings.chat_file_uploads_enabled,
-        "paper_artifacts_enabled": (
-            settings.chat_artifacts_enabled
-            and settings.chat_latex_paper_enabled
-            and settings.chat_latex_compiler_jobs_enabled
-        ),
     }
 
 
@@ -1007,9 +978,6 @@ def get_session(
             **_summary(session).model_dump(),
             messages=[_message(row, attachments.get(row.id)) for row in messages],
             transcript_status=session.transcript_status,
-            latex_paper=LatexPaperService(db, settings).get_descriptor(
-                owner_from_user(user).hf_user_id, session.id
-            ),
         )
     except ChatServiceError as exc:
         _raise(exc)
@@ -1026,11 +994,7 @@ def reconnect_active_stream(
     db: Session = Depends(get_database_session),
     settings: Settings = Depends(get_settings),
 ):
-    after_sequence = (
-        _last_event_sequence(request)
-        if settings.chat_durable_turn_dispatch_enabled
-        else 0
-    )
+    after_sequence = _last_event_sequence(request)
     owner = owner_from_user(user)
     try:
         session, _messages = ChatSessionService(db, settings).get_session(
@@ -1046,34 +1010,13 @@ def reconnect_active_stream(
                 "message": "This chat is not generating.",
             },
         )
-    stream = None
-    if not settings.chat_durable_turn_dispatch_enabled:
-        stream = live_chat_stream_registry().get(
-            session_id, session.active_turn_id, owner.hf_user_id
-        )
-        if stream is None:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "code": "chat_stream_unavailable",
-                    "message": "The active response cannot be reconnected.",
-                },
-            )
 
     async def event_stream():
         yield b": " + (b" " * SSE_PROXY_FLUSH_PADDING_BYTES) + b"\n\n"
-        if settings.chat_durable_turn_dispatch_enabled:
-            async for frame in detached_turn_coordinator().subscribe(
-                turn_id=session.active_turn_id, after_sequence=after_sequence
-            ):
-                yield encode_journal_frame(frame)
-        else:
-            assert stream is not None
-            async for frame in stream.subscribe():
-                if frame.event is None:
-                    yield b": ping\n\n"
-                else:
-                    yield sse_event(frame.event, **frame.payload)
+        async for frame in detached_turn_coordinator().subscribe(
+            turn_id=session.active_turn_id, after_sequence=after_sequence
+        ):
+            yield encode_journal_frame(frame)
 
     return StreamingResponse(
         event_stream(),
@@ -1154,10 +1097,6 @@ def get_artifact(
     try:
         service = ChatArtifactService(db, settings)
         artifact = service.get_artifact(owner_from_user(user).hf_user_id, artifact_id)
-        if artifact.kind == "latex_paper":
-            return LatexPaperService(db, settings).get_artifact_descriptor(
-                owner_from_user(user).hf_user_id, artifact_id
-            )
         versions = list(
             db.scalars(
                 select(ChatArtifactVersion)
@@ -1190,139 +1129,6 @@ def get_artifact(
         _raise_artifact(error)
 
 
-@router.post("/artifacts/{artifact_id}/save-compile")
-def save_compile_latex_paper(
-    artifact_id: uuid.UUID,
-    request: LatexPaperSaveCompileRequest,
-    http_request: Request,
-    response: Response,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Publish a complete human source snapshot; drafts never reach this route."""
-    response.headers["Cache-Control"] = "private, no-store"
-    _require_same_origin_csrf(http_request, settings)
-    try:
-        descriptor = LatexPaperService(db, settings).save_human_version(
-            owner_id=owner_from_user(user).hf_user_id,
-            artifact_id=artifact_id,
-            expected_parent_version_id=request.expected_parent_version_id,
-            files={file.path: file.content.encode("utf-8") for file in request.files},
-        )
-        db.commit()
-        return descriptor
-    except ArtifactError as error:
-        db.rollback()
-        _raise_artifact(error)
-
-
-@router.post("/artifacts/{artifact_id}/figures")
-def upload_latex_paper_figure(
-    artifact_id: uuid.UUID,
-    http_request: Request,
-    response: Response,
-    expected_parent_version_id: uuid.UUID = Form(),
-    path: str = Form(),
-    figure: UploadFile = File(),
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Publish a vetted PNG/JPEG/PDF figure as an immutable owner-only version."""
-    response.headers["Cache-Control"] = "private, no-store"
-    _require_same_origin_csrf(http_request, settings)
-    try:
-        data = figure.file.read(settings.chat_artifact_max_image_bytes + 1)
-        descriptor = LatexPaperService(db, settings).upload_figure(
-            owner_id=owner_from_user(user).hf_user_id,
-            artifact_id=artifact_id,
-            expected_parent_version_id=expected_parent_version_id,
-            path=path,
-            data=data,
-            declared_media_type=figure.content_type or "",
-        )
-        db.commit()
-        return descriptor
-    except ArtifactError as error:
-        db.rollback()
-        _raise_artifact(error)
-
-
-@router.post("/artifacts/{artifact_id}/refresh-compile")
-def refresh_latex_paper_compile(
-    artifact_id: uuid.UUID,
-    http_request: Request,
-    response: Response,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Owner-driven, idempotent polling keeps a queued canvas up to date."""
-    response.headers["Cache-Control"] = "private, no-store"
-    _require_same_origin_csrf(http_request, settings)
-    try:
-        descriptor = LatexPaperService(db, settings).refresh_compile(
-            owner_id=owner_from_user(user).hf_user_id,
-            artifact_id=artifact_id,
-        )
-        db.commit()
-        return descriptor
-    except ArtifactError as error:
-        db.rollback()
-        _raise_artifact(error)
-
-
-@router.get("/artifacts/{artifact_id}/versions", response_model=LatexPaperHistoryPage)
-def get_latex_paper_history(
-    artifact_id: uuid.UUID,
-    response: Response,
-    limit: int = Query(default=20, ge=1, le=50),
-    cursor: str | None = Query(default=None, max_length=16),
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Return one bounded page of private immutable-version audit metadata."""
-    response.headers["Cache-Control"] = "private, no-store"
-    try:
-        return LatexPaperService(db, settings).list_history(
-            owner_id=owner_from_user(user).hf_user_id,
-            artifact_id=artifact_id,
-            limit=limit,
-            cursor=cursor,
-        )
-    except ArtifactError as error:
-        _raise_artifact(error)
-
-
-@router.post("/artifacts/{artifact_id}/versions/restore")
-def restore_latex_paper_version(
-    artifact_id: uuid.UUID,
-    request: LatexPaperRestoreRequest,
-    http_request: Request,
-    response: Response,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Restore a snapshot by publishing a newly compiled immutable child."""
-    response.headers["Cache-Control"] = "private, no-store"
-    _require_same_origin_csrf(http_request, settings)
-    try:
-        descriptor = LatexPaperService(db, settings).restore_version(
-            owner_id=owner_from_user(user).hf_user_id,
-            artifact_id=artifact_id,
-            source_version_id=request.source_version_id,
-            expected_parent_version_id=request.expected_parent_version_id,
-        )
-        db.commit()
-        return descriptor
-    except ArtifactError as error:
-        db.rollback()
-        _raise_artifact(error)
-
-
 @router.get("/artifacts/{artifact_id}/versions/{version_id}/manifest")
 def get_artifact_manifest(
     artifact_id: uuid.UUID,
@@ -1336,11 +1142,6 @@ def get_artifact_manifest(
     response.headers["X-Content-Type-Options"] = "nosniff"
     try:
         owner = owner_from_user(user).hf_user_id
-        artifact = ChatArtifactService(db, settings).get_artifact(owner, artifact_id)
-        if artifact.kind == "latex_paper":
-            return LatexPaperService(db, settings).get_manifest(
-                owner, artifact_id, version_id
-            )
         return (
             ChatArtifactService(db, settings)
             .get_version(owner, artifact_id, version_id)
@@ -1362,15 +1163,7 @@ def delete_artifact_version(
     _require_same_origin_csrf(http_request, settings)
     try:
         owner = owner_from_user(user).hf_user_id
-        artifact = ChatArtifactService(db, settings).get_artifact(owner, artifact_id)
-        if artifact.kind == "latex_paper":
-            LatexPaperService(db, settings).delete_version(
-                owner, artifact_id, version_id
-            )
-        else:
-            ChatArtifactService(db, settings).delete_version(
-                owner, artifact_id, version_id
-            )
+        ChatArtifactService(db, settings).delete_version(owner, artifact_id, version_id)
         db.commit()
         return Response(status_code=204)
     except ArtifactError as error:
@@ -1389,16 +1182,10 @@ def get_artifact_preview(
     try:
         service = ChatArtifactService(db, settings)
         owner = owner_from_user(user).hf_user_id
-        artifact = service.get_artifact(owner, artifact_id)
-        if artifact.kind == "latex_paper":
-            item = LatexPaperService(db, settings).read_preview_pdf(
-                owner, artifact_id, version_id
-            )
-        else:
-            version = service.get_version(owner, artifact_id, version_id)
-            item = service.read_version_file(
-                owner, artifact_id, version_id, version.preview_path, role="preview"
-            )
+        version = service.get_version(owner, artifact_id, version_id)
+        item = service.read_version_file(
+            owner, artifact_id, version_id, version.preview_path, role="preview"
+        )
         return Response(
             content=item.data,
             media_type=item.media_type,
@@ -1424,101 +1211,12 @@ def get_artifact_source(
 ):
     try:
         owner = owner_from_user(user).hf_user_id
-        artifact = ChatArtifactService(db, settings).get_artifact(owner, artifact_id)
-        if artifact.kind == "latex_paper":
-            item = LatexPaperService(db, settings).read_source_file(
-                owner, artifact_id, version_id, path
-            )
-        else:
-            item = ChatArtifactService(db, settings).read_version_file(
-                owner, artifact_id, version_id, path, role="source"
-            )
+        item = ChatArtifactService(db, settings).read_version_file(
+            owner, artifact_id, version_id, path, role="source"
+        )
         return Response(
             content=item.data,
             media_type="text/plain; charset=utf-8",
-            headers={
-                "Cache-Control": "private, no-store",
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Content-Disposition": f'attachment; filename="{item.filename}"',
-            },
-        )
-    except ArtifactError as error:
-        _raise_artifact(error)
-
-
-@router.get("/artifacts/{artifact_id}/versions/{version_id}/figures/{path:path}")
-def get_latex_paper_figure(
-    artifact_id: uuid.UUID,
-    version_id: uuid.UUID,
-    path: str,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Serve a private figure as a download, never executable active content."""
-    try:
-        item = LatexPaperService(db, settings).read_figure(
-            owner_from_user(user).hf_user_id, artifact_id, version_id, path
-        )
-        return Response(
-            content=item.data,
-            media_type=item.media_type,
-            headers={
-                "Cache-Control": "private, no-store",
-                "X-Content-Type-Options": "nosniff",
-                "X-Frame-Options": "DENY",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Content-Security-Policy": "sandbox; default-src 'none'",
-                "Content-Disposition": f'attachment; filename="{item.filename}"',
-            },
-        )
-    except ArtifactError as error:
-        _raise_artifact(error)
-
-
-@router.get("/artifacts/{artifact_id}/export/pdf")
-def download_latex_paper_pdf(
-    artifact_id: uuid.UUID,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Download the owner's last successfully compiled paper PDF."""
-    try:
-        item = LatexPaperService(db, settings).export_last_successful_pdf(
-            owner_from_user(user).hf_user_id, artifact_id
-        )
-        return Response(
-            content=item.data,
-            media_type=item.media_type,
-            headers={
-                "Cache-Control": "private, no-store",
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "same-origin",
-                "Content-Disposition": f'attachment; filename="{item.filename}"',
-            },
-        )
-    except ArtifactError as error:
-        _raise_artifact(error)
-
-
-@router.get("/artifacts/{artifact_id}/versions/{version_id}/export/source.zip")
-def download_latex_paper_source_zip(
-    artifact_id: uuid.UUID,
-    version_id: uuid.UUID,
-    user: dict = Depends(require_user),
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Download one owner-selected immutable paper source bundle."""
-    try:
-        item = LatexPaperService(db, settings).export_source_zip(
-            owner_from_user(user).hf_user_id, artifact_id, version_id
-        )
-        return Response(
-            content=item.data,
-            media_type=item.media_type,
             headers={
                 "Cache-Control": "private, no-store",
                 "X-Content-Type-Options": "nosniff",
@@ -1712,38 +1410,22 @@ async def cancel_active_turn(
     settings: Settings = Depends(get_settings),
 ):
     owner = owner_from_user(user)
-    if getattr(settings, "chat_durable_turn_dispatch_enabled", False):
-        try:
-            coordinator_kwargs = (
-                {"external_cancel": detached_chat_runtime(settings).cancel}
-                if settings.chat_external_pi_admission_enabled
-                else {}
-            )
-            await ChatTurnCancellationCoordinator(
-                db,
-                settings,
-                shared_sandbox_manager(settings),
-                observe=durable_lifecycle_observer(settings),
-                **coordinator_kwargs,
-            ).cancel(owner, session_id)
-        except ChatServiceError as exc:
-            db.rollback()
-            _raise(exc)
-        return Response(status_code=204)
     try:
-        turn_id = ChatSessionService(db, settings).request_legacy_cancel(
-            owner, session_id
+        coordinator_kwargs = (
+            {"external_cancel": detached_chat_runtime(settings).cancel}
+            if settings.chat_external_pi_admission_enabled
+            else {}
         )
-        db.commit()
+        await ChatTurnCancellationCoordinator(
+            db,
+            settings,
+            shared_sandbox_manager(settings),
+            observe=durable_lifecycle_observer(settings),
+            **coordinator_kwargs,
+        ).cancel(owner, session_id)
     except ChatServiceError as exc:
         db.rollback()
         _raise(exc)
-    if turn_id is None:
-        return Response(status_code=204)
-    manager = shared_sandbox_manager(settings)
-    cancelled = await manager.cancel(session_id, turn_id)
-    if not cancelled:
-        await manager.terminate(session_id, failure_code="cancel_control_missing")
     return Response(status_code=204)
 
 
@@ -1981,11 +1663,7 @@ async def stream_chat(
 ):
     settings = get_settings()
     qualification_scope = _durable_qualification_scope(request, settings)
-    after_sequence = (
-        _last_event_sequence(request)
-        if settings.chat_durable_turn_dispatch_enabled
-        else 0
-    )
+    after_sequence = _last_event_sequence(request)
     credential = inference_credential_for_request(request, user, settings)
     owner = owner_from_user(
         user,
@@ -2024,13 +1702,11 @@ async def stream_chat(
                 yield encode_journal_frame(frame)
             elif frame.event is None:
                 yield b": ping\n\n"
-            elif settings.chat_durable_turn_dispatch_enabled:
+            else:
                 sequence += 1
                 yield encode_journal_frame(
                     JournalFrame(sequence, frame.event, frame.payload)
                 )
-            else:
-                yield sse_event(frame.event, **frame.payload)
 
     return StreamingResponse(
         event_stream(),

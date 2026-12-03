@@ -353,7 +353,7 @@ class ProjectPageService:
                 self.db.commit()
                 return self._db_project_page_to_api(new_page)
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to create/update project page: {str(e)}"
@@ -421,7 +421,7 @@ class ProjectPageService:
 
         except ValueError:
             raise PaperNotFoundError("Invalid paper or project page ID")
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(
                 f"Failed to associate project page with paper: {str(e)}"
@@ -531,7 +531,7 @@ class ProjectPageService:
 
         except ValueError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to create project page: {str(e)}") from e
 
@@ -592,7 +592,7 @@ class ProjectPageService:
             raise
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to update project page: {str(e)}") from e
 
@@ -622,6 +622,6 @@ class ProjectPageService:
 
         except PaperNotFoundError:
             raise
-        except Exception as e:
+        except (SQLAlchemyError, ValueError) as e:
             self.db.rollback()
             raise DatabaseError(f"Failed to delete project page: {str(e)}") from e

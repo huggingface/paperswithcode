@@ -29,8 +29,8 @@ from backend.loadtests.persistent_executor_feasibility import (
 from backend.services.durable_external_qualification_contract import (
     COLD_QUALIFICATION_SANDBOX_LIFETIME_SECONDS,
 )
-from backend.services.chat_sandbox_executor import ExecutorContext
-from backend.services.chat_sandbox_provider import SandboxLaunchMode
+from backend.services.chat_sandbox.executor import ExecutorContext
+from backend.services.chat_sandbox.provider import SandboxLaunchMode
 
 PRIOR_ALLOCATION_MICROUSD = 16_250_000
 COLD_ALLOCATION_MICROUSD = 25_000_000

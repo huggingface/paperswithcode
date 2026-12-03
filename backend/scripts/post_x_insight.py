@@ -2,7 +2,7 @@
 
 Twice a day, posts one insight to the Papers with Code X account: the top
 trending papers of the week (Mondays) or month (the 1st), a new SOTA, or the
-fastest-growing benchmark, method, or task (see x_insight_post_service). The
+fastest-growing benchmark, method, or task (see backend.services.x_social.insight_posts). The
 text is Luna's rewrite of a fixed template (PWC_OPENAI_API_KEY), kept only
 when every number matches; otherwise the template is posted.
 
@@ -24,13 +24,13 @@ import httpx
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.x_insight_post_service import (
+from backend.services.x_social.insight_posts import (
     KINDS,
     plan_kinds,
     post_insight,
     write_with_luna,
 )
-from backend.services.x_trending_post_service import XCredentials, XPoster
+from backend.services.x_social.trending_posts import XCredentials, XPoster
 
 logger = logging.getLogger("post_x_insight")
 CREDENTIAL_KEYS = (

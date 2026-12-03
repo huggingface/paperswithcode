@@ -8,16 +8,16 @@ import pytest
 
 from backend.chat_sandbox_worker.protocol import ProtocolError
 from backend.config import Settings
-from backend.services.chat_sandbox_acquisition_coordinator import PoolAcquired
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
-from backend.services.chat_sandbox_turn_coordinator import (
+from backend.services.chat_sandbox.acquisition_coordinator import PoolAcquired
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.turn_coordinator import (
     ChatSandboxTurnCoordinator,
     ChatSandboxTurnRequest,
 )
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_sandbox.worker_transport import (
     ChatSandboxWorkerTransport,
     WorkerCancelStatus,
     WorkerTurnDispatchOutcome,

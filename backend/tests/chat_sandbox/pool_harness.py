@@ -21,17 +21,17 @@ from backend.models.database import (
     ChatSandboxPool,
     ChatSession,
 )
-from backend.services.chat_sandbox_lease_eviction_coordinator import (
+from backend.services.chat_sandbox.lease_eviction_coordinator import (
     LeaseEvictionOutcome,
 )
-from backend.services.chat_sandbox_pool_coordinator import (
+from backend.services.chat_sandbox.pool_coordinator import (
     ChatSandboxPoolCoordinator,
 )
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_sandbox.pool_repository import (
     ChatSandboxPoolRepository,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
-from backend.services.chat_sandbox_worker_transport import (
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
+from backend.services.chat_sandbox.worker_transport import (
     BlankStartupMetrics,
     ChatSandboxWorkerTransport,
     SessionControl,

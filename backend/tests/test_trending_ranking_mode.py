@@ -6,7 +6,8 @@ unset/invalid value safely falls back to GitHub.
 """
 
 from backend.models.papers import Papers
-from backend.services.paper_service import PaperService
+from backend.services.papers.filters import PaperFilters
+from backend.services.papers.service import PaperService
 
 
 class _EmptyResult:
@@ -33,10 +34,8 @@ def test_build_query_github_mode():
     sql, params = svc._build_trending_query(
         mode="github",
         search=None,
-        published_after=None,
-        published_before=None,
         conference=None,
-        latest_only=True,
+        filters=PaperFilters(),
         page=1,
         page_size=30,
     )
@@ -53,10 +52,8 @@ def test_build_query_composite_mode():
     sql, params = svc._build_trending_query(
         mode="composite",
         search="vision",
-        published_after=None,
-        published_before=None,
         conference=None,
-        latest_only=True,
+        filters=PaperFilters(),
         page=2,
         page_size=20,
     )
@@ -71,10 +68,10 @@ def test_build_query_composite_mode():
 def test_unknown_mode_falls_back_to_github():
     svc = _service()
     github_sql, _ = svc._build_trending_query(
-        "github", None, None, None, None, True, 1, 10
+        "github", None, None, PaperFilters(), 1, 10
     )
     for bad in ("", "GITHUB", "hf", "anything-else", None):
-        sql, _ = svc._build_trending_query(bad, None, None, None, None, True, 1, 10)
+        sql, _ = svc._build_trending_query(bad, None, None, PaperFilters(), 1, 10)
         assert str(sql) == str(github_sql)
 
 

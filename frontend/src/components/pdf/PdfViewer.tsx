@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
 
 import type { PaperSelectionDraft } from "@/lib/chat";
 import { PdfToolbar } from "./PdfToolbar";
@@ -27,51 +26,18 @@ interface PdfViewerProps {
   onPageChange?: (page: number) => void;
   onClose?: () => void;
   loadErrorMessage?: string;
-  chrome?: "reader" | "canvas";
   /** Passage a chat citation points at: scrolled into view and briefly highlighted. */
   highlight?: PdfHighlight;
   /** The paper's authors; their names on the first page open author cards. */
   authors?: PdfPaperAuthor[];
 }
 
-// Canvas previews are private artifact endpoints. Public reader PDFs must keep
-// their normal cross-origin fetch behavior, and fetch only the byte ranges
-// that visible pages, search, and citations need when the server allows it.
+// Public reader PDFs keep their normal cross-origin fetch behavior, and fetch
+// only the byte ranges that visible pages, search, and citations need when the
+// server allows it.
 const READER_DOCUMENT_OPTIONS = { disableStream: true, disableAutoFetch: true };
-const CANVAS_DOCUMENT_OPTIONS = { withCredentials: true };
 
-function CanvasPdfToolbar({ downloadUrl, page, pages, zoom, onPage, onZoom }: PdfViewerControls & { downloadUrl: string }) {
-  const submitPage = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const next = Number(new FormData(event.currentTarget).get("page"));
-    if (Number.isInteger(next)) onPage(next);
-  };
-
-  return <div className="paper-pdf-toolbar" aria-label="Paper preview controls">
-    <div className="paper-pdf-toolbar-group">
-      <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Previous page">Previous</button>
-      <form onSubmit={submitPage}>
-        <label className="sr-only" htmlFor="paper-pdf-current-page">Current page</label>
-        <input id="paper-pdf-current-page" name="page" type="number" min={1} max={pages || 1} defaultValue={page} key={page} aria-label={`Page ${page} of ${pages || "unknown"}`} />
-      </form>
-      <span role="status" aria-live="polite">Page {page} of {pages || "—"}</span>
-      <button type="button" onClick={() => onPage(page + 1)} disabled={!pages || page >= pages} aria-label="Next page">Next</button>
-    </div>
-    <div className="paper-pdf-toolbar-group">
-      <button type="button" onClick={() => onZoom((value) => stepZoom(value, -1))} aria-label="Zoom out">−</button>
-      <output aria-live="polite">{Math.round(zoom * 100)}%</output>
-      <button type="button" onClick={() => onZoom((value) => stepZoom(value, 1))} aria-label="Zoom in">+</button>
-      <button type="button" onClick={() => onZoom(() => 1)}>Fit to width</button>
-      <a href={downloadUrl} download>Download PDF</a>
-    </div>
-  </div>;
-}
-
-/**
- * The paper reader's PDF surface, or (`chrome="canvas"`) a bare preview of a
- * private chat artifact without the reader's search, citation cards, author
- * links, and section deep links.
- */
+/** The paper reader's PDF surface. */
 export function PdfViewer({
   url,
   fallbackUrl,
@@ -84,14 +50,12 @@ export function PdfViewer({
   resizeActive = false,
   selectionEnabled = false,
   paperVersion = "",
-  chrome = "reader",
   authors,
   ...rest
 }: PdfViewerProps) {
   const [retry, setRetry] = useState(0);
   const [usingFallback, setUsingFallback] = useState(false);
-  const reader = chrome === "reader";
-  const toolbar = (controls: PdfViewerControls) => reader ? <PdfToolbar
+  const toolbar = (controls: PdfViewerControls) => <PdfToolbar
     paperTitle={paperTitle}
     paperHref={paperHref}
     resources={resources}
@@ -111,7 +75,7 @@ export function PdfViewer({
     onCloseSearch={controls.search.close}
     onSearchQuery={controls.search.setQuery}
     onSearch={controls.search.navigate}
-  /> : <CanvasPdfToolbar downloadUrl={downloadUrl} {...controls} />;
+  />;
 
   return <PdfDocumentView
     key={`${paperKey}-${retry}-${initialPage}-${usingFallback}`}
@@ -123,17 +87,17 @@ export function PdfViewer({
     resizeActive={resizeActive}
     selectionEnabled={selectionEnabled}
     paperVersion={paperVersion}
-    documentOptions={reader ? READER_DOCUMENT_OPTIONS : CANVAS_DOCUMENT_OPTIONS}
-    label={reader ? "Paper PDF" : `${paperTitle} PDF preview`}
-    loadingLabel={reader ? "Loading paper…" : "Loading paper preview…"}
+    documentOptions={READER_DOCUMENT_OPTIONS}
+    label="Paper PDF"
+    loadingLabel="Loading paper…"
     toolbar={toolbar}
     onLoadError={fallbackUrl && !usingFallback ? () => setUsingFallback(true) : undefined}
     onRetry={() => {
       setUsingFallback(false);
       setRetry((value) => value + 1);
     }}
-    citationLinks={reader}
-    sectionHash={reader}
-    authors={reader ? authors : undefined}
+    citationLinks
+    sectionHash
+    authors={authors}
   />;
 }

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.services.papers.list_query import PaperListQuery
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.papers import Paper, PaperSearchResults, Papers
@@ -20,8 +21,16 @@ from backend.utils.exceptions import PaperNotFoundError
 from backend.services.conference_service import ConferenceService
 from backend.services.method_service import MethodService
 from backend.services.organization_service import OrganizationService
-from backend.services.paper_service import PaperService
+from backend.services.papers.filters import PaperFilters
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
+
+
+def _feed_options(args, kwargs):
+    if args and isinstance(args[0], PaperListQuery):
+        return vars(args[0])
+    return kwargs
 
 
 @pytest.fixture
@@ -57,8 +66,8 @@ def test_papers_endpoint_accepts_feed_order_and_date_range(
 ):
     captured = {}
 
-    def fake_get_papers(self, **kwargs):
-        captured.update(kwargs)
+    def fake_get_papers(self, query):
+        captured.update(vars(query))
         return Papers(count=0, next_page=None, previous_page=None, results=[])
 
     monkeypatch.setattr(PaperService, "get_papers", fake_get_papers)
@@ -98,7 +107,7 @@ def test_papers_endpoint_accepts_feed_order_and_date_range(
         ),
         (
             "/api/v1/papers/search",
-            PaperService,
+            PaperRetrievalService,
             "search_papers_page",
             PaperSearchResults(next_page=None, previous_page=None, results=[]),
         ),
@@ -139,7 +148,7 @@ def test_paper_endpoints_forward_inclusive_date_range(
     captured = {}
 
     def fake_feed(self, *args, **kwargs):
-        captured.update(kwargs)
+        captured.update(_feed_options(args, kwargs))
         return result
 
     monkeypatch.setattr(service_class, method_name, fake_feed)
@@ -186,8 +195,8 @@ def test_paper_endpoints_reject_reversed_date_range(client, path):
 def test_papers_endpoint_forwards_repository_scope(client, monkeypatch):
     captured = {}
 
-    def fake_get_papers(self, **kwargs):
-        captured.update(kwargs)
+    def fake_get_papers(self, query):
+        captured.update(vars(query))
         return Papers(count=0, next_page=None, previous_page=None, results=[])
 
     monkeypatch.setattr(PaperService, "get_papers", fake_get_papers)
@@ -205,8 +214,8 @@ def test_papers_endpoint_forwards_repository_scope(client, monkeypatch):
 def test_papers_endpoint_forwards_catalog_filters(client, monkeypatch):
     captured = {}
 
-    def fake_get_papers(self, **kwargs):
-        captured.update(kwargs)
+    def fake_get_papers(self, query):
+        captured.update(vars(query))
         return Papers(count=0, next_page=None, previous_page=None, results=[])
 
     monkeypatch.setattr(PaperService, "get_papers", fake_get_papers)
@@ -241,7 +250,7 @@ def test_papers_endpoint_rejects_framework_and_repository(client):
 
 
 def test_papers_endpoint_returns_not_found_for_unknown_framework(client, monkeypatch):
-    def fake_get_papers(self, **kwargs):
+    def fake_get_papers(self, query):
         raise PaperNotFoundError("Framework with slug 'missing' not found")
 
     monkeypatch.setattr(PaperService, "get_papers", fake_get_papers)
@@ -368,8 +377,10 @@ def test_repository_scope_normalizes_url_and_resolves_case_insensitively():
 
 def test_unknown_repository_is_an_empty_scoped_feed():
     response = PaperService(ScopeDatabase()).get_papers(
-        repository="unknown/project",
-        order_by="trending",
+        PaperListQuery(
+            repository="unknown/project",
+            order_by="trending",
+        )
     )
 
     assert response.count == 0
@@ -379,7 +390,7 @@ def test_unknown_repository_is_an_empty_scoped_feed():
 
 def test_unknown_framework_is_not_found():
     with pytest.raises(PaperNotFoundError):
-        PaperService(ScopeDatabase()).get_papers(framework="missing")
+        PaperService(ScopeDatabase()).get_papers(PaperListQuery(framework="missing"))
 
 
 def test_framework_scope_includes_resource_links():
@@ -425,13 +436,15 @@ def test_paper_list_combines_exact_taxonomy_filters():
     service = PaperService(database)
 
     response = service.get_papers(
-        task="Image Classification",
-        method="Vision Transformer",
-        organization="Qwen",
-        conference="CVPR 2026",
-        start_date=date(2026, 5, 1),
-        end_date=date(2026, 5, 31),
-        order_by="date_published",
+        PaperListQuery(
+            task="Image Classification",
+            method="Vision Transformer",
+            organization="Qwen",
+            conference="CVPR 2026",
+            start_date=date(2026, 5, 1),
+            end_date=date(2026, 5, 31),
+            order_by="date_published",
+        )
     )
 
     assert response.count == 0
@@ -446,7 +459,7 @@ def test_paper_list_combines_exact_taxonomy_filters():
 
 def test_paper_list_rejects_unknown_exact_taxonomy_filter():
     with pytest.raises(PaperNotFoundError, match="Organization 'Missing' not found"):
-        PaperService(ScopeDatabase()).get_papers(organization="Missing")
+        PaperService(ScopeDatabase()).get_papers(PaperListQuery(organization="Missing"))
 
 
 def test_repository_trending_uses_scoped_order_and_keeps_all_papers(monkeypatch):
@@ -466,7 +479,7 @@ def test_repository_trending_uses_scoped_order_and_keeps_all_papers(monkeypatch)
         lambda query: scoped_order_calls.append(query) or query,
     )
     monkeypatch.setattr(
-        service,
+        service.presenter,
         "hydrate_cards",
         lambda papers, **kwargs: [
             Paper.model_construct(id=str(paper.id)) for paper in papers
@@ -474,14 +487,16 @@ def test_repository_trending_uses_scoped_order_and_keeps_all_papers(monkeypatch)
     )
 
     response = service.get_papers(
-        repository="HuggingFace/LeRobot",
-        order_by="trending",
-        latest_only=False,
-        page=2,
-        page_size=1,
-        search="robot",
-        start_date=date(2026, 5, 1),
-        has_hf_artifacts=True,
+        PaperListQuery(
+            repository="HuggingFace/LeRobot",
+            order_by="trending",
+            latest_only=False,
+            page=2,
+            page_size=1,
+            search="robot",
+            start_date=date(2026, 5, 1),
+            has_hf_artifacts=True,
+        )
     )
 
     assert [paper.id for paper in response.results] == ["2"]
@@ -526,8 +541,8 @@ def test_paper_feed_endpoints_accept_resource_filters(
 ):
     captured = {}
 
-    def fake_feed(self, **kwargs):
-        captured.update(kwargs)
+    def fake_feed(self, *args, **kwargs):
+        captured.update(_feed_options(args, kwargs))
         return Papers(count=0, next_page=None, previous_page=None, results=[])
 
     monkeypatch.setattr(service_class, method_name, fake_feed)
@@ -539,7 +554,7 @@ def test_paper_feed_endpoints_accept_resource_filters(
 
 
 def test_papers_endpoint_rejects_unknown_order_by(client, monkeypatch):
-    def fake_get_papers(self, **kwargs):
+    def fake_get_papers(self, query):
         return Papers(count=0, next_page=None, previous_page=None, results=[])
 
     monkeypatch.setattr(PaperService, "get_papers", fake_get_papers)
@@ -566,8 +581,8 @@ def test_date_published_feed_places_undated_papers_last(order_dir, expected_orde
         def filter(self, *args):
             return self
 
-        def order_by(self, clause):
-            return FakeQuery(clause)
+        def order_by(self, *clauses):
+            return FakeQuery(clauses[0] if clauses else None)
 
         def count(self):
             observed["count_order"] = self.order_clause
@@ -596,8 +611,10 @@ def test_date_published_feed_places_undated_papers_last(order_dir, expected_orde
     database = FakeDatabase()
 
     response = PaperService(database).get_papers(
-        order_by="date_published",
-        order_dir=order_dir,
+        PaperListQuery(
+            order_by="date_published",
+            order_dir=order_dir,
+        )
     )
 
     assert response.results == []
@@ -681,13 +698,13 @@ def test_trending_feed_filters_to_linked_repositories_when_requested():
     response = PaperService(FakeDatabase())._get_trending_papers(
         page=1,
         page_size=20,
-        has_code=True,
+        filters=PaperFilters(has_code=True),
     )
 
     assert response.count == 0
     assert "EXISTS" in captured["sql"]
-    assert "code_pr.paper_id = code_family.id" in captured["sql"]
-    assert "code_family.arxiv_id = p.arxiv_id" in captured["sql"]
+    assert ":has_code = FALSE OR EXISTS" in captured["sql"]
+    assert "family.arxiv_id = p.arxiv_id" in captured["sql"]
     assert captured["params"]["has_code"] is True
 
 
@@ -707,7 +724,7 @@ def test_trending_feed_filters_to_family_official_implementations_when_requested
     response = PaperService(FakeDatabase())._get_trending_papers(
         page=1,
         page_size=20,
-        has_official_implementation=True,
+        filters=PaperFilters(has_official_implementation=True),
     )
 
     assert response.count == 0
@@ -732,7 +749,7 @@ def test_trending_feed_filters_to_linked_hf_artifacts_when_requested():
     response = PaperService(FakeDatabase())._get_trending_papers(
         page=1,
         page_size=20,
-        has_hf_artifacts=True,
+        filters=PaperFilters(has_hf_artifacts=True),
     )
 
     assert response.count == 0
@@ -740,3 +757,64 @@ def test_trending_feed_filters_to_linked_hf_artifacts_when_requested():
     assert "pha.paper_id = p.id" in captured["sql"]
     assert "cardinality(p.hf_models) > 0" in captured["sql"]
     assert captured["params"]["has_hf_artifacts"] is True
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "cursor=abc",
+        "order_by=date_published&cursor=abc&page=2",
+        "order_by=date_published&cursor=not-a-cursor",
+    ],
+)
+def test_papers_endpoint_rejects_unusable_cursors(client, monkeypatch, query):
+    monkeypatch.setattr(
+        PaperService,
+        "get_papers",
+        lambda self, query: Papers(
+            count=0, next_page=None, previous_page=None, results=[]
+        ),
+    )
+    response = client.get(f"/api/v1/papers/?{query}")
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_request"
+
+
+def test_paper_list_and_search_stop_offering_pages_past_the_cap(client, monkeypatch):
+    monkeypatch.setattr(
+        PaperService,
+        "get_papers",
+        lambda self, query: Papers(
+            count=50_000, next_page=101, previous_page=99, results=[]
+        ),
+    )
+    monkeypatch.setattr(
+        PaperRetrievalService,
+        "search_papers_page",
+        lambda self, *args, **kwargs: PaperSearchResults(
+            next_page=101, previous_page=99, results=[]
+        ),
+    )
+    listed = client.get("/api/v1/papers/?page=100&order_by=date_published")
+    searched = client.get("/api/v1/papers/search?q=bert&page=100")
+    assert listed.json()["next_page"] is None
+    assert searched.json()["next_page"] is None
+    assert (
+        listed.headers["ratelimit-policy"] == '"catalog";q=120;w=60, "list";q=60;w=60'
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/tasks/?ordering=bogus",
+        "/api/v1/datasets/?ordering=-best_metric",
+        "/api/v1/evaluations/?ordering=bogus_field",
+        "/api/v1/papers/?page=0",
+    ],
+)
+def test_public_lists_reject_invalid_parameters_with_a_code(client, path):
+    response = client.get(path)
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert isinstance(response.json()["detail"], list)

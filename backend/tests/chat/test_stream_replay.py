@@ -255,9 +255,7 @@ def test_reconnect_stream_resumes_after_last_event_id(monkeypatch):
                         sequence, "answer_delta", {"text": str(sequence)}
                     )
 
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     monkeypatch.setattr(chat_router, "ChatSessionService", Service)
     monkeypatch.setattr(chat_router, "detached_turn_coordinator", lambda: Coordinator())
     request = Request(
@@ -285,56 +283,6 @@ def test_reconnect_stream_resumes_after_last_event_id(monkeypatch):
     assert cursors == [7]
 
 
-def test_legacy_reconnect_ignores_malformed_last_event_id(monkeypatch):
-    session_id = uuid.uuid4()
-    turn_id = uuid.uuid4()
-
-    class Service:
-        def __init__(self, *_args):
-            pass
-
-        def get_session(self, *_args):
-            return SimpleNamespace(active_turn_id=turn_id), []
-
-    class Stream:
-        async def subscribe(self):
-            yield SimpleNamespace(
-                event="done",
-                payload={"followups": [], "finish_reason": "success"},
-            )
-
-    class Registry:
-        def get(self, *_args):
-            return Stream()
-
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": False}
-    )
-    monkeypatch.setattr(chat_router, "ChatSessionService", Service)
-    monkeypatch.setattr(chat_router, "live_chat_stream_registry", lambda: Registry())
-    request = Request(
-        {
-            "type": "http",
-            "method": "GET",
-            "path": f"/api/v1/chat/sessions/{session_id}/stream",
-            "headers": [(b"last-event-id", b"not-a-cursor")],
-        }
-    )
-
-    response = chat_router.reconnect_active_stream(
-        session_id,
-        request,
-        user={"hf_user_id": "owner-1", "username": "owner"},
-        db=object(),
-        settings=settings,
-    )
-
-    async def collect_body():
-        return b"".join([chunk async for chunk in response.body_iterator]).decode()
-
-    assert 'data: {"type":"done"' in asyncio.run(collect_body())
-
-
 @pytest.mark.parametrize("cursor", ["-1", "nope", "1.5"])
 def test_reconnect_stream_rejects_invalid_last_event_id(monkeypatch, cursor):
     session_id = uuid.uuid4()
@@ -347,9 +295,7 @@ def test_reconnect_stream_rejects_invalid_last_event_id(monkeypatch, cursor):
         def get_session(self, *_args):
             return SimpleNamespace(active_turn_id=turn_id), []
 
-    settings = get_settings().model_copy(
-        update={"chat_durable_turn_dispatch_enabled": True}
-    )
+    settings = get_settings().model_copy()
     monkeypatch.setattr(chat_router, "ChatSessionService", Service)
     request = Request(
         {

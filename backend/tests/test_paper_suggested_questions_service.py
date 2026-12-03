@@ -6,7 +6,7 @@ import pytest
 
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperSuggestedQuestions
-from backend.services import paper_suggested_questions_service as service
+from backend.services.papers import suggested_questions as service
 
 
 def _luna_response(questions):

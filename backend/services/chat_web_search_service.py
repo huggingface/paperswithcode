@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -30,6 +31,7 @@ from backend.services.safe_outbound_http_service import (
     SafeOutboundHttpError,
     fetch_public_resource,
 )
+from backend.utils.time import as_utc, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -88,10 +90,6 @@ def opaque_owner(owner_id: str) -> str:
     return hashlib.sha256(owner_id.encode()).hexdigest()
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def _cycle(now: datetime) -> tuple[date, datetime]:
     start = date(now.year, now.month, 1)
     if now.month == 12:
@@ -99,12 +97,6 @@ def _cycle(now: datetime) -> tuple[date, datetime]:
     else:
         end = datetime(now.year, now.month + 1, 1, tzinfo=UTC)
     return start, end
-
-
-def _aware(value: datetime | None) -> datetime | None:
-    if value is None or value.tzinfo is not None:
-        return value
-    return value.replace(tzinfo=UTC)
 
 
 def _serialized_size(payload: object) -> int:
@@ -300,7 +292,7 @@ class ChatWebSearchBudgetService:
     def _state(
         self, *, create: bool, lock: bool = False
     ) -> ChatWebSearchBudgetState | None:
-        now = _now()
+        now = utc_now()
         cycle, end = _cycle(now)
         if lock:
             self._lock(cycle)
@@ -336,7 +328,7 @@ class ChatWebSearchBudgetService:
         ):
             state.circuit_state = "tripped"
             state.trip_reason = "monthly_budget"
-            state.updated_at = _now()
+            state.updated_at = utc_now()
             self._event(state, "budget_tripped", details={"calls": state.call_count})
         return state
 
@@ -359,18 +351,18 @@ class ChatWebSearchBudgetService:
         )
 
     def _refresh_cooldown(self, state: ChatWebSearchBudgetState) -> None:
-        cooldown_until = _aware(state.cooldown_until)
+        cooldown_until = as_utc(state.cooldown_until)
         if (
             state.circuit_state == "cooldown"
             and cooldown_until
-            and cooldown_until <= _now()
+            and cooldown_until <= utc_now()
         ):
             state.circuit_state = (
                 "warning" if state.call_count >= state.warning_calls else "armed"
             )
             state.trip_reason = None
             state.cooldown_until = None
-            state.updated_at = _now()
+            state.updated_at = utc_now()
             self._event(state, "cooldown_closed")
 
     def available(self) -> bool:
@@ -401,7 +393,7 @@ class ChatWebSearchBudgetService:
                 )
             raise WebSearchUnavailable("monthly_budget")
         state.call_count += 1
-        state.updated_at = _now()
+        state.updated_at = utc_now()
         if state.call_count >= state.hard_limit_calls:
             state.circuit_state = "tripped"
             state.trip_reason = "monthly_budget"
@@ -409,7 +401,7 @@ class ChatWebSearchBudgetService:
         elif state.call_count >= state.warning_calls and state.circuit_state == "armed":
             state.circuit_state = "warning"
             self._event(state, "budget_warning", details={"calls": state.call_count})
-        cycle, _end = _cycle(_now())
+        cycle, _end = _cycle(utc_now())
         owner = self.db.get(
             ChatWebSearchOwnerUsage,
             {
@@ -428,7 +420,7 @@ class ChatWebSearchBudgetService:
             self.db.add(owner)
         else:
             owner.call_count += 1
-        owner.updated_at = _now()
+        owner.updated_at = utc_now()
         self.db.flush()
         return state.call_count
 
@@ -442,7 +434,7 @@ class ChatWebSearchBudgetService:
         state.last_latency_ms = latency_ms
         state.last_result_count = result_count
         state.last_provider_error_class = None
-        state.updated_at = _now()
+        state.updated_at = utc_now()
 
     def record_failure(self, failure: ProviderFailure, *, latency_ms: int) -> None:
         state = self._state(create=True, lock=True)
@@ -451,7 +443,7 @@ class ChatWebSearchBudgetService:
         state.last_latency_ms = latency_ms
         state.last_result_count = None
         state.last_provider_error_class = failure.error_class
-        state.updated_at = _now()
+        state.updated_at = utc_now()
         if failure.opens_budget or failure.opens_auth:
             state.circuit_state = "tripped"
             state.trip_reason = (
@@ -466,7 +458,7 @@ class ChatWebSearchBudgetService:
         elif failure.retryable:
             state.circuit_state = "cooldown"
             state.trip_reason = "transient_provider_failure"
-            state.cooldown_until = _now() + timedelta(
+            state.cooldown_until = utc_now() + timedelta(
                 seconds=self.settings.chat_web_search_transient_cooldown_seconds
             )
             self._event(
@@ -476,7 +468,7 @@ class ChatWebSearchBudgetService:
             )
 
     def status(self) -> dict[str, Any]:
-        now = _now()
+        now = utc_now()
         cycle, end = _cycle(now)
         state = self._state(create=True, lock=True)
         assert state is not None
@@ -528,7 +520,7 @@ def web_search_available(settings: Settings) -> bool:
             available = ChatWebSearchBudgetService(db, settings).available()
             db.commit()
             return available
-    except Exception as error:
+    except SQLAlchemyError as error:
         logger.warning(
             "web search availability check failed error=%s", type(error).__name__
         )

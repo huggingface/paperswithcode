@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from backend.config import Settings
 from backend.models.database import ChatMessageRecord, ChatSession, ChatTurnJob
 from backend.services.chat_edit_service import PREPARING_STATUS, ChatEditService
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     ChatExternalWorkerCapacityRepository,
     ExternalWorkerCapacityUnavailable,
     ExternalWorkerReservation,
@@ -104,12 +104,8 @@ class ChatTurnAdmissionCoordinator:
         *,
         now: datetime,
         poster_mode: bool = False,
-        paper_artifacts_enabled: bool = False,
     ) -> DurableAdmissionPreflight:
-        require_ordinary_research_mode(
-            poster_mode=poster_mode,
-            paper_artifacts_enabled=paper_artifacts_enabled,
-        )
+        require_ordinary_research_mode(poster_mode=poster_mode)
         if preflight.existing_job is not None:
             return preflight
         try:

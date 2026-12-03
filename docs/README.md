@@ -21,7 +21,6 @@ the database schema are the source of truth for implementation details.
 - `chat-pwc-mcp.md` — chat's Papers With Code MCP tools.
 - `chat-trackio.md` — chat trace and feedback export to Trackio.
 - `chat-sandbox-spend-runbook.md` — chat sandbox spend caps and recovery.
-- `latex-compiler-runbook.md` — staging LaTeX compiler sandbox.
 - `agents/` — agent issue-tracker and domain-context conventions.
 - `task-completion/` — durable field maps, top-100 ledgers, and verification reports
   produced by whole-task curation runs.

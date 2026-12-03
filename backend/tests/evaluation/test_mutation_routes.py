@@ -211,8 +211,8 @@ def test_put_forwards_payload_and_returns_success(monkeypatch):
     calls = []
 
     class EvaluationService:
-        def update_evaluation(self, evaluation_id, **kwargs):
-            calls.append((evaluation_id, kwargs))
+        def update_evaluation(self, evaluation_id, changes, **kwargs):
+            calls.append((evaluation_id, changes, kwargs))
 
         def get_evaluation(self, evaluation_id):
             assert evaluation_id == 1
@@ -226,12 +226,14 @@ def test_put_forwards_payload_and_returns_success(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["id"] == "1"
-    evaluation_id, forwarded = calls[0]
+    evaluation_id, changes, forwarded = calls[0]
     assert evaluation_id == 1
     assert forwarded["commit"] is False
-    assert forwarded["model_name"] == "Updated model"
-    assert forwarded["metrics"] == {"mAP": "2"}
-    assert forwarded["harness_set"] is False
+    assert changes.model_name == "Updated model"
+    assert changes.metrics == {"mAP": "2"}
+    assert not {"harness", "source_url", "num_parameters", "hf_model_url"} & (
+        changes.model_fields_set
+    )
 
 
 @pytest.mark.parametrize(

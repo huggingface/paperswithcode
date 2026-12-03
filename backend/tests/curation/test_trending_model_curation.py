@@ -44,12 +44,10 @@ from backend.models.database import (
     TrendingModelCandidate,
     TrendingModelCurationState,
 )
-from backend.services.codex_add_evals_service import (
-    CodexPaperJob,
-    CodexPaperJobService,
-    _curator_skill_digest,
-)
-from backend.services.codex_curation_callback_service import (
+from backend.models.curation_jobs import CodexPaperJob
+from backend.services.curation.runner import _curator_skill_digest
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.hf_trending_model_curation_service import (
@@ -69,6 +67,7 @@ from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
 )
 from backend.utils.source_urls import source_url_identity
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 
 
 @compiles(BigInteger, "sqlite")
@@ -773,7 +772,7 @@ def test_arxiv_upgrade_preserves_release_and_retires_external_paper(monkeypatch)
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     result = TrendingModelResolutionService(db).apply(
@@ -829,7 +828,7 @@ def test_arxiv_import_remains_rollbackable_after_downstream_failure(monkeypatch)
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     monkeypatch.setattr(
@@ -951,9 +950,7 @@ def test_enqueue_resolution_creates_scoped_high_priority_job(monkeypatch):
     )
     db.add(candidate)
     db.commit()
-    monkeypatch.setattr(
-        "backend.services.codex_add_evals_service._git_revision", lambda: "HEAD"
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "HEAD")
 
     job = CodexPaperJobService().enqueue_resolution(
         db,
@@ -1023,7 +1020,7 @@ def test_resolution_context_exposes_exact_and_same_publisher_paper_candidates():
             )
 
     context = CodexCurationCallbackService(db, job_service=Jobs()).context(
-        SimpleNamespace(kind="resolve-model-paper", candidate_id=candidate.id),
+        job_row(kind="resolve-model-paper", candidate_id=candidate.id),
         get_settings(),
     )
 
@@ -1141,7 +1138,7 @@ def test_callback_policy_allows_only_resolution_payload_for_resolution_job():
         }
     )
     body = ApplyMutationRequest(resolve_model_paper=mutation)
-    row = SimpleNamespace(
+    row = job_row(
         kind="resolve-model-paper",
         status="running",
         submitted_at=None,
@@ -1184,7 +1181,7 @@ def test_callback_policy_rejects_cron_created_release_pages():
             }
         }
     )
-    row = SimpleNamespace(
+    row = job_row(
         kind="resolve-model-paper",
         trigger="hf-trending-cron",
         status="running",
@@ -1380,9 +1377,7 @@ def test_hourly_reconcile_queues_new_release_rejects_conversion_and_skips_unchan
                 markdown="# Ornith",
             )
 
-    monkeypatch.setattr(
-        "backend.services.codex_add_evals_service._git_revision", lambda: "HEAD"
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "HEAD")
     service = HFTrendingModelCurationService(
         db,
         get_settings(),
@@ -1587,9 +1582,7 @@ def test_rollout_freezes_canary_until_full_workflow_succeeds(monkeypatch):
                 markdown="# Model",
             )
 
-    monkeypatch.setattr(
-        "backend.services.codex_add_evals_service._git_revision", lambda: "HEAD"
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "HEAD")
     service = HFTrendingModelCurationService(
         db,
         get_settings(),
@@ -1673,9 +1666,7 @@ def test_resolved_candidate_enqueues_workflow_and_missing_thumbnail(monkeypatch)
     )
     db.add(candidate)
     db.commit()
-    monkeypatch.setattr(
-        "backend.services.codex_add_evals_service._git_revision", lambda: "HEAD"
-    )
+    patch_everywhere(monkeypatch, "_git_revision", lambda: "HEAD")
 
     created = CodexPaperJobService().enqueue_resolved_candidate_workflow(
         db, candidate, get_settings(), dispatch=False
@@ -1741,7 +1732,7 @@ def test_resolution_scope_excludes_publisher_only_sibling():
         serialize=lambda *_args: SimpleNamespace(model_dump=lambda **_kwargs: {})
     )
     context = service.context(
-        SimpleNamespace(kind="resolve-model-paper", candidate_id=candidate.id),
+        job_row(kind="resolve-model-paper", candidate_id=candidate.id),
         get_settings(),
     )
     assert [paper["id"] for paper in context["paper_candidates"]] == [exact.id]
@@ -2237,7 +2228,7 @@ def test_resolution_refuses_another_versions_arxiv_report(monkeypatch):
         return paper, True
 
     monkeypatch.setattr(
-        "backend.services.paper_ingestion_service.PaperIngestionService.get_or_import_arxiv_paper",
+        "backend.services.papers.ingestion.PaperIngestionService.get_or_import_arxiv_paper",
         import_arxiv,
     )
     mutation = ResolveModelPaperMutation.model_validate(

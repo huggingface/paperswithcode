@@ -8,13 +8,13 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 Activating a new embedding generation verifies that every paper's title/abstract hash matches its embedding, then flips the active generation. The function takes `LOCK TABLE papers IN SHARE MODE` so INSERT/UPDATE/DELETE (ROW EXCLUSIVE) block until the flip commits and the checked corpus cannot change, while ordinary paper reads continue during this rare operation.
 
-Code: `backend/services/paper_embedding_pipeline.py::activate_generation`
+Code: `backend/services/papers/embedding_pipeline.py::activate_generation`
 
 ## Exact title and arXiv ID matches override hybrid search fusion
 
 Hybrid search fuses keyword and semantic results with reciprocal rank fusion, which can bury an exact match. Papers whose title or arXiv ID exactly matches the query are pinned ahead of fused results so identity lookups stay deterministic.
 
-Code: `backend/services/paper_retrieval_service.py::PaperRetrievalService._search_papers_hybrid`
+Code: `backend/services/papers/retrieval.py::PaperRetrievalService._search_papers_hybrid`
 
 ## Fuzzy typo repair weights edit confidence by name coverage
 
@@ -28,13 +28,13 @@ Exact-title and arXiv identity predicates are not covered by the partial GIN ful
 
 Candidate rows are ranked on narrow columns (identity tier, lexical rank, citations, date) before full paper records are fetched, so wide rows are loaded only for the final page. Citation and date tie-breakers are identical across lanes for a given paper, so aggregation does not change them.
 
-Code: `backend/services/paper_retrieval_service.py::PaperRetrievalService._search_papers_fts`
+Code: `backend/services/papers/retrieval.py::PaperRetrievalService._search_papers_fts`
 
 ## Method canonical paper falls back to most-cited paper in the method's set
 
 When a method has no resolvable source paper, the canonical paper is chosen from papers already tagged with that method by Semantic Scholar citation count, with oldest publication date and then stable id breaking missing or equal counts. Citations are only used as a prior inside that already-resolved set, never globally.
 
-Code: `backend/services/paper_retrieval_service.py::PaperRetrievalService._method_source_paper`
+Code: `backend/services/papers/retrieval.py::PaperRetrievalService._method_source_paper`
 
 ## Numeric API IDs are not entity search identities
 
@@ -54,7 +54,7 @@ papers.search_vector indexes the title twice, once raw and once with non-alphanu
 
 Queries containing a negated '-term' do not get split punctuation variants ORed in, because the OR would re-admit papers the negation excludes.
 
-Code: `backend/services/paper_retrieval_service.py::_INNER_PUNCTUATION`, `backend/services/paper_retrieval_service.py::_NEGATED_TERM`
+Code: `backend/services/papers/retrieval.py::_INNER_PUNCTUATION`, `backend/services/papers/retrieval.py::_NEGATED_TERM`
 
 ## Search-plan tests reindex GIN after bulk-loading fixture rows
 

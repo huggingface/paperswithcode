@@ -16,18 +16,18 @@ from pathlib import Path
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import AutonomousRun
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,
 )
-from backend.services.autonomous_alert_service import send_budget_threshold_alert
-from backend.services.autonomous_digest_service import (
+from backend.services.autonomous.alerts import send_budget_threshold_alert
+from backend.services.autonomous.digest import (
     AutonomousBudgetService,
     BudgetLimits,
 )
-from backend.services.autonomous_submission_service import AutonomousSubmissionService
-from backend.services.autonomous_submission_job_service import (
+from backend.services.autonomous.submissions import AutonomousSubmissionService
+from backend.services.autonomous.submission_jobs import (
     AutonomousSubmissionJobError,
     AutonomousSubmissionJobService,
 )

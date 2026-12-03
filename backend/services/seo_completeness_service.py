@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.papers import Paper
 from backend.models.database import Evaluation, Paper as DBPaper
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.urls import get_paper_route_identifier
 
 
@@ -130,7 +130,9 @@ class SeoCompletenessService:
             .all()
         )
         ids = [paper.id for paper in rows]
-        papers = self.paper_service.hydrate_details(rows, include_resources=True)
+        papers = self.paper_service.presenter.hydrate_details(
+            rows, include_resources=True
+        )
         evaluated = self._evaluation_ids(ids)
         return [
             score_paper(

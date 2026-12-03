@@ -13,7 +13,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -25,7 +25,6 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.database.connection import get_database_session
-from backend.models.chat import LatexPaperSourceEdit
 from backend.models.database import (
     ChatSession,
     ChatTurnCapability,
@@ -35,7 +34,6 @@ from backend.services.chat_artifact_service import (
     ChatArtifactService,
     PosterPaperProvenance,
 )
-from backend.services.latex_paper_service import LatexPaperService
 from backend.services.chat_capability_service import (
     CapabilityError,
     ChatCapabilityService,
@@ -61,7 +59,7 @@ from backend.services.chat_hf_hub_service import (
     validate_hf_request,
 )
 from backend.services.chat_paper_context_service import ChatPaperContextService
-from backend.services.chat_pi_transcript_service import (
+from backend.services.chat_external_pi.transcripts import (
     ChatPiTranscriptService,
     PiTranscriptError,
 )
@@ -153,15 +151,6 @@ class StoreRequest(BaseModel):
 class ArtifactPrepareRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     paper_route_id: str = Field(min_length=1, max_length=200)
-
-
-class PaperCommandRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    operation: Literal["create", "begin-edit", "repair-context", "draft", "repair"]
-    title: str | None = Field(default=None, max_length=300)
-    artifact_id: uuid.UUID | None = None
-    expected_parent_version_id: uuid.UUID | None = None
-    files: list[LatexPaperSourceEdit] = Field(default_factory=list, max_length=100)
 
 
 def _bearer(authorization: Annotated[str, Header()]) -> str:
@@ -783,133 +772,6 @@ def artifact_prepare(
             "Only bounded stored Markdown was available; source fidelity and "
             "real-figure extraction may be limited."
         ),
-    }
-
-
-@app.post("/paper")
-def paper_command(
-    body: PaperCommandRequest,
-    authorization: Annotated[str, Header()],
-    x_pwc_session: Annotated[str, Header()],
-    x_pwc_turn: Annotated[str, Header()],
-    turn_fence: TurnFenceDependency,
-    db: Session = Depends(get_database_session),
-    settings: Settings = Depends(get_settings),
-):
-    """Create or inspect the paper bound to this authenticated live turn."""
-    capability = _scope(
-        _bearer(authorization),
-        "paper",
-        x_pwc_session,
-        x_pwc_turn,
-        db,
-        turn_fence=turn_fence,
-    )
-    if not (
-        settings.chat_artifacts_enabled
-        and settings.chat_latex_paper_enabled
-        and settings.chat_latex_compiler_jobs_enabled
-    ):
-        raise HTTPException(status_code=404, detail="Paper authoring is disabled")
-    session = db.get(ChatSession, capability.chat_session_id)
-    if session is None or session.active_turn_id != capability.turn_id:
-        raise HTTPException(status_code=409, detail="Paper turn is no longer active")
-    if session.primary_paper_id is not None:
-        raise HTTPException(
-            status_code=409, detail="Papers are available only in general chat"
-        )
-    owner_id = _capability_owner(capability, db)
-    service = LatexPaperService(db, settings)
-    try:
-        if body.operation == "create":
-            descriptor = service.create_neutral_scaffold(
-                owner_id=owner_id,
-                session_id=capability.chat_session_id,
-                title=body.title or "Untitled Research Draft",
-                actor_type="ai",
-                model_identity=session.selected_model,
-            )
-            result = {"paper": descriptor.model_dump(mode="json")}
-        elif body.operation == "begin-edit":
-            descriptor = service.get_descriptor(owner_id, capability.chat_session_id)
-            if descriptor is None:
-                raise ArtifactError("paper_missing", "This chat has no paper yet")
-            result = {"paper": descriptor.model_dump(mode="json")}
-        elif body.operation == "repair-context":
-            descriptor = service.get_descriptor(owner_id, capability.chat_session_id)
-            if descriptor is None:
-                raise ArtifactError("paper_missing", "This chat has no paper yet")
-            context_descriptor, files = service.repair_context(
-                owner_id=owner_id, artifact_id=descriptor.artifact_id
-            )
-            result = {
-                "paper": context_descriptor.model_dump(mode="json"),
-                "files": [
-                    {"path": path, "content": data.decode("utf-8")}
-                    for path, data in files.items()
-                ],
-            }
-        elif body.operation == "draft":
-            if body.artifact_id is None or body.expected_parent_version_id is None:
-                raise ArtifactError(
-                    "artifact_invalid", "Draft needs the current paper version"
-                )
-            current = service.get_descriptor(owner_id, capability.chat_session_id)
-            if current is None or current.artifact_id != body.artifact_id:
-                raise ArtifactError("paper_missing", "This chat has no paper yet")
-            descriptor = service.save_ai_version(
-                owner_id=owner_id,
-                artifact_id=body.artifact_id,
-                expected_parent_version_id=body.expected_parent_version_id,
-                files={file.path: file.content.encode("utf-8") for file in body.files},
-                model_identity=session.selected_model,
-            )
-            result = {"paper": descriptor.model_dump(mode="json")}
-        elif body.operation == "repair":
-            if body.artifact_id is None or body.expected_parent_version_id is None:
-                raise ArtifactError(
-                    "artifact_invalid", "Repair needs the failed paper version"
-                )
-            current = service.get_descriptor(owner_id, capability.chat_session_id)
-            if current is None or current.artifact_id != body.artifact_id:
-                raise ArtifactError("paper_missing", "This chat has no paper yet")
-            outcome = service.repair_failed_version(
-                owner_id=owner_id,
-                artifact_id=body.artifact_id,
-                expected_parent_version_id=body.expected_parent_version_id,
-                files={file.path: file.content.encode("utf-8") for file in body.files},
-                provenance={"selected_model": session.selected_model, "repair": True},
-            )
-            result = {
-                "paper": outcome.descriptor.model_dump(mode="json"),
-                "repaired": outcome.repaired,
-                "exhausted": outcome.exhausted,
-            }
-        else:
-            raise ArtifactError("artifact_invalid", "Unknown paper operation")
-    except ArtifactError as error:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail={"code": error.code, "message": str(error)},
-        ) from None
-
-    activated = "paper_grant" not in capability.scopes
-    if activated:
-        capability.scopes = sorted({*capability.scopes, "paper_grant"})
-        capability.expires_at = max(
-            capability.expires_at,
-            datetime.now(UTC)
-            + timedelta(seconds=settings.chat_latex_paper_timeout_seconds + 60),
-        )
-        session.active_turn_expires_at = datetime.now(UTC) + timedelta(
-            seconds=settings.chat_latex_paper_timeout_seconds + 30
-        )
-    db.commit()
-    return {
-        "operation": body.operation,
-        "activated": activated,
-        **result,
     }
 
 

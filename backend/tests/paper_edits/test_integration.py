@@ -37,9 +37,9 @@ from backend.services.catalog_errors import (
     CatalogRateLimitError,
     CatalogValidationError,
 )
-from backend.services.paper_edit_access import PaperEditAccess
-from backend.services.paper_edit_authorization import PaperEditAuthorizationService
-from backend.services.paper_edit_service import PaperEditService
+from backend.services.papers.edit_access import PaperEditAccess
+from backend.services.papers.edit_authorization import PaperEditAuthorizationService
+from backend.services.papers.edits import PaperEditService
 
 ACTOR = {
     "hf_subject": "edit-test",
@@ -254,7 +254,7 @@ def test_concurrent_last_daily_slot_is_serialized(db, engine):
 
 
 def test_website_mutations_share_quota_and_suspension(db):
-    from backend.services.paper_curation_service import PaperCurationService
+    from backend.services.papers.curation import PaperCurationService
 
     service = PaperCurationService(db)
     version = service.state(1)["sections"]["tasks"]
@@ -282,7 +282,7 @@ def test_website_mutations_share_quota_and_suspension(db):
 
 
 def test_public_history_scrubs_internal_snapshot_metadata_and_digest(db):
-    from backend.services.paper_edit_history import PaperEditHistory
+    from backend.services.papers.edit_history import PaperEditHistory
 
     PaperEditService(db).submit(document(db), ACTOR, "edit")
     history = PaperEditHistory(db).paper(1, None, 20)
@@ -645,7 +645,7 @@ def test_x_thread_edits_publish_previews_and_rollback_without_refetch(db, monkey
     from unittest.mock import Mock
 
     from backend.models.database import PaperXThread
-    from backend.services import x_thread_service
+    from backend.services.x_social import threads as x_thread_service
 
     def preview(tweet_id):
         return {

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import create_app
 from backend.routers import research_catalog
-from backend.services import paper_markdown_service
+from backend.services.papers import markdown as paper_markdown_service
 
 
 @pytest.fixture(autouse=True)
@@ -215,7 +215,10 @@ def test_paper_chunk_rejects_invalid_paper_id_without_leaking_details():
 
     assert response.status_code == 404
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {"detail": "Paper Markdown was not found"}
+    assert response.json() == {
+        "detail": "Paper Markdown was not found",
+        "code": "not_found",
+    }
 
 
 @pytest.mark.parametrize(

@@ -27,17 +27,18 @@ from backend.scripts.manage_chat_sandbox_circuit import (
 from backend.scripts.manage_chat_sandbox_circuit import (
     parser as circuit_parser,
 )
-from backend.services import chat_sandbox_service
-from backend.services.chat_sandbox_capacity_repository import (
+from backend.services.chat_sandbox import service as chat_sandbox_service
+from backend.services.chat_sandbox.capacity_repository import (
     ChatSandboxCapacityRepository,
 )
-from backend.services.chat_sandbox_service import SandboxError, SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_sandbox.service import SandboxError, SandboxSessionManager
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
     billing_cycle,
 )
-from backend.services.chat_sandbox_state_repository import ChatSandboxStateRepository
+from backend.services.chat_sandbox.state_repository import ChatSandboxStateRepository
+from backend.utils.time import as_utc
 
 
 def factory():
@@ -166,7 +167,7 @@ def test_refresh_reconciles_open_interval_for_terminal_lease():
         service = ChatSandboxSpendService(db, configured)
         state = service.refresh(start + timedelta(days=2))
         interval = db.get(ChatSandboxComputeInterval, interval_id)
-        assert service._aware(interval.terminal_at) == terminal_at
+        assert as_utc(interval.terminal_at) == terminal_at
         assert interval.terminal_reason == "lease_terminal_reconciled"
         assert interval.reconciliation_state == "confirmed"
         assert interval.reserved_microusd == 0
@@ -277,7 +278,7 @@ def test_refresh_reconciles_interval_superseded_by_later_session_worker():
         service.refresh(successor_at + timedelta(minutes=1))
         old = db.get(ChatSandboxComputeInterval, old_id)
         new = db.get(ChatSandboxComputeInterval, new_id)
-        assert service._aware(old.terminal_at) == successor_at
+        assert as_utc(old.terminal_at) == successor_at
         assert old.terminal_reason == "lease_superseded_reconciled"
         assert old.reserved_microusd == 0
         assert new.terminal_at is None
@@ -780,7 +781,7 @@ def test_late_stale_reservation_confirmation_stops_at_provider_timeout():
             now=confirmed_at,
         )
         row = db.get(ChatSandboxComputeInterval, interval_id)
-        assert service._aware(row.terminal_at) == created_at + timedelta(days=1)
+        assert as_utc(row.terminal_at) == created_at + timedelta(days=1)
         assert row.reconciliation_state == "confirmed"
         assert row.reserved_microusd == 0
     with sessions() as db, db.begin():
@@ -828,7 +829,7 @@ def test_lease_reconciliation_after_provider_timeout_stops_at_timeout():
         service = ChatSandboxSpendService(db, configured)
         state = service.refresh(start + timedelta(days=4))
         interval = db.get(ChatSandboxComputeInterval, interval_id)
-        assert service._aware(interval.terminal_at) == start + timedelta(days=1)
+        assert as_utc(interval.terminal_at) == start + timedelta(days=1)
         assert state.estimated_accrued_microusd == 86_400 * service.cost_per_second()
 
 
@@ -845,8 +846,8 @@ def test_confirmed_orphan_without_provider_creation_still_meters_to_confirmation
                 ChatSandboxComputeInterval.modal_sandbox_id == "sb-unknown"
             )
         ).scalar_one()
-        assert service._aware(row.terminal_at) == now
-        assert service._aware(row.reserved_at) == now - timedelta(days=1)
+        assert as_utc(row.terminal_at) == now
+        assert as_utc(row.reserved_at) == now - timedelta(days=1)
 
 
 def test_provider_reconciliation_claim_is_durable_across_workers():
@@ -1095,7 +1096,7 @@ def test_startup_rejects_interactive_provider_token(monkeypatch):
         return Client()
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     manager = SandboxSessionManager(configured, session_factory=factory())
     with pytest.raises(SandboxError, match="service identity"):
@@ -1144,13 +1145,13 @@ def test_startup_accepts_attested_starter_workspace_owner(monkeypatch):
         aio = lookup
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.App.lookup", Lookup()
+        "backend.services.chat_sandbox.service.modal.App.lookup", Lookup()
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.resolve_modal_image", resolve_image
+        "backend.services.chat_sandbox.service.resolve_modal_image", resolve_image
     )
     manager = SandboxSessionManager(configured, session_factory=factory())
     asyncio.run(manager.validate_image_reference())
@@ -1217,13 +1218,13 @@ def test_startup_accepts_service_user_visible_only_in_chat_environment(monkeypat
         aio = lookup
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service._Client.from_env", from_env
+        "backend.services.chat_sandbox.service._Client.from_env", from_env
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.modal.App.lookup", Lookup()
+        "backend.services.chat_sandbox.service.modal.App.lookup", Lookup()
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_service.resolve_modal_image", resolve_image
+        "backend.services.chat_sandbox.service.resolve_modal_image", resolve_image
     )
 
     manager = SandboxSessionManager(configured, session_factory=factory())

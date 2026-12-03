@@ -12,7 +12,7 @@ from backend.models.database import (
     ChatExternalWorker,
     ChatExternalWorkerReservation,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     BOUND_RESERVATION_RETENTION_SECONDS,
     ChatExternalWorkerCapacityRepository,
     ExternalWorkerCapacityUnavailable,
@@ -30,27 +30,15 @@ from backend.services.chat_turn_admission_coordinator import (
 NOW = datetime(2026, 8, 30, 12, tzinfo=UTC)
 
 
-@pytest.mark.parametrize(
-    ("poster_mode", "paper_artifacts_enabled"),
-    [(True, False), (False, True), (True, True)],
-)
-def test_remote_executor_rejects_authoring_before_capacity_reservation(
-    poster_mode: bool, paper_artifacts_enabled: bool
-) -> None:
+def test_remote_executor_rejects_authoring_before_capacity_reservation() -> None:
     with pytest.raises(UnsupportedChatMode) as exc_info:
-        require_ordinary_research_mode(
-            poster_mode=poster_mode,
-            paper_artifacts_enabled=paper_artifacts_enabled,
-        )
+        require_ordinary_research_mode(poster_mode=True)
 
     assert exc_info.value.code == "unsupported_chat_mode"
 
 
 def test_reader_mode_remains_an_ordinary_research_turn() -> None:
-    require_ordinary_research_mode(
-        poster_mode=False,
-        paper_artifacts_enabled=False,
-    )
+    require_ordinary_research_mode(poster_mode=False)
 
 
 def test_unsupported_mode_starts_no_external_capacity_reservation() -> None:
@@ -191,7 +179,7 @@ def test_capacity_candidate_retries_a_transient_row_lock(db, monkeypatch):
 
     db.scalars = transient_lock  # type: ignore[method-assign]
     monkeypatch.setattr(
-        "backend.services.chat_external_worker_capacity.time.sleep",
+        "backend.services.chat_external_pi.worker_capacity.time.sleep",
         lambda seconds: sleeps.append(seconds),
     )
 

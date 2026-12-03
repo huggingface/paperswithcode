@@ -9,6 +9,7 @@ these relationships.
 from typing import List, Optional, Set, Tuple
 
 from sqlalchemy import and_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.models.database import (
@@ -28,11 +29,26 @@ from backend.models.database import (
 )
 from backend.services.catalog_errors import (
     CatalogConflictError,
-    CatalogError,
     CatalogNotFoundError,
     CatalogPersistenceError,
     CatalogValidationError,
 )
+
+
+def resolve_best_metric(metrics: dict, best_metric: Optional[str]) -> str:
+    if best_metric is None and len(metrics) == 1:
+        return next(iter(metrics))
+    if best_metric is None:
+        raise CatalogValidationError(
+            "best_metric is required when metrics has more than one key. "
+            f"Choose one of: {', '.join(metrics)}"
+        )
+    if best_metric not in metrics:
+        raise CatalogValidationError(
+            f"best_metric '{best_metric}' must be one of the metrics keys: "
+            f"{', '.join(metrics) or '(none)'}"
+        )
+    return best_metric
 
 
 class LeaderboardMetricService:
@@ -82,7 +98,7 @@ class LeaderboardMetricService:
 
             return {name[0] for name in metric_names}
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(
                 f"Failed to retrieve allowed metric names: {e!s}"
             )
@@ -144,9 +160,7 @@ class LeaderboardMetricService:
 
             return True, None
 
-        except CatalogPersistenceError:
-            raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(f"Failed to validate metrics: {e!s}")
 
     def add_metric_to_leaderboard(
@@ -218,9 +232,7 @@ class LeaderboardMetricService:
                 "created_at": new_link.created_at,
             }
 
-        except CatalogError:
-            raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(f"Failed to add metric to leaderboard: {e!s}")
 
@@ -271,9 +283,7 @@ class LeaderboardMetricService:
 
             return True
 
-        except CatalogError:
-            raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(
                 f"Failed to remove metric from leaderboard: {e!s}"
@@ -347,9 +357,7 @@ class LeaderboardMetricService:
                 ],
             }
 
-        except CatalogError:
-            raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             self.db.rollback()
             raise CatalogPersistenceError(f"Failed to set leaderboard metrics: {e!s}")
 
@@ -401,6 +409,10 @@ class LeaderboardMetricService:
                 )
                 .all()
             )
+            if task_dataset is None and not links:
+                raise CatalogNotFoundError(
+                    f"Task {task_id} has no leaderboard on dataset {dataset_id}"
+                )
 
             metric_list = []
             for link, metric in links:
@@ -424,9 +436,7 @@ class LeaderboardMetricService:
                 "metrics": metric_list,
             }
 
-        except CatalogError:
-            raise
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise CatalogPersistenceError(
                 f"Failed to retrieve leaderboard metrics: {e!s}"
             )

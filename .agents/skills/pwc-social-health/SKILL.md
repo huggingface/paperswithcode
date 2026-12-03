@@ -54,7 +54,7 @@ Compare per kind and per post, on each network separately; the audiences differ 
 - `flopping` on X is an absolute threshold (`FLOP` = 60 impressions in `post_x.py`): compare kinds with each other too. A kind far below the best kind's median is weak even when it is not flagged.
 - Look inside a kind before judging it: it can be bimodal (in November 2026, trending papers naming a famous researcher or lab drew about 7x the reach of untagged ones).
 - Watch followers per day, not only impressions: a kind with modest impressions can still bring followers.
-- Note candidate supply: if good kinds are rare because the catalog offers few candidates (see rejections in `ledger.jsonl`), the fix is in `backend/services/x_post_candidates.py` (a normal PR), not in the prompt.
+- Note candidate supply: if good kinds are rare because the catalog offers few candidates (see rejections in `ledger.jsonl`), the fix is in `backend/services/x_social/post_candidates.py` (a normal PR), not in the prompt.
 
 ### 4. Steer
 

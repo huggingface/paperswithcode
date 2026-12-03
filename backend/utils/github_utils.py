@@ -51,7 +51,7 @@ def parse_github_url(url: str) -> Tuple[Optional[str], Optional[str]]:
 
         return None, None
 
-    except Exception as e:
+    except ValueError as e:
         logger.debug(f"Error parsing GitHub URL {url}: {e}")
         return None, None
 

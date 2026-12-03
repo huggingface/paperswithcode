@@ -27,14 +27,13 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationSchedulerState,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
 )
-from backend.services.codex_add_evals_service import (
-    CodexPaperJobService,
-    curation_dispatch_lock,
-)
+from backend.services.curation.job_policy import curation_dispatch_lock
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.tests.curation.curation_patches import job_row, patch_everywhere
 
 
 class _DispatchQuery:
@@ -107,9 +106,9 @@ def test_hf_dispatch_retries_with_bounded_exponential_backoff(monkeypatch):
     service = CodexPaperJobService()
     monkeypatch.setattr(service, "_api", lambda _settings: Hub())
     monkeypatch.setattr(
-        "backend.services.codex_add_evals_service.time.sleep", sleeps.append
+        "backend.services.curation.dispatcher.time.sleep", sleeps.append
     )
-    row = SimpleNamespace(
+    row = job_row(
         id=uuid.uuid4(),
         kind="enrich-paper",
         paper_id=42,
@@ -183,7 +182,7 @@ def test_space_image_revision_is_verified_and_mismatch_pauses_daily_dispatch(
             "codex_jobs_image_revision": expected,
         }
     )
-    row = SimpleNamespace(trigger="hf-daily-cron", repository_sha="b" * 40)
+    row = job_row(trigger="hf-daily-cron", repository_sha="b" * 40)
     database = Database()
 
     assert service._verified_job_image(database, settings, row) == (
@@ -198,8 +197,6 @@ def test_space_image_revision_is_verified_and_mismatch_pauses_daily_dispatch(
 
 
 def test_dispatch_does_not_append_registry_tag_to_verified_space(monkeypatch):
-    from backend.services import codex_add_evals_service as service_module
-
     launched = {}
 
     class Database:
@@ -207,8 +204,8 @@ def test_dispatch_does_not_append_registry_tag_to_verified_space(monkeypatch):
             pass
 
     service = CodexPaperJobService()
-    monkeypatch.setattr(
-        service_module, "_store_bootstrap_bundle", lambda _db, _revision: "b" * 64
+    patch_everywhere(
+        monkeypatch, "_store_bootstrap_bundle", lambda _db, _revision: "b" * 64
     )
     monkeypatch.setattr(
         service,
@@ -220,7 +217,8 @@ def test_dispatch_does_not_append_registry_tag_to_verified_space(monkeypatch):
         "_run_job_with_retry",
         lambda **values: launched.update(values) or SimpleNamespace(id="hf-job"),
     )
-    row = SimpleNamespace(
+    monkeypatch.setattr(service, "_model_shadows", lambda _db, _row: [])
+    row = job_row(
         id=uuid.uuid4(),
         kind="enrich-paper",
         paper_id=42,
@@ -253,13 +251,13 @@ def test_dispatch_does_not_append_registry_tag_to_verified_space(monkeypatch):
 
 @pytest.mark.parametrize("trigger", ["hf-daily-cron", "benchmark-gap-cron"])
 def test_one_shot_dispatch_calls_only_the_selected_scheduled_row(monkeypatch, trigger):
-    selected = SimpleNamespace(
+    selected = job_row(
         id=uuid.uuid4(),
         trigger=trigger,
         kind="add-evals",
         status="queued",
     )
-    other = SimpleNamespace(
+    other = job_row(
         id=uuid.uuid4(),
         trigger="hf-trending-cron",
         status="queued",
@@ -325,7 +323,7 @@ def test_one_shot_dispatch_calls_only_the_selected_scheduled_row(monkeypatch, tr
 def test_one_shot_dispatch_refuses_to_exceed_scheduled_capacity(
     monkeypatch, trigger, active_triggers
 ):
-    selected = SimpleNamespace(
+    selected = job_row(
         id=uuid.uuid4(),
         trigger=trigger,
         kind="add-evals",
@@ -373,7 +371,7 @@ def test_one_shot_dispatch_refuses_to_exceed_scheduled_capacity(
 
 
 def test_one_shot_dispatch_reports_a_non_launched_row_as_failure(monkeypatch):
-    selected = SimpleNamespace(
+    selected = job_row(
         id=uuid.uuid4(),
         trigger="hf-daily-cron",
         status="queued",
@@ -414,7 +412,7 @@ def test_one_shot_dispatch_reports_a_non_launched_row_as_failure(monkeypatch):
 
 
 def test_one_shot_dispatch_cannot_bypass_an_automatic_safety_pause(monkeypatch):
-    selected = SimpleNamespace(
+    selected = job_row(
         id=uuid.uuid4(),
         trigger="hf-daily-cron",
         status="queued",
@@ -517,7 +515,7 @@ def test_scheduled_dispatch_fails_closed_before_remote_launch_when_curation_is_d
         )
         db.add(state)
         db.commit()
-        row = SimpleNamespace(
+        row = job_row(
             id=uuid.uuid4(),
             kind="enrich-paper",
             paper_id=42,
@@ -555,10 +553,10 @@ def test_scheduled_dispatch_fails_closed_before_remote_launch_when_curation_is_d
 
 
 def test_bootstrap_bundle_is_allowlisted_hashed_and_release_bound(monkeypatch):
-    from backend.services import codex_add_evals_service as service_module
+    from backend.services.curation import runner as service_module
 
     revision = "d" * 40
-    monkeypatch.setattr(service_module, "_git_revision", lambda: revision)
+    patch_everywhere(monkeypatch, "_git_revision", lambda: revision)
     service = CodexPaperJobService()
 
     bundle = service.bootstrap_bundle(
@@ -587,7 +585,7 @@ def test_bootstrap_bundle_is_allowlisted_hashed_and_release_bound(monkeypatch):
         assert key == service_module._bootstrap_bundle_key(stored.bundle)
         assert service_module._store_bootstrap_bundle(db, "HEAD") is None
 
-        monkeypatch.setattr(service_module, "_git_revision", lambda: "f" * 40)
+        patch_everywhere(monkeypatch, "_git_revision", lambda: "f" * 40)
         bound = SimpleNamespace(
             repository_sha=revision,
             bootstrap_bundle_sha256=key,

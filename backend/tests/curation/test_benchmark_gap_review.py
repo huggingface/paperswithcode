@@ -51,11 +51,11 @@ from backend.services.benchmark_gap_service import (
     BenchmarkGapService,
     benchmark_candidate_identity_key,
 )
-from backend.services.codex_add_evals_service import CodexPaperJobService
-from backend.services.codex_curation_callback_service import (
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
-    _retryable_validation,
 )
+from backend.services.curation.callback_rules import _retryable_validation
 from jobs import curation_api
 
 

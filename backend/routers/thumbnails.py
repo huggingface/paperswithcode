@@ -9,19 +9,20 @@ Provides endpoints for:
 
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from backend.database.connection import db_manager, get_database_session
 from backend.models.database import Paper as DBPaper
-from backend.services.paper_service import PaperService
-from backend.services.thumbnail_service import (
+from backend.services.papers.service import PaperService
+from backend.services.paper_thumbnails.service import (
     ThumbnailService,
     build_custom_thumbnail_url,
 )
 from backend.utils.auth import require_admin
-from backend.utils.exceptions import PaperNotFoundError
+from backend.utils.exceptions import PaperNotFoundError, ThumbnailGenerationError
 
 router = APIRouter(prefix="/thumbnails", tags=["thumbnails"])
 
@@ -61,9 +62,7 @@ def serve_custom_thumbnail(
                 headers=MISSING_THUMBNAIL_HEADERS,
             )
         return _thumbnail_response(thumbnail_path)
-    except HTTPException:
-        raise
-    except Exception:
+    except (ThumbnailGenerationError, OSError, httpx.HTTPError):
         raise HTTPException(
             status_code=404,
             detail="Thumbnail not available",
@@ -85,7 +84,7 @@ def serve_thumbnail(
     """
     try:
         thumbnail_path = thumbnail_service.get_local_thumbnail_path(filename)
-    except Exception:
+    except (ThumbnailGenerationError, OSError):
         thumbnail_path = None
 
     if thumbnail_path is None:
@@ -289,14 +288,9 @@ def cleanup_cache(
     Returns:
         Dictionary with cleanup results
     """
-    try:
-        deleted_count = thumbnail_service.cleanup_old_thumbnails(max_age_days)
-        return {
-            "deleted_count": deleted_count,
-            "max_age_days": max_age_days,
-            "message": f"Deleted {deleted_count} old thumbnails",
-        }
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Failed to cleanup cache: {str(e)}"
-        )
+    deleted_count = thumbnail_service.cleanup_old_thumbnails(max_age_days)
+    return {
+        "deleted_count": deleted_count,
+        "max_age_days": max_age_days,
+        "message": f"Deleted {deleted_count} old thumbnails",
+    }

@@ -1,3 +1,5 @@
+import { withSearch, withSearchParams } from "@/lib/searchParams";
+import { taskPath } from "@/lib/routes";
 import FollowingIntro from "@/components/FollowingIntro";
 import HomeFollowCard from "@/components/HomeFollowCard";
 import HomePopularTopics from "@/components/HomePopularTopics";
@@ -407,27 +409,17 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
   // The home feed only offers trending, following and trending on X; newest
   // and most cited stay on the other paper feeds.
   const showTab = (path: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("order_by");
-    next.delete("only");
-    next.delete("topic");
-    next.delete("follow");
-    const query = next.toString();
-    navigate(query ? `${path}?${query}` : path);
+    navigate(withSearch(path, withSearchParams(searchParams, { order_by: null, only: null, topic: null, follow: null })));
   };
 
   const NO_FILTER: FeedFilter = { topicIds: [], follows: [] };
   // Each `?topic=<id>` and `?follow=<kind>:<id>` selects a bubble; the feed shows papers
   // matching any of them. `?only=topic` (older links) shows every topic's.
   const filterHref = (filter: FeedFilter) => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("only");
-    next.delete("topic");
-    next.delete("follow");
+    const next = withSearchParams(searchParams, { only: null, topic: null, follow: null });
     filter.topicIds.forEach(id => next.append("topic", String(id)));
     filter.follows.forEach(follow => next.append("follow", follow));
-    const query = next.toString();
-    return query ? `/following?${query}` : "/following";
+    return withSearch("/following", next);
   };
 
   // Sidebar: top tasks by paper count.
@@ -558,16 +550,6 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
     pendingFollowsStarted.current = true;
     savePendingFollows(picks);
   }, [user, savePendingFollows]);
-  // Drop selected bubbles whose topic or follow is gone, e.g. after unfollowing it in the pop-up.
-  const kept: FeedFilter | undefined = filtering && topics.isSuccess && follows.isSuccess ? {
-    topicIds: activeFilter.topicIds.filter(id => topics.data.some(topic => topic.id === id)),
-    follows: activeFilter.follows.filter(key => follows.data.some(follow => `${follow.kind}:${follow.entity_id}` === key)),
-  } : undefined;
-  const filterGone = !!kept && (kept.topicIds.length < activeFilter.topicIds.length
-    || kept.follows.length < activeFilter.follows.length);
-  useEffect(() => {
-    if (filterGone && kept) navigate(filterHref(kept), { replace: true });
-  });
   // And the popular topics a guest picked there; failed ones stay stashed until a retry succeeds.
   const pendingTopicFollows = useFollowTopics();
   const { mutate: followPendingTopics } = pendingTopicFollows;
@@ -578,6 +560,20 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
     pendingTopicFollowsStarted.current = true;
     followPendingTopics(ids);
   }, [user, followPendingTopics]);
+  // A guest who followed a pick before signing in arrives filtered to it while the follow is still saving.
+  const savingPicks = topics.isFetching || follows.isFetching
+    || (readPendingFollows().length > 0 && !pendingFollows.isError)
+    || (readPendingTopicFollows().length > 0 && !pendingTopicFollows.isError);
+  // Drop selected bubbles whose topic or follow is gone, e.g. after unfollowing it in the pop-up.
+  const kept: FeedFilter | undefined = filtering && topics.isSuccess && follows.isSuccess ? {
+    topicIds: activeFilter.topicIds.filter(id => topics.data.some(topic => topic.id === id)),
+    follows: activeFilter.follows.filter(key => follows.data.some(follow => `${follow.kind}:${follow.entity_id}` === key)),
+  } : undefined;
+  const filterGone = !!kept && !savingPicks && (kept.topicIds.length < activeFilter.topicIds.length
+    || kept.follows.length < activeFilter.follows.length);
+  useEffect(() => {
+    if (filterGone && kept) navigate(filterHref(kept), { replace: true });
+  });
   const cards = useMemo<PaperFeedCard[]>(() => {
     const toCard = (entry: FeedPage["results"][number]) => ({
       ...transformPaperForCard(entry.paper),
@@ -619,7 +615,7 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
                 )}
                 <div className="sidebar-links">
                   {topTasks.data?.map((task) => (
-                    <Link key={task.id} to={`/tasks/${task.slug}`} className="sidebar-link">
+                    <Link key={task.id} to={taskPath(task)} className="sidebar-link">
                       {displayTaskName(task.name, task.slug)}
                       {task.paper_count != null && <span className="count">{task.paper_count}</span>}
                     </Link>
@@ -646,7 +642,7 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
                 )}
                 <div className="sidebar-links">
                   {trendingTasks.data?.results?.map((task) => (
-                    <Link key={task.id} to={`/tasks/${task.slug}`} className="sidebar-link">
+                    <Link key={task.id} to={taskPath(task)} className="sidebar-link">
                       {displayTaskName(task.name, task.slug)}
                       <span className="count">{task.share_lift.toFixed(1)}x</span>
                     </Link>
@@ -752,9 +748,7 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
                   setRestoredDialog(null);
                   setEditingTopic(undefined);
                   if (searchParams.has("edit")) {
-                    const next = new URLSearchParams(searchParams);
-                    next.delete("edit");
-                    setSearchParams(next, { replace: true });
+                    setSearchParams(withSearchParams(searchParams, { edit: null }), { replace: true });
                   }
                 }}
               />

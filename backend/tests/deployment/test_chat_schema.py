@@ -88,7 +88,6 @@ class _ChatSchemaDB:
             if self.include_artifact_foundation:
                 names += (
                     "chat_artifacts",
-                    "chat_latex_paper_versions",
                     "chat_feedback",
                 )
             if self.include_durable_schema:
@@ -451,13 +450,6 @@ class _ChatSchemaDB:
                         "occurred_at",
                     )
                 )
-            if self.include_artifact_foundation:
-                rows.extend(
-                    [
-                        ("chat_artifacts", "source_head_version_id"),
-                        ("chat_artifacts", "preview_head_version_id"),
-                    ]
-                )
             if self.include_edit_columns:
                 rows.extend(
                     [
@@ -633,15 +625,6 @@ class _ChatSchemaDB:
             return _ChatSchemaResult(
                 first=(1,) if self.include_share_constraint else None
             )
-        if "chat_artifacts_source_head_version_fkey" in sql:
-            return _ChatSchemaResult(
-                rows=[
-                    ("chat_artifacts_preview_head_version_fkey",),
-                    ("chat_artifacts_source_head_version_fkey",),
-                ]
-                if self.include_artifact_foundation
-                else []
-            )
         raise AssertionError(f"Unexpected schema validation query: {sql}")
 
 
@@ -663,7 +646,6 @@ def test_chat_schema_accepts_writable_staging_connection():
 def test_chat_schema_requires_real_durable_tables_when_dispatch_is_armed():
     settings = Settings(
         environment="staging",
-        chat_durable_turn_dispatch_enabled=True,
     )
     with pytest.raises(RuntimeError, match="required chat sandbox schema is missing"):
         validate_chat_schema(

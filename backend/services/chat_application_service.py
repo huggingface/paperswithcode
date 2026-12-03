@@ -12,7 +12,7 @@ from typing import AsyncIterator, Literal
 from backend.config import Settings
 from backend.database.connection import db_manager
 from backend.models.chat import ChatRequest
-from backend.services.chat_admission_billing import authorize_openrouter
+from backend.services.chat_spend.admission_billing import authorize_openrouter
 from backend.services.chat_admission_service import (
     PreparedAdmission,
     admit_prepared_turn,
@@ -26,15 +26,14 @@ from backend.services.chat_durable_qualification_evidence import (
     record_qualification_event_safely,
 )
 from backend.services.chat_file_service import ChatFileService, prompt_with_files
-from backend.services.chat_live_stream_service import live_chat_stream_registry
 from backend.services.chat_paper_context_service import (
     ChatPaperContextService,
     PreparedPaperTurn,
 )
-from backend.services.chat_sandbox_spend_access import (
+from backend.services.chat_spend.sandbox_access import (
     assert_chat_sandbox_spend_available,
 )
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
 from backend.services.chat_session_service import (
     ChatOwner,
     ChatServiceError,
@@ -50,7 +49,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ChatTurnOutcome:
-    kind: Literal["execute", "replay", "attach"]
+    kind: Literal["execute", "attach"]
     frames: AsyncIterator[ChatStreamFrame | JournalFrame]
 
 
@@ -314,7 +313,7 @@ class ChatApplicationService:
                     )
             except ChatServiceError as exc:
                 with db_manager.session_local() as db:
-                    ChatSessionService(db, settings).fail_turn(
+                    ChatSessionService(db, settings).reject_admitted_turn(
                         owner, admission, exc.code
                     )
                     db.commit()
@@ -359,23 +358,11 @@ class ChatApplicationService:
             release_admission=_release_durable_admission,
             scope_messages=prepared_admission.scope_messages,
         )
-        if (
-            settings.chat_durable_turn_dispatch_enabled
-            and admission.replay_assistant is None
-        ):
-            claim = await orchestrator.claim_durable_turn()
-            stream = await detached_chat_runtime(settings).start(
-                admission=admission,
-                owner_id=owner.hf_user_id,
-                claim=claim,
-                orchestrator=orchestrator,
-            )
-            return ChatTurnOutcome("execute", stream.subscribe(after_sequence))
-        stream = live_chat_stream_registry().start(
-            session_id=admission.session_id,
-            turn_id=admission.turn_id,
+        claim = await orchestrator.claim_durable_turn()
+        stream = await detached_chat_runtime(settings).start(
+            admission=admission,
             owner_id=owner.hf_user_id,
-            source=orchestrator.events(),
+            claim=claim,
+            orchestrator=orchestrator,
         )
-        kind = "replay" if admission.replay_assistant is not None else "execute"
-        return ChatTurnOutcome(kind, stream.subscribe())
+        return ChatTurnOutcome("execute", stream.subscribe(after_sequence))

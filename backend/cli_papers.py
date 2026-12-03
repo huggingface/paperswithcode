@@ -7,15 +7,17 @@ import asyncio
 import json
 from datetime import date
 
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.services.external_resource_service import (
     ExternalResourceError,
     ExternalResourceService,
 )
-from backend.services.paper_association_service import PaperAssociationService
-from backend.services.paper_markdown_service import read_paper_markdown
-from backend.services.paper_service import PaperService
+from backend.services.papers.association import PaperAssociationService
+from backend.services.papers.markdown import read_paper_markdown
+from backend.services.papers.service import PaperService
 from backend.utils.paper_reference import normalize_paper_reference, resolve_paper
 from backend.utils.urls import validate_arxiv_id
 
@@ -23,7 +25,7 @@ from backend.utils.urls import validate_arxiv_id
 def search_papers(args: argparse.Namespace) -> int:
     """Search papers through the same retrieval service used by the API."""
     with db_manager.session_local() as db:
-        results = PaperService(db).search_papers(
+        results = PaperRetrievalService(db).search_papers(
             args.query,
             limit=args.limit,
             mode=args.mode,
@@ -88,17 +90,19 @@ def list_papers(args: argparse.Namespace) -> int:
         raise ValueError("--page must be positive and --page-size must be 1-500")
     with db_manager.session_local() as db:
         page = PaperService(db).get_papers(
-            page=args.page,
-            page_size=args.page_size,
-            search=args.search,
-            published_after=args.published_after,
-            published_before=args.published_before,
-            conference=args.conference,
-            latest_only=not args.all_versions,
-            order_by=args.order_by,
-            order_dir=args.order_dir,
-            time_window=args.time,
-            include_resources=args.include_resources,
+            PaperListQuery(
+                page=args.page,
+                page_size=args.page_size,
+                search=args.search,
+                published_after=args.published_after,
+                published_before=args.published_before,
+                conference=args.conference,
+                latest_only=not args.all_versions,
+                order_by=args.order_by,
+                order_dir=args.order_dir,
+                time_window=args.time,
+                include_resources=args.include_resources,
+            )
         )
     if args.json:
         print(json.dumps(page.model_dump(mode="json"), indent=2))
@@ -120,7 +124,7 @@ def list_recent_papers(args: argparse.Namespace) -> int:
 
 def list_related_papers(args: argparse.Namespace) -> int:
     with db_manager.session_local() as db:
-        papers = PaperService(db).get_related_papers(args.arxiv_id, args.limit)
+        papers = PaperRetrievalService(db).get_related_papers(args.arxiv_id, args.limit)
     if args.json:
         print(json.dumps([paper.model_dump(mode="json") for paper in papers], indent=2))
     else:

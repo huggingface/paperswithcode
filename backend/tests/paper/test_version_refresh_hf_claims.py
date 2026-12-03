@@ -23,7 +23,7 @@ from backend.models.database import (
     PaperTask,
 )
 from backend.services.arxiv_service import ArxivPaperMetadata
-from backend.services.paper_version_refresh_service import PaperVersionRefreshService
+from backend.services.papers.version_refresh import PaperVersionRefreshService
 
 
 @compiles(ARRAY, "sqlite")
@@ -99,7 +99,7 @@ def _patch(monkeypatch, fetch):
 
     monkeypatch.setattr("backend.services.arxiv_service.ArxivService", FakeArxivService)
     monkeypatch.setattr(
-        "backend.services.paper_version_refresh_service._fetch_hf_paper", fetch
+        "backend.services.papers.version_refresh._fetch_hf_paper", fetch
     )
 
 

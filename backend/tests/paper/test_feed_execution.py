@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
+from backend.services.papers.list_query import PaperListQuery
 from backend.models.database import (
     Base,
     Paper,
@@ -20,7 +21,8 @@ from backend.models.database import (
     PaperHfArtifact,
 )
 from backend.models.papers import Paper as PaperCard
-from backend.services.paper_service import PaperService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 
@@ -61,7 +63,7 @@ def feeds(monkeypatch):
         hydrated.append(([row.id for row in rows], include_resources))
         return [PaperCard.model_construct(id=str(row.id)) for row in rows]
 
-    monkeypatch.setattr(PaperService, "hydrate_cards", cards)
+    monkeypatch.setattr(PaperPresenter, "hydrate_cards", cards)
     with Session(engine) as db:
         db.add(Task(id=1, name="Robotics", slug="robotics"))
         for ident, day, latest in [
@@ -128,7 +130,9 @@ def test_task_trending_dedup_is_not_general_taxonomy_filter_policy(
     task = TaskService(db).get_task_papers(
         "robotics", order_by="trending", include_resources=True
     )
-    general = PaperService(db).get_papers(task="robotics", order_by="trending")
+    general = PaperService(db).get_papers(
+        PaperListQuery(task="robotics", order_by="trending")
+    )
     assert ids(task) == ["2", "3"]
     assert ids(general) == ["2", "1", "3"]
     assert task.count == 2 and general.count == 3
@@ -138,7 +142,11 @@ def test_task_trending_dedup_is_not_general_taxonomy_filter_policy(
 @pytest.mark.parametrize("task_feed", [False, True])
 def test_feed_filters_count_and_paginate_before_hydration(feeds, task_feed):
     db, hydrated = feeds
-    get = TaskService(db).get_task_papers if task_feed else PaperService(db).get_papers
+    get = (
+        TaskService(db).get_task_papers
+        if task_feed
+        else lambda **options: PaperService(db).get_papers(PaperListQuery(**options))
+    )
     scope = {"task_id": "1"} if task_feed else {"task": "robotics", "search": "Robot"}
     result = get(
         **scope,
@@ -180,11 +188,13 @@ def test_nontrending_endpoint_ties_and_direction_contract(feeds):
         for sql in statements
     )
     statements.clear()
-    PaperService(db).get_papers(task="1", order_by="citation_count", order_dir="DESC")
-    assert any(
-        "ORDER BY papers.citation_count DESC NULLS LAST" in sql for sql in statements
+    PaperService(db).get_papers(
+        PaperListQuery(task="1", order_by="citation_count", order_dir="DESC")
     )
-    assert not any("papers.id DESC" in sql for sql in statements)
+    assert any(
+        "ORDER BY papers.citation_count DESC NULLS LAST, papers.id DESC" in sql
+        for sql in statements
+    )
     assert ids(
         TaskService(db).get_task_papers("1", order_by="unknown", order_dir="DESC")
     ) == ["3", "2", "1"]
@@ -197,7 +207,7 @@ def test_latest_only_can_be_disabled(feeds, task_feed):
         TaskService(db).get_task_papers("1", latest_only=False)
         if task_feed
         else PaperService(db).get_papers(
-            task="1", latest_only=False, order_by="date_published"
+            PaperListQuery(task="1", latest_only=False, order_by="date_published")
         )
     )
     assert result.count == 4 and ids(result)[0] == "4"
@@ -208,7 +218,7 @@ def test_hf_artifact_filter_matches_explicit_hub_links(feeds):
     db.get(Paper, 3).hf_spaces = ["https://huggingface.co/spaces/org/demo"]
     db.commit()
     result = PaperService(db).get_papers(
-        task="1", has_hf_artifacts=True, order_by="date_published"
+        PaperListQuery(task="1", has_hf_artifacts=True, order_by="date_published")
     )
     assert sorted(ids(result)) == ["2", "3"]
 
@@ -218,14 +228,18 @@ def test_search_and_official_implementation_filter_real_rows(feeds):
     service = PaperService(db)
     assert ids(
         service.get_papers(
-            task="1",
-            search="Robot 2",
-            has_official_implementation=True,
-            order_by="date_published",
+            PaperListQuery(
+                task="1",
+                search="Robot 2",
+                has_official_implementation=True,
+                order_by="date_published",
+            )
         )
     ) == ["2"]
     assert (
-        service.get_papers(task="1", search="missing", order_by="date_published").count
+        service.get_papers(
+            PaperListQuery(task="1", search="missing", order_by="date_published")
+        ).count
         == 0
     )
 
@@ -247,7 +261,7 @@ def test_global_trending_selector_preserves_sql_order_and_empty_page(monkeypatch
         hydrated.append(([row.id for row in rows], kwargs))
         return [PaperCard.model_construct(id=str(row.id)) for row in rows]
 
-    monkeypatch.setattr(service, "hydrate_cards", cards)
+    monkeypatch.setattr(service.presenter, "hydrate_cards", cards)
     result = service._get_trending_papers(page_size=2, include_resources=True)
     assert ids(result) == ["2", "1"] and result.count == 3 and result.next_page == 2
     assert hydrated == [([2, 1], {"include_resources": True, "repository_limit": None})]
@@ -415,3 +429,66 @@ def test_cvpr_finalists_use_curated_order_other_conferences_use_title(entity_fee
             "other", presentation="best_paper_finalist", order_by="trending"
         )
     ) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("order_dir", ["desc", "asc"])
+def test_cursor_walks_every_paper_once_including_undated(feeds, order_dir):
+    from backend.services.papers.cursor import PaperCursor
+
+    db, _ = feeds
+    db.add(
+        Paper(
+            id=5,
+            title="Robot 5",
+            abstract="Robotics",
+            source="arxiv",
+            arxiv_id="2601.00005",
+            version="v1",
+            date_published=None,
+            is_latest_version=True,
+            citation_count=10,
+        )
+    )
+    db.commit()
+    seen, cursor = [], None
+    for _ in range(10):
+        page = PaperService(db).get_papers(
+            PaperListQuery(
+                order_by="date_published",
+                order_dir=order_dir,
+                page_size=1,
+                cursor=cursor,
+                issue_cursors=True,
+            )
+        )
+        seen += ids(page)
+        assert page.count == 4
+        if page.next_cursor is None:
+            break
+        cursor = PaperCursor.decode(page.next_cursor, "date_published", order_dir)
+    expected = ["3", "2", "1", "5"] if order_dir == "desc" else ["1", "2", "3", "5"]
+    assert seen == expected
+
+
+def test_cursor_rejects_a_token_for_another_order(feeds):
+    from backend.services.papers.cursor import InvalidPaperCursorError, PaperCursor
+
+    token = PaperCursor("date_published", "desc", "2026-01-02", 3).encode()
+    with pytest.raises(InvalidPaperCursorError):
+        PaperCursor.decode(token, "citation_count", "desc")
+    with pytest.raises(InvalidPaperCursorError):
+        PaperCursor.decode("not-a-cursor", "date_published", "desc")
+
+
+def test_trending_order_with_search_or_dates_covers_the_whole_catalog(feeds):
+    db, _ = feeds
+    searched = PaperService(db).get_papers(
+        PaperListQuery(order_by="trending", search="Robot")
+    )
+    dated = PaperService(db).get_papers(
+        PaperListQuery(
+            order_by="trending", start_date=date(2026, 1, 1), end_date=date(2026, 1, 2)
+        )
+    )
+    assert searched.count == 3 and set(ids(searched)) == {"1", "2", "3"}
+    assert dated.count == 3

@@ -48,7 +48,7 @@ from backend.services.chat_capability_service import (
     ChatCapabilityService,
 )
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     MAX_REQUEST_BYTES as MAX_OPENAI_REQUEST_BYTES,
 )
 from backend.services.chat_tracing_service import start_provider_request_trace
@@ -155,7 +155,7 @@ def provider_turn_limits(
     )
     if qualification_scope_id is not None:
         return QUALIFICATION_PROVIDER_REQUESTS, QUALIFICATION_PROVIDER_TURN_TOKENS
-    if {"artifact", "paper_grant"} & set(getattr(row, "scopes", ())):
+    if "artifact" in getattr(row, "scopes", ()):
         return MAX_POSTER_PROVIDER_REQUESTS, MAX_POSTER_PROVIDER_TURN_TOKENS
     return MAX_PROVIDER_REQUESTS, MAX_PROVIDER_TURN_TOKENS
 

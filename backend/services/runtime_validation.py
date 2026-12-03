@@ -3,30 +3,19 @@
 from __future__ import annotations
 
 import base64
-import grp
 import json
-import stat
-from pathlib import Path
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
-)
 
-from backend.operator_profile import OPERATOR
 from backend.config import Settings
 from backend.chat_sandbox_worker.executor_protocol import PROTOCOL as EXECUTOR_CONTRACT
 from backend.services.chat_runtime_contract import (
     EXTERNAL_PI_WORKER_CONTRACT,
     require_external_admission_contract,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
     external_worker_endpoints,
     require_ordinary_research_mode,
-)
-from latex_compiler_contract import (
-    EnvelopeError,
-    validate_staging_sandbox_compiler_identity,
 )
 from backend.services.runtime_policies.deployment import (
     validate_deployed_mutation_policy,
@@ -79,7 +68,6 @@ from backend.services.runtime_policies.schema import (
 __all__ = [
     "ChatRuntimeKind",
     "ChatRuntimeProfile",
-    "STAGING_LATEX_COMPILER_QUALIFICATION_EVIDENCE",
     "_EXTERNAL_PI_CAPACITY_POLICIES",
     "_EXTERNAL_PI_OPENAI_RATE_LIMIT_CALLS",
     "_external_pi_capacity_tier",
@@ -102,152 +90,18 @@ __all__ = [
     "validate_external_pi_migration_policy",
     "validate_external_worker_reservation_schema",
     "validate_frontend_dist",
-    "validate_private_paper_runtime",
     "validate_qualification_evidence_schema",
     "validate_release_manifest",
     "validate_runtime",
     "validate_runtime_storage",
+    "validate_staging_posterly_disabled",
 ]
 
-_STAGING_LATEX_COMPILER_EGRESS_ATTESTATION = "sandbox-netns-v1"
-_STAGING_LATEX_COMPILER_EVIDENCE_GROUP = "pwc-staging"
-STAGING_LATEX_COMPILER_QUALIFICATION_EVIDENCE = Path(
-    "/var/lib/paperswithcode/staging-compiler-qualification/"
-    "latex-compiler-qualification.json"
-)
-_STAGING_LATEX_QUALIFICATION_CHECKS = frozenset(
-    {
-        "hostile_input",
-        "cancellation",
-        "health",
-        "metrics",
-        "image_isolation",
-        "reconciliation",
-        "restart",
-    }
-)
 
-
-def _validate_private_paper_compiler_settings(settings: Settings) -> str:
-    """Verify the only supported staging compiler transport without logging secrets."""
-    try:
-        image = validate_staging_sandbox_compiler_identity(
-            settings.chat_latex_compiler_hf_sandbox_image,
-            settings.chat_latex_compiler_hf_sandbox_namespace,
-            OPERATOR.hf_namespace,
-        )
-    except EnvelopeError as error:
-        raise RuntimeError(
-            "private paper runtime requires an immutable Sandbox image"
-        ) from error
-    if not settings.chat_latex_compiler_hf_sandbox_token:
-        raise RuntimeError("private paper runtime requires a Sandbox credential")
-    if not settings.hf_token:
-        raise RuntimeError("private paper runtime requires the staging Hub identity")
-    if (
-        settings.chat_latex_compiler_hf_sandbox_flavor != "cpu-upgrade"
-        or settings.chat_latex_compiler_hf_sandbox_idle_timeout_seconds != 180
-    ):
-        raise RuntimeError("private paper runtime Sandbox limits are invalid")
-    if (
-        settings.chat_latex_compiler_hf_sandbox_egress_policy_attestation
-        != _STAGING_LATEX_COMPILER_EGRESS_ATTESTATION
-    ):
-        raise RuntimeError("private paper runtime Sandbox egress is unattested")
-    try:
-        encoded = settings.chat_latex_compiler_signing_private_key
-        raw = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
-        Ed25519PrivateKey.from_private_bytes(raw)
-    except ValueError as error:
-        raise RuntimeError("private paper runtime signing key is invalid") from error
-    return image
-
-
-def _validate_private_paper_qualification_evidence(*, image: str) -> None:
-    """Bind paper activation to root-produced, content-free staging evidence."""
-    evidence_path = STAGING_LATEX_COMPILER_QUALIFICATION_EVIDENCE
-    try:
-        evidence_gid = grp.getgrnam(_STAGING_LATEX_COMPILER_EVIDENCE_GROUP).gr_gid
-        directory_stat = evidence_path.parent.lstat()
-        evidence_stat = evidence_path.lstat()
-        if (
-            not stat.S_ISDIR(directory_stat.st_mode)
-            or stat.S_IMODE(directory_stat.st_mode) != 0o750
-            or directory_stat.st_uid != 0
-            or directory_stat.st_gid != evidence_gid
-            or not stat.S_ISREG(evidence_stat.st_mode)
-            or stat.S_IMODE(evidence_stat.st_mode) != 0o640
-            or evidence_stat.st_uid != 0
-            or evidence_stat.st_gid != evidence_gid
-            or evidence_stat.st_nlink != 1
-            or evidence_stat.st_size > 16_384
-        ):
-            raise ValueError
-        payload = json.loads(evidence_path.read_text(encoding="utf-8"))
-    except (KeyError, OSError, ValueError, json.JSONDecodeError) as error:
-        raise RuntimeError(
-            "private paper qualification evidence is unavailable"
-        ) from error
-    checks = payload.get("checks") if isinstance(payload, dict) else None
-    if (
-        not isinstance(payload, dict)
-        or set(payload)
-        != {
-            "schema_version",
-            "environment",
-            "compiler_image",
-            "passed",
-            "total",
-            "checks",
-        }
-        or not isinstance(checks, dict)
-        or set(checks) != _STAGING_LATEX_QUALIFICATION_CHECKS
-        or payload.get("schema_version") != 1
-        or payload.get("environment") != "staging"
-        or payload.get("compiler_image") != image
-        or type(payload.get("passed")) is not int
-        or type(payload.get("total")) is not int
-        or payload["passed"] != payload["total"]
-        or payload["total"] < len(_STAGING_LATEX_QUALIFICATION_CHECKS)
-        or any(checks[name] is not True for name in _STAGING_LATEX_QUALIFICATION_CHECKS)
-    ):
-        raise RuntimeError("private paper qualification evidence is incomplete")
-
-
-def validate_private_paper_runtime(settings: Settings) -> None:
-    """Fail closed unless the private per-job paper path has all staging gates."""
-    user_paper_flags = (
-        settings.chat_latex_paper_enabled,
-        settings.chat_latex_compiler_jobs_enabled,
-    )
-    any_private_paper_flag = any(user_paper_flags) or (
-        settings.chat_latex_compiler_qualification_mode
-    )
-    if not any_private_paper_flag:
-        if settings.environment == "staging" and settings.chat_posterly_enabled:
-            raise RuntimeError("staging Posterly must remain disabled")
-        return
-    if settings.environment != "staging":
-        raise RuntimeError("private paper runtime is staging-only")
-    if settings.chat_posterly_enabled:
+def validate_staging_posterly_disabled(settings: Settings) -> None:
+    """Staging never runs Posterly."""
+    if settings.environment == "staging" and settings.chat_posterly_enabled:
         raise RuntimeError("staging Posterly must remain disabled")
-    if any(user_paper_flags) and settings.chat_artifact_shared_preview_enabled:
-        raise RuntimeError("private paper runtime shared previews must remain disabled")
-    if (
-        settings.chat_artifact_storage_backend != "hf_bucket"
-        or settings.chat_artifact_hf_bucket_id != OPERATOR.chat_artifact_bucket
-    ):
-        raise RuntimeError("private paper runtime requires the private bucket")
-    image = _validate_private_paper_compiler_settings(settings)
-    if settings.chat_latex_compiler_qualification_mode:
-        if any(user_paper_flags):
-            raise RuntimeError(
-                "private paper qualification must keep user features disabled"
-            )
-        return
-    if not all(user_paper_flags):
-        raise RuntimeError("private paper runtime flags must be coherent")
-    _validate_private_paper_qualification_evidence(image=image)
 
 
 def validate_chat_capacity_and_spend_policy(settings: Settings) -> None:
@@ -429,12 +283,10 @@ def validate_external_pi_migration_policy(settings: Settings) -> ChatRuntimeProf
         (
             settings.chat_remote_workspace_tools_enabled,
             settings.chat_lazy_workspace_enabled,
-            settings.chat_durable_turn_dispatch_enabled,
         )
     ):
         raise RuntimeError(
-            "external Pi admission requires remote workspace tools, lazy workspaces, "
-            "and durable turn dispatch"
+            "external Pi admission requires remote workspace tools and lazy workspaces"
         )
     if settings.chat_external_pi_admission_enabled and not all(
         (
@@ -451,11 +303,6 @@ def validate_external_pi_migration_policy(settings: Settings) -> ChatRuntimeProf
             require_ordinary_research_mode(
                 poster_mode=(
                     settings.chat_artifacts_enabled and settings.chat_posterly_enabled
-                ),
-                paper_artifacts_enabled=(
-                    settings.chat_artifacts_enabled
-                    and settings.chat_latex_paper_enabled
-                    and settings.chat_latex_compiler_jobs_enabled
                 ),
             )
         except UnsupportedChatMode as error:
@@ -480,7 +327,7 @@ def validate_runtime(settings: Settings) -> dict[str, bool]:
     validate_runtime_storage(settings)
     validate_codex_jobs_configuration(settings)
     validate_environment_policy(settings)
-    validate_private_paper_runtime(settings)
+    validate_staging_posterly_disabled(settings)
     profile = validate_external_pi_migration_policy(settings)
     validate_chat_configuration = validate_chat_runtime_descriptor(settings)
     if validate_chat_configuration:

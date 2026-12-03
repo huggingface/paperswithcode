@@ -13,7 +13,8 @@ from sqlalchemy import func, select
 from backend.config import Settings, get_settings
 from backend.database.connection import db_manager
 from backend.models.database import ChatSandboxCircuitEvent, ChatSandboxComputeInterval
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
+from backend.utils.time import as_utc
 
 
 def operator_identity(settings: Settings) -> str:
@@ -238,8 +239,7 @@ def main() -> None:
                 or sweep.event_type != "kill_sweep_complete"
                 or (
                     state.tripped_at is not None
-                    and ChatSandboxSpendService._aware(sweep.created_at)
-                    < ChatSandboxSpendService._aware(state.tripped_at)
+                    and as_utc(sweep.created_at) < as_utc(state.tripped_at)
                 )
             ):
                 failure = "a post-trip completed orphan sweep is required"

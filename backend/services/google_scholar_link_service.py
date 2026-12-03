@@ -160,19 +160,31 @@ def _fetch_wikidata_shard(client: httpx.Client, first_char: str, attempts: int) 
             },
             timeout=120,
         )
-        if response.status_code != 429 and response.status_code < 500:
+        complete = response.is_success and _is_complete_tsv(response.text)
+        if complete or (
+            response.status_code != 429
+            and response.status_code < 500
+            and not response.is_success
+        ):
             break
         if attempt + 1 < attempts:
             wait = 30 * 2**attempt
             logger.warning(
-                "Wikidata HTTP %d for shard %r; retrying in %d s",
+                "Wikidata HTTP %d for shard %r (complete=%s); retrying in %d s",
                 response.status_code,
                 first_char,
+                complete,
                 wait,
             )
             time.sleep(wait)
     response.raise_for_status()
+    if not _is_complete_tsv(response.text):
+        raise ValueError(f"Wikidata returned a truncated TSV for shard {first_char!r}")
     return response.text
+
+
+def _is_complete_tsv(tsv: str) -> bool:
+    return all(line.count("\t") == 4 for line in tsv.splitlines() if line)
 
 
 def parse_wikidata_tsv(tsv: str) -> list[WikidataPerson]:
@@ -214,6 +226,10 @@ def candidate_people(
             if any(names_compatible(pwc_name, n) for n in person.names):
                 seen[(person.qid, person.scholar_id)] = person
     return list(seen.values())
+
+
+class SemanticScholarThrottled(Exception):
+    """Semantic Scholar kept answering 429 through every backoff attempt."""
 
 
 class SemanticScholarBatch:
@@ -263,8 +279,9 @@ class SemanticScholarBatch:
             wait = min(120, 10 * 2**attempt)
             logger.warning("Semantic Scholar 429; retrying in %d s", wait)
             time.sleep(wait)
-        response.raise_for_status()
-        return []
+        raise SemanticScholarThrottled(
+            f"Semantic Scholar still throttled after {attempt + 1} attempts"
+        )
 
 
 def s2_slot(pwc_name: str, paper: AuthorPaper, slots: list[dict]) -> dict | None:

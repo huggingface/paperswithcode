@@ -22,7 +22,7 @@ import json
 from pathlib import Path
 
 from backend.database.connection import get_database_session
-from backend.services.pending_edit_service import (
+from backend.services.pending_edits.service import (
     RECORD_ONLY_EDIT_TYPES,
     PendingEditService,
 )

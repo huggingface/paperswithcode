@@ -72,7 +72,7 @@ class CatalogMutationService:
         version_snapshot: Callable[[], Any] | None = None,
         rollback_of_event_id: uuid.UUID | None = None,
     ) -> tuple[Any, CatalogMutationEvent, bool]:
-        from backend.services.paper_edit_access import PaperEditAccess
+        from backend.services.papers.edit_access import PaperEditAccess
         from backend.models.database import Evaluation
 
         paper_id = None

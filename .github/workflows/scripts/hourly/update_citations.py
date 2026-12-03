@@ -37,7 +37,9 @@ from dataclasses import dataclass
 
 from scripts.utils.cron_helpers import DatabaseCronJob
 from backend.config import get_settings
-from backend.services.paper_service import PaperService
+from backend.services.papers.citation_refresh import (
+    PaperCitationRefreshService,
+)
 from backend.database.connection import get_database_session
 from backend.utils.exceptions import DatabaseError
 
@@ -62,9 +64,9 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
         super().__init__(job_name="update_citations_hourly", log_level="INFO")
         self.settings = get_settings()
 
-        # Initialize paper service - get the actual session from the generator
+        # Take the actual session from the generator
         self.db_session = next(get_database_session())
-        self.paper_service = PaperService(self.db_session)
+        self.citations = PaperCitationRefreshService(self.db_session)
 
         # Semantic Scholar API configuration
         # Each key has its own Semantic Scholar rate limit, so requests rotate
@@ -212,29 +214,23 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
 
     def get_papers_count(self) -> int:
         """Get count of papers that need citation updates."""
-        count = self.paper_service.get_papers_needing_citation_update_count(
-            self.update_threshold_days
-        )
+        count = self.citations.count_pending(self.update_threshold_days)
         self.stats["papers_found"] = count
         return count
 
     def steady_papers_per_run(self) -> int:
         """Return the hourly share that refreshes every paper once per cycle."""
-        refreshable = self.paper_service.get_citation_refreshable_count()
+        refreshable = self.citations.count_refreshable()
         cycle_hours = self.update_threshold_days * 24
         return math.ceil(refreshable * self.steady_rate_headroom / cycle_hours)
 
     def get_early_refresh_chunk(self, limit: int) -> List[Dict]:
         """Get not-yet-due papers that were refreshed longest ago."""
-        return self.paper_service.get_papers_for_early_citation_refresh(
-            limit, self.update_threshold_days
-        )
+        return self.citations.refresh_ahead_chunk(limit, self.update_threshold_days)
 
     def get_papers_chunk(self, offset: int, limit: int) -> List[Dict]:
         """Get a chunk of papers that need citation updates."""
-        return self.paper_service.get_papers_needing_citation_update_chunk(
-            offset, limit, self.update_threshold_days
-        )
+        return self.citations.pending_chunk(offset, limit, self.update_threshold_days)
 
     async def process_papers_in_streaming_chunks(self, total_papers_to_process: int):
         """Process a stable bounded selection in memory-efficient chunks."""
@@ -556,9 +552,7 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
             for result in results
         ]
         try:
-            update_stats = self.paper_service.update_citation_counts_batch(
-                citation_updates
-            )
+            update_stats = self.citations.update_batch(citation_updates)
         except DatabaseError as error:
             # Rate-limit waits leave the session idle long enough for the
             # server to drop it. The service has already rolled back, so the
@@ -567,9 +561,7 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
                 "Citation batch write failed (%s); retrying once on a fresh connection",
                 error,
             )
-            update_stats = self.paper_service.update_citation_counts_batch(
-                citation_updates
-            )
+            update_stats = self.citations.update_batch(citation_updates)
         self.stats["citations_updated"] += update_stats["updated"]
         self.logger.debug(
             f"Updated {update_stats['updated']} papers with citations, "
@@ -613,7 +605,7 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
     def log_citation_statistics_brief(self):
         """Log brief citation statistics for hourly jobs."""
         try:
-            stats = self.paper_service.get_citation_statistics()
+            stats = self.citations.statistics()
 
             self.logger.info(
                 f"  - Overall progress: {stats['processed_percentage']:.1f}% "

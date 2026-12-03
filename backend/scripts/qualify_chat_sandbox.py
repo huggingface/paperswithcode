@@ -24,7 +24,7 @@ from modal.exception import ConflictError, NotFoundError
 from modal.stream_type import StreamType
 
 from backend.config import Settings
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     WorkspaceSnapshotProvider,
     create_isolated_sandbox,
 )

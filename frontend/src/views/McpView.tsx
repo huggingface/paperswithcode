@@ -1,3 +1,4 @@
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, Copy, ExternalLink, Github } from "lucide-react";
@@ -99,15 +100,9 @@ const CLIENTS: ReadonlyArray<{
 ];
 
 const CopyControl = ({ value, label }: { value: string; label: string }) => {
-  const [copied, setCopied] = React.useState(false);
-  const copy = async () => {
-    if (!navigator.clipboard?.writeText) return;
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1_500);
-  };
+  const { copied, copy } = useCopyToClipboard(1_500);
   return (
-    <button className="action-btn mcp-copy" type="button" onClick={() => void copy()} aria-label={label}>
+    <button className="action-btn mcp-copy" type="button" onClick={() => void copy(value)} aria-label={label}>
       {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
       {copied ? "Copied" : "Copy"}
     </button>
@@ -275,7 +270,7 @@ const McpView: React.FC = () => {
           </p>
           <nav className="mcp-links" aria-label="MCP documentation links">
             <a href="https://github.com/huggingface/pwc-cli" target="_blank" rel="noreferrer">CLI repository <ExternalLink size={13} /></a>
-            <a href="https://modelcontextprotocol.io/docs/2026-07-28/learn/server-concepts" target="_blank" rel="noreferrer">MCP specification <ExternalLink size={13} /></a>
+            <a href="https://modelcontextprotocol.io/specification/2025-11-25" target="_blank" rel="noreferrer">MCP specification <ExternalLink size={13} /></a>
             <a href="/docs" target="_blank" rel="noreferrer">Public API <ExternalLink size={13} /></a>
             <a href="/mcp/schema" target="_blank" rel="noreferrer">MCP tool schema <ExternalLink size={13} /></a>
             <a href="/llms.txt" target="_blank" rel="noreferrer">llms.txt <ExternalLink size={13} /></a>

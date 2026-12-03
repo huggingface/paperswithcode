@@ -278,7 +278,7 @@ class SemanticScholarService:
             )
             return updated_count
 
-        except Exception as e:
+        except SQLAlchemyError as e:
             logger.error(f"Error in batch citation update: {str(e)}")
             raise DatabaseError(f"Error updating citation counts: {str(e)}")
 

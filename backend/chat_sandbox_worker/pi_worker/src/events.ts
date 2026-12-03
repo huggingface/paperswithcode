@@ -1,18 +1,12 @@
 import { chatToolName } from "./mcp.js";
 import { type AssistantMessage, isContextOverflow } from "@earendil-works/pi-ai/compat";
 import { serializeExcalidrawElements } from "./mcp_app_registry.js";
-import { parsePwcPaperCommand, type PaperReceiptOperation } from "./paper_command.js";
 
 export type PwCEvent = Record<string, unknown> & { type: string };
 
 type UnknownRecord = Record<string, unknown>;
 const ARTIFACT_PREFIX = "@@PWC_ARTIFACT@@";
-const PAPER_PREFIX = "@@PWC_PAPER@@";
 const MAX_TOOL_ARGUMENT_BYTES = 64 * 1024;
-
-function isPaperOperation(value: unknown): value is "create" | "begin-edit" | "draft" | "repair" {
-  return value === "create" || value === "begin-edit" || value === "draft" || value === "repair";
-}
 
 function record(value: unknown): UnknownRecord {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -58,21 +52,6 @@ function artifactEvents(content: string): PwCEvent[] {
   }
 }
 
-function paperEvents(content: string): PwCEvent[] {
-  const line = content.split(/\r?\n/u).find((item) => item.startsWith(PAPER_PREFIX));
-  if (!line || Buffer.byteLength(line) > 16_384) return [];
-  try {
-    const value = record(JSON.parse(line.slice(PAPER_PREFIX.length)));
-    if (!isPaperOperation(value.operation)) return [];
-    if (typeof value.activated !== "boolean") return [];
-    const descriptor = record(value.paper);
-    if (typeof descriptor.artifact_id !== "string" || typeof descriptor.title !== "string") return [];
-    return [{ type: "paper_artifact", operation: value.operation, activated: value.activated, descriptor }];
-  } catch {
-    return [];
-  }
-}
-
 export function reasoningIsVisible(value: string | undefined): boolean {
   return value === "true";
 }
@@ -93,7 +72,6 @@ export class PiEventAdapter {
   private nextPublicContentIndex = 0;
   private readonly providerToolIds = new Map<string, string>();
   private readonly argumentBytes = new Map<string, number>();
-  private readonly paperCommandIds = new Map<string, PaperReceiptOperation>();
 
   constructor(
     private readonly showReasoning: boolean,
@@ -250,10 +228,6 @@ export class PiEventAdapter {
       if (!id) return [];
       const args = record(event.args);
       const name = String(event.toolName ?? "");
-      const paperCommand = name === "bash" && typeof args.command === "string"
-        ? parsePwcPaperCommand(args.command)
-        : undefined;
-      if (paperCommand?.receiptOperation) this.paperCommandIds.set(id, paperCommand.receiptOperation);
       if (name === "create_view") {
         if (this.toolIds.has(id)) return [];
         const elements = excalidrawElements(args);
@@ -295,8 +269,6 @@ export class PiEventAdapter {
       const id = this.providerToolIds.get(providerId) || providerId;
       if (!this.toolIds.has(id) || this.resultIds.has(id)) return [];
       this.resultIds.add(id);
-      const receiptOperation = this.paperCommandIds.get(id);
-      this.paperCommandIds.delete(id);
       const startedAt = this.toolStartedAt.get(id);
       this.toolStartedAt.delete(id);
       const toolName = this.toolNames.get(id);
@@ -329,9 +301,6 @@ export class PiEventAdapter {
           metadata: { output_truncated: publicContentTruncated },
         },
         ...artifactEvents(content),
-        ...(receiptOperation && !event.isError
-          ? paperEvents(content).filter((paperEvent) => paperEvent.operation === receiptOperation)
-          : []),
       ];
     }
     if (type === "message_end") {

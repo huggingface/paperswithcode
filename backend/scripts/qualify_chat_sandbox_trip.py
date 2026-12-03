@@ -33,11 +33,11 @@ from backend.scripts.qualify_chat_sandbox import (
     settings_for_release,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
-from backend.services.chat_sandbox_service import (
+from backend.services.chat_sandbox.service import (
     SandboxSessionManager,
     create_isolated_sandbox,
 )
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 
 CONFIRMATION = "QUALIFY_STAGING_CHAT_TRIP"
 ACTIVE_LEASE_STATES = ("starting", "ready", "busy", "idle", "terminating")

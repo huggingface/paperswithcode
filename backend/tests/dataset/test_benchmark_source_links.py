@@ -15,7 +15,7 @@ from backend.models.database import (
     Paper as DBPaper,
 )
 from backend.services.dataset_service import DatasetService
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 
 
 @compiles(ARRAY, "sqlite")

@@ -26,17 +26,21 @@ from backend.scripts.generate_missing_paper_markdown import (
     validate_canonical_markdown,
 )
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.codex_add_evals_service import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
-    CodexPaperJobService,
-    codex_paper_job_service,
+    PI_SHADOW_TRIGGER,
     deferred_workflows_for_release,
     operator_retryable,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.runner import daily_runner_outcomes
+from backend.services.papers.curation_jobs import (
+    CodexPaperJobService,
+    codex_paper_job_service,
+)
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_priority_service import (
+from backend.services.curation.priority import (
     DAILY_PRIORITY,
     X_TRENDING_PRIORITY,
     has_pending_daily_papers,
@@ -46,6 +50,10 @@ from backend.services.curation_priority_service import (
 )
 from backend.services.external_page_markdown_service import web_markdown_pending
 from backend.services.hf_bucket_filesystem import BucketFileSystem
+from backend.services.curation.scheduler_pause import (
+    clear_scheduler_pause,
+    pause_scheduler,
+)
 from backend.utils.hf_daily_papers import fetch_hf_daily_papers
 from backend.utils.urls import get_paper_route_identifier
 from jobs.curation_failure_codes import AWAITING_MARKDOWN
@@ -246,18 +254,14 @@ class HFDailyCurationService:
         state.dispatch_enabled = enabled
         if enabled:
             acknowledged_at = datetime.now(UTC)
-            state.paused_at = None
-            state.pause_reason = None
-            state.pause_condition = None
+            clear_scheduler_pause(state)
             state.acknowledged_at = acknowledged_at
             state.first_enabled_at = state.first_enabled_at or acknowledged_at
             state.consecutive_trace_failures = 0
             state.consecutive_apply_failures = 0
             logger.warning("paper curation dispatch resumed")
         else:
-            state.paused_at = datetime.now(UTC)
-            state.pause_reason = reason or "disabled by operator"
-            state.pause_condition = "operator"
+            pause_scheduler(state, "operator", reason or "disabled by operator")
             logger.error("paper curation dispatch paused condition=operator")
         self.db.commit()
         if enabled:
@@ -359,6 +363,14 @@ class HFDailyCurationService:
             applied_at=None,
             trace_status="disabled",
             url_candidates=row.url_candidates,
+            candidate_id=None,
+            context_snapshot=None,
+            parent_workflow_id=None,
+            policy_version=None,
+            release_signal_id=None,
+            retry_of_id=None,
+            thumbnail_requested_at=None,
+            validation_summary=None,
         )
         accepted_gaps, rejected_gaps = BenchmarkGapService(self.db).validate(
             body.benchmark_gaps,
@@ -399,7 +411,7 @@ class HFDailyCurationService:
             self.db.query(func.min(PaperCurationJob.created_at))
             .filter(
                 PaperCurationJob.trigger != "admin",
-                PaperCurationJob.runner == "codex",
+                PaperCurationJob.trigger != PI_SHADOW_TRIGGER,
                 PaperCurationJob.status == "queued",
             )
             .scalar()
@@ -434,6 +446,10 @@ class HFDailyCurationService:
                 "canary_limit": self.settings.codex_curation_canary_limit,
             },
             "pi_shadow": self._pi_shadow_status(),
+            "enrich_runner": self.settings.curation_enrich_runner,
+            "daily_runner_outcomes_last_7_days": daily_runner_outcomes(
+                self.db, datetime.now(UTC) - timedelta(days=7)
+            ),
         }
 
     def _pi_shadow_status(self) -> dict:
@@ -444,6 +460,7 @@ class HFDailyCurationService:
             return (
                 self.db.query(func.count(PaperCurationJob.id))
                 .filter(
+                    PaperCurationJob.trigger == PI_SHADOW_TRIGGER,
                     PaperCurationJob.runner == "pi",
                     PaperCurationJob.created_at >= since,
                     *criteria,
@@ -462,6 +479,10 @@ class HFDailyCurationService:
             "completed_last_7_days": count(PaperCurationJob.status == "completed"),
             "failed_last_7_days": count(PaperCurationJob.status == "failed"),
             "pairs_compared_last_7_days": count(PaperCurationJob.pair_diff.isnot(None)),
+            "pairs_unjudged_last_7_days": count(
+                PaperCurationJob.pair_diff.isnot(None),
+                PaperCurationJob.pair_judgment.is_(None),
+            ),
         }
 
     def _enqueue_workflow(

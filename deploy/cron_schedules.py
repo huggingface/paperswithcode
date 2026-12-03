@@ -2,7 +2,9 @@
 """Host timer schedule table for production pwc-cron jobs.
 
 This table is the single source of truth for the generated systemd units in
-deploy/systemd/cron/.  Schedules preserve the minute offsets previously used
+deploy/systemd/cron/ and for the admin dashboard's schedule policies and unit
+pairs, which backend/services/cron/registry.py derives from it.  Keep this
+module stdlib-only: the installed pwc-cron tooling cannot import the backend.  Schedules preserve the minute offsets previously used
 by the GitHub Actions ``schedule:`` triggers so that load stays staggered and
 producer chains keep their relative ordering.  Regenerate the units with
 ``python deploy/generate_cron_units.py`` after editing this table.
@@ -136,6 +138,15 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Enqueue Hugging Face daily paper curation hourly",
         after=("pwc-cron-import-hf-daily-papers",),
     ),
+    # Runs after the 04:45 external-missing preload lane has tried every
+    # paper automatically; the service caps jobs per 24 hours.
+    TimerSpec(
+        job="enqueue_hf_daily_paper_curation",
+        unit_name="pwc-cron-queue-thumbnail-artwork",
+        on_calendar=("*-*-* 07:05:00",),
+        description="Queue external papers without a thumbnail to an artwork agent daily",
+        args=("--queue-thumbnail-artwork",),
+    ),
     TimerSpec(
         job="enqueue_hf_trending_model_curation",
         on_calendar=("*-*-* *:42:00",),
@@ -157,6 +168,11 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Research AI conference deadlines off-box weekly",
     ),
     TimerSpec(
+        job="merge_duplicate_authors",
+        on_calendar=("*-*-* 06:05:00",),
+        description="Merge duplicate author rows that provably name one person daily",
+    ),
+    TimerSpec(
         job="link_google_scholar_profiles",
         on_calendar=("Wed *-*-* 05:20:00",),
         description="Link authors to Scholar profiles confirmed by their papers weekly",
@@ -165,11 +181,6 @@ TIMERS: tuple[TimerSpec, ...] = (
         job="refresh_conference_deadlines",
         on_calendar=("*-*-* 07:40:00", "*-*-* 19:40:00"),
         description="Collect deadline research and check imminent deadlines daily",
-    ),
-    TimerSpec(
-        job="discover_x_threads",
-        on_calendar=("*-*-* 08,20:22:00",),
-        description="Discover author X threads for trending papers twice daily",
     ),
     TimerSpec(
         job="refresh_x_post_likes",
@@ -276,6 +287,11 @@ TIMERS: tuple[TimerSpec, ...] = (
         job="sync_sle",
         on_calendar=("*-*-* *:41:00",),
         description="Sync Science's Last Exam leaderboards hourly",
+    ),
+    TimerSpec(
+        job="sync_hfe",
+        on_calendar=("*-*-* *:57:00",),
+        description="Sync HFE leaderboard from Kaggle hourly",
     ),
     TimerSpec(
         job="sync_rsi_exam",
@@ -474,7 +490,7 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Link papers by task keywords weekly",
         after=("pwc-cron-link-methods-by-references",),
     ),
-    # Thumbnail preload lanes (five schedules with distinct arguments).  Each
+    # Thumbnail preload lanes (six schedules with distinct arguments).  Each
     # --priority lane has its own launcher lock, so a long lane no longer
     # silently skips the others.  --max-runtime-seconds keeps every lane well
     # inside the 2h launcher timeout; missing-only lanes resume a backlog on
@@ -504,6 +520,25 @@ TIMERS: tuple[TimerSpec, ...] = (
             "--max-runtime-seconds",
             "6000",
         ),
+    ),
+    # Papers lifted onto the homepage between visible sweeps, such as the
+    # daily X-trending import, get a thumbnail right after the hourly rescore.
+    TimerSpec(
+        job="preload_thumbnails",
+        unit_name="pwc-cron-preload-thumbnails-trending",
+        on_calendar=("*-*-* *:50:00",),
+        description="Preload missing thumbnails for the top trending papers hourly",
+        args=(
+            "--priority",
+            "trending",
+            "--limit",
+            "50",
+            "--missing-only",
+            "--trust-local-cache",
+            "--max-runtime-seconds",
+            "1800",
+        ),
+        after=("pwc-cron-calculate-paper-trending-scores",),
     ),
     TimerSpec(
         job="preload_thumbnails",

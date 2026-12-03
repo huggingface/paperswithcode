@@ -1,3 +1,5 @@
+import { withSearchParams } from "@/lib/searchParams";
+import { taskPath } from "@/lib/routes";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -61,21 +63,15 @@ const PapersListView: React.FC = () => {
   // Mirror debounced text into the URL so the search is bookmarkable.
   useEffect(() => {
     if (debouncedSearch === urlSearch) return;
-    const next = new URLSearchParams(searchParams);
-    if (debouncedSearch) next.set("search", debouncedSearch);
-    else next.delete("search");
-    setSearchParams(next, { replace: true });
+    setSearchParams(withSearchParams(searchParams, { search: debouncedSearch }), { replace: true });
   }, [debouncedSearch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const requested = searchParams.get("order_by");
-    const next = new URLSearchParams(searchParams);
     if (isSearchMode && !["relevance", "date_published", "citation_count"].includes(requested || "")) {
-      next.set("order_by", "relevance");
-      setSearchParams(next, { replace: true });
+      setSearchParams(withSearchParams(searchParams, { order_by: "relevance" }), { replace: true });
     } else if (!isSearchMode && requested === "relevance") {
-      next.delete("order_by");
-      setSearchParams(next, { replace: true });
+      setSearchParams(withSearchParams(searchParams, { order_by: null }), { replace: true });
     }
   }, [isSearchMode, searchParams, setSearchParams]);
 
@@ -353,7 +349,7 @@ function TopDomainsSidebar() {
         )}
         <div className="sidebar-links">
           {topTasks.data?.map((task) => (
-            <Link key={task.id} to={`/tasks/${task.slug}`} className="sidebar-link">
+            <Link key={task.id} to={taskPath(task)} className="sidebar-link">
               {displayTaskName(task.name, task.slug)}
               {task.paper_count != null && <span className="count">{task.paper_count}</span>}
             </Link>

@@ -3,7 +3,7 @@ Regression tests for `PendingEditService.submit()` no-op detection.
 
 Submissions that match the paper's current state must be rejected with a
 `PendingEditError` so the /submissions admin dashboard isn't cluttered with
-"empty" review cards. See `backend/services/pending_edit_service.py`.
+"empty" review cards. See `backend/services/pending_edits/service.py`.
 """
 
 import argparse
@@ -51,18 +51,18 @@ from backend.models.database import (
     Task as DBTask,
 )
 from backend.routers.pending_edits import _to_response
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.catalog_errors import CatalogConflictError
-from backend.services.curation_autonomy import curation_run_context
-from backend.services.pending_edit_service import (
+from backend.services.curation.autonomy import curation_run_context
+from backend.services.pending_edits.service import (
     PendingEditAlreadyReviewedError,
     PendingEditConflictError,
     PendingEditError,
@@ -70,7 +70,7 @@ from backend.services.pending_edit_service import (
     SubmissionRateLimitError,
     SubmissionSuspendedError,
 )
-from backend.services.pending_edit_payloads import validate_payload
+from backend.services.pending_edits.payloads import validate_payload
 from backend.services.submission_rollback_service import SubmissionRollbackService
 from backend.tests.paper_edits import pending_harness
 
@@ -1021,7 +1021,7 @@ def test_active_submission_limit_is_database_backed(
 ):
     current = Settings(submission_max_active_pending=1)
     monkeypatch.setattr(
-        "backend.services.pending_edit_service.get_settings", lambda: current
+        "backend.services.pending_edits.service.get_settings", lambda: current
     )
     service = PendingEditService(db_session)
     service.submit(

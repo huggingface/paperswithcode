@@ -3,25 +3,23 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import timedelta, UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
-from backend.services.codex_add_evals_service import (
-    CodexPaperJobService,
-)
-from backend.services.codex_curation_callback_service import (
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 
 
 def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
-    from backend.services import codex_add_evals_service
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(codex_add_evals_service, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     rows = [
         SimpleNamespace(
             finished_at=now,
@@ -30,7 +28,7 @@ def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
         )
     ] + [
         SimpleNamespace(
-            finished_at=now - codex_add_evals_service.timedelta(days=offset),
+            finished_at=now - timedelta(days=offset),
             input_tokens=80,
             output_tokens=20,
         )
@@ -50,9 +48,7 @@ def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
 
     snapshot = CodexPaperJobService._scheduled_usage_snapshot(
         Database(),
-        SimpleNamespace(
-            first_enabled_at=now - codex_add_evals_service.timedelta(days=8)
-        ),
+        SimpleNamespace(first_enabled_at=now - timedelta(days=8)),
     )
 
     assert snapshot == {
@@ -65,10 +61,10 @@ def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
 
 
 def test_scheduled_usage_filters_for_completed_jobs(monkeypatch):
-    from backend.services import codex_add_evals_service
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(codex_add_evals_service, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     filters = []
     selected = []
 
@@ -101,13 +97,13 @@ def test_scheduled_usage_filters_for_completed_jobs(monkeypatch):
 def test_scheduled_usage_excludes_zero_days_and_requires_three_positive_days(
     monkeypatch, daily_tokens, mode, median_tokens, threshold
 ):
-    from backend.services import codex_add_evals_service
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
-    monkeypatch.setattr(codex_add_evals_service, "_now", lambda: now)
+    monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
     rows = [
         SimpleNamespace(
-            finished_at=now - codex_add_evals_service.timedelta(days=offset),
+            finished_at=now - timedelta(days=offset),
             input_tokens=tokens,
             output_tokens=0,
         )
@@ -127,9 +123,7 @@ def test_scheduled_usage_excludes_zero_days_and_requires_three_positive_days(
 
     snapshot = CodexPaperJobService._scheduled_usage_snapshot(
         Database(),
-        SimpleNamespace(
-            first_enabled_at=now - codex_add_evals_service.timedelta(days=30)
-        ),
+        SimpleNamespace(first_enabled_at=now - timedelta(days=30)),
     )
 
     assert snapshot == {

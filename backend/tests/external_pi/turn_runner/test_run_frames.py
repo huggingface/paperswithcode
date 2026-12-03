@@ -9,13 +9,13 @@ import pytest
 
 from backend.config import get_settings
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
 )
 from backend.services.chat_session_service import TurnAdmission
@@ -29,13 +29,7 @@ from backend.tests.external_pi.turn_runner.harness import (
 )
 
 
-@pytest.mark.parametrize(
-    ("poster_mode", "paper_artifacts_enabled"),
-    [(True, False), (False, True)],
-)
-def test_external_runner_rejects_authoring_before_any_work(
-    poster_mode, paper_artifacts_enabled
-):
+def test_external_runner_rejects_authoring_before_any_work():
     settings = get_settings().model_copy(deep=True)
     provider = FakeProvider()
     executor = FakeExecutor()
@@ -51,8 +45,7 @@ def test_external_runner_rejects_authoring_before_any_work(
         sdk_project_key=None,
         agent_harness="pi",
         execution_backend="modal_cli",
-        poster_mode=poster_mode,
-        paper_artifacts_enabled=paper_artifacts_enabled,
+        poster_mode=True,
         durable_claim=TurnLeaseClaim(turn_id, "api-1", 4, 9),
     )
 
@@ -80,16 +73,6 @@ def test_external_runner_rejects_authoring_before_any_work(
     assert provider.created == provider.terminated == []
     assert executor.contexts == []
     assert manager.acquired == manager.released == manager.invalidated == []
-
-
-def test_external_run_frame_omits_absent_paper_descriptor():
-    runner = _tool_runner(FakeExecutor(), FakeWorkspaceManager(FakeProvider()))
-    runner.external_worker_claim = ExternalWorkerClaim(
-        "external-pi-1", uuid.uuid4(), 7, "release-a", "external-pi-v1"
-    )
-
-    assert runner.admission.paper_descriptor is None
-    assert "paper_descriptor" not in runner._run_frame()
 
 
 @pytest.mark.parametrize(
@@ -142,8 +125,8 @@ def test_external_run_frame_preserves_exact_durable_turn_fence_as_strings():
 def test_external_run_frame_carries_the_provider_fallback_and_revokes_it(monkeypatch):
     from contextlib import contextmanager
 
-    from backend.services import chat_external_pi_turn_runner as runner_module
-    from backend.services.chat_external_pi_turn_runner import (
+    from backend.services.chat_external_pi import turn_runner as runner_module
+    from backend.services.chat_external_pi.turn_runner import (
         ExternalProviderFallback,
     )
 

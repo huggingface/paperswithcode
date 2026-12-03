@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
-from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -16,9 +16,7 @@ from backend.chat_execution_policy import (
 )
 from backend.chat_gateway_app import (
     CatalogRequest,
-    PaperCommandRequest,
     catalog,
-    paper_command,
 )
 from backend.services.chat_provider_gateway.lifecycle import (
     MAX_POSTER_PROVIDER_TURN_TOKENS,
@@ -30,7 +28,6 @@ from backend.services.chat_provider_gateway.lifecycle import (
 from backend.services.chat_provider_gateway.lifecycle import (
     provider_turn_limits as _provider_turn_limits,
 )
-from backend.models.database import ChatSession
 from backend.services.chat_capability_service import (
     ChatCapabilityService,
 )
@@ -46,11 +43,9 @@ def test_gateway_accepts_configured_output_token_limit_and_rejects_larger():
     assert not _output_tokens_allowed(8_001)
 
 
-def test_gateway_expands_model_budget_only_after_artifact_or_paper_grant():
+def test_gateway_expands_model_budget_only_after_artifact_grant():
     ordinary = SimpleNamespace(scopes=["model", "catalog"])
     artifact = SimpleNamespace(scopes=["model", "catalog", "artifact"])
-    paper_available = SimpleNamespace(scopes=["model", "catalog", "paper"])
-    paper_granted = SimpleNamespace(scopes=["model", "catalog", "paper", "paper_grant"])
 
     assert _provider_turn_limits(ordinary) == (
         MAX_PROVIDER_REQUESTS,
@@ -60,8 +55,6 @@ def test_gateway_expands_model_budget_only_after_artifact_or_paper_grant():
         MAX_POSTER_PROVIDER_REQUESTS,
         MAX_POSTER_PROVIDER_TURN_TOKENS,
     )
-    assert _provider_turn_limits(paper_available) == _provider_turn_limits(ordinary)
-    assert _provider_turn_limits(paper_granted) == _provider_turn_limits(artifact)
     assert MAX_POSTER_PROVIDER_REQUESTS >= 20 + 2
     assert MAX_POSTER_PROVIDER_TURN_TOKENS > MAX_PROVIDER_TURN_TOKENS
 
@@ -137,99 +130,6 @@ def test_gateway_catalog_maps_typed_not_found_errors(monkeypatch):
     assert exc_info.value.detail == "Method 'missing' not found"
 
 
-@pytest.mark.parametrize("operation", ["draft", "repair"])
-def test_gateway_paper_mutation_rejects_same_owner_artifact_from_another_chat(
-    monkeypatch, operation: str
-):
-    session_id = uuid.uuid4()
-    other_artifact_id = uuid.uuid4()
-    current_artifact_id = uuid.uuid4()
-    turn_id = uuid.uuid4()
-    parent_id = uuid.uuid4()
-    calls: list[dict] = []
-
-    class Descriptor:
-        def __init__(self, artifact_id: uuid.UUID):
-            self.artifact_id = artifact_id
-
-        def model_dump(self, **_kwargs):
-            return {"artifact_id": str(self.artifact_id)}
-
-    class DB:
-        def get(self, model, identifier):
-            assert model is ChatSession
-            assert identifier == session_id
-            return SimpleNamespace(
-                active_turn_id=turn_id,
-                primary_paper_id=None,
-                selected_model="gpt-5.6-luna@openai",
-            )
-
-        def rollback(self):
-            pass
-
-        def commit(self):
-            pass
-
-    def unexpected_mutation(**kwargs):
-        calls.append(kwargs)
-        if operation == "draft":
-            return Descriptor(other_artifact_id)
-        return SimpleNamespace(
-            descriptor=Descriptor(other_artifact_id), repaired=False, exhausted=False
-        )
-
-    paper_service = SimpleNamespace(
-        get_descriptor=lambda owner_id, requested_session_id: (
-            Descriptor(current_artifact_id)
-            if owner_id == "same-owner" and requested_session_id == session_id
-            else None
-        ),
-        save_ai_version=unexpected_mutation,
-        repair_failed_version=unexpected_mutation,
-    )
-    capability = SimpleNamespace(
-        chat_session_id=session_id,
-        turn_id=turn_id,
-        scopes=["paper"],
-        expires_at=datetime.now(UTC),
-    )
-    monkeypatch.setattr(
-        "backend.chat_gateway_app._scope", lambda *_args, **_kwargs: capability
-    )
-    monkeypatch.setattr(
-        "backend.chat_gateway_app._capability_owner",
-        lambda *_args, **_kwargs: "same-owner",
-    )
-    monkeypatch.setattr(
-        "backend.chat_gateway_app.LatexPaperService", lambda *_args: paper_service
-    )
-
-    with pytest.raises(HTTPException) as exc_info:
-        paper_command(
-            PaperCommandRequest(
-                operation=operation,
-                artifact_id=other_artifact_id,
-                expected_parent_version_id=parent_id,
-            ),
-            authorization="Bearer capability",
-            x_pwc_session=str(session_id),
-            x_pwc_turn=str(turn_id),
-            turn_fence=None,
-            db=DB(),
-            settings=SimpleNamespace(
-                chat_artifacts_enabled=True,
-                chat_latex_paper_enabled=True,
-                chat_latex_compiler_jobs_enabled=True,
-                chat_latex_paper_timeout_seconds=600,
-            ),
-        )
-
-    assert exc_info.value.status_code == 409
-    assert exc_info.value.detail["code"] == "paper_missing"
-    assert calls == []
-
-
 def test_gateway_paper_read_uses_bounded_diskless_reader(monkeypatch):
     calls = []
 
@@ -265,7 +165,8 @@ def test_gateway_paper_list_forwards_every_advertised_catalog_filter(monkeypatch
         def __init__(self, db):
             assert db == "db"
 
-        def get_papers(self, **options):
+        def get_papers(self, query):
+            options = dataclasses.asdict(query)
             calls.append(options)
             return {"count": 0, "results": [], "applied_filters": options}
 
@@ -312,7 +213,9 @@ def test_gateway_search_forwards_the_publication_date_range(monkeypatch):
             calls.append((args, options))
             return {"results": []}
 
-    monkeypatch.setattr("backend.services.chat_gateway_service.PaperService", Service)
+    monkeypatch.setattr(
+        "backend.services.chat_gateway_service.PaperRetrievalService", Service
+    )
 
     ChatGatewayService("db", SimpleNamespace()).catalog(
         "search",
@@ -644,3 +547,34 @@ def test_gateway_meters_every_semantic_scholar_search_as_a_search(
     )
 
     assert metered == [metered_as]
+
+
+def test_gateway_paper_trending_builds_the_trending_list_query(monkeypatch):
+    from backend.services.papers.list_query import PaperListQuery
+
+    calls = []
+
+    class Service:
+        def __init__(self, db):
+            assert db == "db"
+
+        def get_papers(self, query):
+            calls.append(query)
+            return {"count": 0, "results": []}
+
+    monkeypatch.setattr("backend.services.chat_gateway_service.PaperService", Service)
+
+    ChatGatewayService("db", SimpleNamespace()).catalog(
+        "paper_trending", {"limit": 500}
+    )
+
+    assert calls == [
+        PaperListQuery(
+            page=1,
+            page_size=100,
+            latest_only=True,
+            order_by="trending",
+            order_dir="desc",
+            time_window="all_time",
+        )
+    ]

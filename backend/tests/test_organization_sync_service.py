@@ -2,6 +2,7 @@
 
 import asyncio
 
+import httpx
 import pytest
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -12,6 +13,7 @@ from backend.models.database import Base, Organization, Paper, PaperOrganization
 from backend.services.organization_sync_service import link_daily_paper_organizations
 from backend.services.hf_organization_service import (
     HFOrganizationData,
+    HFOrganizationError,
     HFOrganizationPaper,
 )
 from backend.services.organization_sync_service import OrganizationSyncService
@@ -205,3 +207,49 @@ def test_featured_sync_combines_hf_alias_papers():
         "MetaSuperintelligenceLab",
         "meta-models",
     ]
+
+
+def _sync_with_logo_failure(error):
+    session = _session()
+
+    class LogoFailingHFClient:
+        def fetch(self, hf_slug):
+            return HFOrganizationData(
+                hf_slug=hf_slug,
+                name="Lab",
+                logo_url="https://cdn-avatars.huggingface.co/lab.png",
+                website_url=None,
+                upstream_paper_count=1,
+                papers=(HFOrganizationPaper("2501.00001", "Paper"),),
+            )
+
+        def fetch_logo(self, _url):
+            raise error
+
+    service = OrganizationSyncService(session, hf_client=LogoFailingHFClient())
+    return session, service
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        HFOrganizationError("Organization logo is empty"),
+        httpx.ConnectError("down"),
+        ValueError("Unsupported organization logo image"),
+    ],
+)
+def test_logo_fetch_failure_keeps_syncing_the_organization(error):
+    session, service = _sync_with_logo_failure(error)
+
+    stats = asyncio.run(service.sync_hf_slug("some-lab"))
+
+    organization = session.query(Organization).one()
+    assert organization.logo_data is None
+    assert stats.linked == 1
+
+
+def test_logo_fetch_bugs_propagate():
+    _, service = _sync_with_logo_failure(TypeError("bug"))
+
+    with pytest.raises(TypeError):
+        asyncio.run(service.sync_hf_slug("some-lab"))

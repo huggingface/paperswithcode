@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.services.paper_service import PaperNotFoundError, PaperService
+from backend.services.papers.service import PaperNotFoundError, PaperService
 from backend.utils.urls import parse_arxiv_url
 
 _PAPER_LINK = re.compile(

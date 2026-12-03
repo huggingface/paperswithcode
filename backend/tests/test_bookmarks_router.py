@@ -11,7 +11,7 @@ from backend.models.database import UserBookmark
 from backend.routers import bookmarks
 from backend.services import bookmark_service
 from backend.services.bookmark_service import BookmarkRefListing, BookmarkService
-from backend.services.paper_bucket_service import PaperBucketError
+from backend.services.papers.bucket import PaperBucketError
 from backend.services.saved_papers_bucket_service import SavedPaperRef
 
 
@@ -272,7 +272,7 @@ def test_bookmark_groups_preserve_first_seen_order_and_use_card_hydration(monkey
                 for paper in db_papers
             ]
 
-    monkeypatch.setattr(bookmark_service, "PaperService", HydratingPaperService)
+    monkeypatch.setattr(bookmark_service, "PaperPresenter", HydratingPaperService)
 
     response = bookmarks.get_my_bookmarks(
         _request(),

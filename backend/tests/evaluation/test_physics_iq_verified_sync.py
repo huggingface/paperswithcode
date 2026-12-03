@@ -27,11 +27,11 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services.live_leaderboard_sync import (
+from backend.services.leaderboard_sync.engine import (
     LiveLeaderboardSyncService,
     LiveSyncStats,
 )
-from backend.services.physics_iq_verified_sync_service import (
+from backend.services.leaderboard_sync.physics_iq_verified import (
     BOARDS,
     METRIC_BY_TRACK,
     MODEL_IDENTITIES,

@@ -14,7 +14,7 @@ Code: `backend/services/repository_service.py::RepositoryService._associate_repo
 
 In production the API and the CRON jobs run as different users under the same runtime-data root, and a cache directory created by one can be readable but not writable by the other. The API process therefore points HF_HOME and HF_XET_CACHE at <PWC_RUNTIME_DATA_DIR>/hf-app-cache, separate from the CRON-owned cache, so request-path Hub and Xet writes never fail on permissions.
 
-Code: `backend/services/paper_bucket_service.py::_configure_hugging_face_cache`
+Code: `backend/services/papers/bucket.py::_configure_hugging_face_cache`
 
 ## ArXiv uniqueness enforced by partial unique indexes
 
@@ -26,7 +26,7 @@ Code: `backend/models/database/papers.py::Paper.__table_args__`
 
 HfApi.copy_files downloads small text files through hf_hub_download but exposes no cache_dir parameter, and deployed service users have no writable home directory. copy_paper_to_bucket binds hf_hub_download to a temporary per-operation cache directory with functools.partial so copies work and leave nothing behind.
 
-Code: `backend/services/paper_bucket_service.py::copy_paper_to_bucket`
+Code: `backend/services/papers/bucket.py::copy_paper_to_bucket`
 
 ## Check the Markdown migration lock before paying for a scrape
 
@@ -38,7 +38,7 @@ Code: `backend/services/external_page_markdown_service.py::_prepare`
 
 huggingface_hub and its compiled Xet dependency read cache configuration from the environment at import time. paper_bucket_service sets HF_HOME and HF_XET_CACHE first and imports httpx and huggingface_hub below that call (with noqa: E402); reordering the imports would silently use the default, possibly unwritable, cache.
 
-Code: `backend/services/paper_bucket_service.py`
+Code: `backend/services/papers/bucket.py`
 
 ## Delete the previous source's Markdown before scraping a new source
 
@@ -172,7 +172,7 @@ Code: `backend/utils/hf_utils.py::classify_hf_artifact_url`
 
 The Hugging Face Spaces catalog has no working other=arxiv: filter, unlike models and datasets. When Spaces are a paper's dominant artifact kind, the summary links to huggingface.co/papers/<arxiv id without version>, which lists linked Spaces, instead of a filtered catalog URL.
 
-Code: `backend/services/paper_service.py::PaperService._build_hf_artifact_summary`
+Code: `backend/services/papers/service.py::PaperService._build_hf_artifact_summary`
 
 ## Space metric refresh never expands downloads
 
@@ -216,4 +216,4 @@ Code: `backend/utils/biorxiv.py::fetch_europepmc_pdf_url`
 
 Hugging Face artifacts for arXiv papers come from the HF CRON's paper_hf_artifacts junction table, while external papers store explicit hf_models/hf_datasets/hf_spaces URL arrays on the paper. Feed-card badges count both, so every has_hf_artifacts filter must accept either source or filters and badges disagree.
 
-Code: `backend/services/paper_implementation_service.py`
+Code: `backend/services/papers/implementations.py`

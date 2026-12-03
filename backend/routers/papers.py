@@ -28,6 +28,14 @@ from sqlalchemy.orm import Session
 from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.routers.paper_date_range import PaperDateRange, get_paper_date_range
+from backend.routers.paper_list_query import (
+    MAX_PAGE,
+    PaperListRequest,
+    cap_next_page,
+    paper_list_request,
+    parse_result_fields,
+    select_result_fields,
+)
 from backend.models.papers import (
     Paper,
     Papers,
@@ -44,18 +52,20 @@ from backend.models.papers import (
     RepositoryTrendingPaper,
     PaperSuggestedQuestionsResponse,
 )
-from backend.services.paper_suggested_questions_service import (
+from backend.services.papers.suggested_questions import (
     get_suggested_questions,
 )
-from backend.services.paper_service import (
+from backend.services.papers.service import (
     AmbiguousAuthorError,
     InvalidAuthorFilterError,
-    MAX_AUTHOR_FILTERS,
     PaperService,
 )
 from backend.services.method_service import MethodService
-from backend.services.paper_reference_service import PaperReferenceService
-from backend.services.x_trending_service import XTrendingService
+from backend.services.papers.citation_refresh import PaperCitationRefreshService
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.references import PaperReferenceService
+from backend.services.papers.trending_rank import with_trending_rank
+from backend.services.x_social.trending import XTrendingService
 from backend.models.x_trending import XTrendingDayInput, XTrendingDayResult
 from backend.models.public_paper_metadata import PublicPaperMetadata
 from backend.services.public_paper_metadata_service import (
@@ -66,7 +76,7 @@ from backend.services.badge_service import (
     render_leaderboard_badge,
     resolve_leaderboard_badge_target,
 )
-from backend.services.paper_ingestion_service import (
+from backend.services.papers.ingestion import (
     PaperIngestionError,
     PaperIngestionService,
 )
@@ -77,8 +87,8 @@ from backend.utils.auth import (
     require_contributor,
     require_user,
 )
-from backend.services.paper_curation_service import PaperCurationService
-from backend.services.paper_submission_service import (
+from backend.services.papers.curation import PaperCurationService
+from backend.services.papers.submissions import (
     PaperSubmissionArxivMetadataError,
     PaperSubmissionCommand,
     PaperSubmissionDatabaseError,
@@ -88,8 +98,8 @@ from backend.services.paper_submission_service import (
     PaperSubmissionService,
     PaperSubmissionValidationError,
 )
-from backend.services.hf_inference_billing_service import decrypt_oauth_credential
-from backend.services.paper_bucket_service import (
+from backend.services.chat_spend.hf_inference_billing import decrypt_oauth_credential
+from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     BUCKET_OAUTH_COOKIE_NAME,
     HubArtifact,
@@ -108,6 +118,7 @@ from backend.utils.urls import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
 
 BADGE_CACHE_HEADERS = {
     "Cache-Control": "no-store, max-age=0",
@@ -322,57 +333,7 @@ def get_paper_leaderboard_badge_link(
     summary="Get papers with pagination and filtering",
 )
 def get_papers(
-    page: int = Query(1, ge=1, le=100, description="Page number (1-based)"),
-    page_size: Optional[int] = Query(
-        None, ge=1, le=500, description="Number of papers per page"
-    ),
-    search: Optional[str] = Query(None, description="Search term for title/abstract"),
-    conference: Optional[str] = Query(None, description="Filter by conference"),
-    task: Optional[str] = Query(
-        None, description="Filter by an exact task name, slug, or ID"
-    ),
-    method: Optional[str] = Query(
-        None, description="Filter by an exact method name, full name, slug, or ID"
-    ),
-    organization: Optional[str] = Query(
-        None, description="Filter by an exact organization name, slug, or ID"
-    ),
-    authors: Optional[List[str]] = Query(
-        None,
-        alias="author",
-        description=(
-            "Repeatable exact author name, numeric author ID, or @HF username"
-        ),
-    ),
-    latest_only: bool = Query(
-        True, description="Whether to only include latest versions of papers"
-    ),
-    order_by: Literal["trending", "date_published", "citation_count"] = Query(
-        "trending", description="Field to order by"
-    ),
-    order_dir: Literal["asc", "desc"] = Query("desc", description="Order direction"),
-    include_resources: bool = Query(
-        False, description="Include repositories and project pages"
-    ),
-    has_code: bool = Query(
-        False, description="Only include papers with a linked GitHub repository"
-    ),
-    has_official_implementation: bool = Query(
-        False,
-        description=(
-            "Only include papers with a catalog-linked official implementation"
-        ),
-    ),
-    has_hf_artifacts: bool = Query(
-        False, description="Only include papers with linked Hugging Face artifacts"
-    ),
-    framework: Optional[str] = Query(
-        None, description="Filter by an exact framework name, slug, or ID"
-    ),
-    repository: Optional[str] = Query(
-        None, description="Filter by GitHub owner/name or repository URL"
-    ),
-    date_range: PaperDateRange = Depends(get_paper_date_range),
+    request: PaperListRequest = Depends(paper_list_request),
     db: Session = Depends(get_database_session),
 ):
     """
@@ -386,39 +347,8 @@ def get_papers(
     - Sorting options
     - Latest version filtering
     """
-    if framework is not None and repository is not None:
-        raise HTTPException(
-            status_code=422,
-            detail="framework and repository are mutually exclusive",
-        )
-    if authors is not None and len(authors) > MAX_AUTHOR_FILTERS:
-        raise HTTPException(
-            status_code=422,
-            detail=f"At most {MAX_AUTHOR_FILTERS} author filters are allowed",
-        )
     try:
-        service = PaperService(db)
-        return service.get_papers(
-            page=page,
-            page_size=page_size,
-            search=search,
-            start_date=date_range.start_date,
-            end_date=date_range.end_date,
-            conference=conference,
-            task=task,
-            method=method,
-            organization=organization,
-            authors=authors,
-            latest_only=latest_only,
-            order_by=order_by,
-            order_dir=order_dir,
-            include_resources=include_resources,
-            has_code=has_code,
-            has_official_implementation=has_official_implementation,
-            has_hf_artifacts=has_hf_artifacts,
-            framework=framework,
-            repository=repository,
-        )
+        response = PaperService(db).get_papers(request.query)
     except AmbiguousAuthorError as error:
         raise HTTPException(
             status_code=409,
@@ -437,6 +367,7 @@ def get_papers(
         ) from error
     except InvalidAuthorFilterError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    return select_result_fields(cap_next_page(response), request.fields)
 
 
 @router.get(
@@ -445,11 +376,26 @@ def get_papers(
     summary="Search latest papers by title, abstract, or ArXiv ID",
 )
 def search_papers(
-    q: str = Query(..., min_length=1, max_length=300, description="Search query"),
-    page: int = Query(1, ge=1, le=100, description="Page number (1-based)"),
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=300,
+        description=(
+            "Search query, matched against titles, abstracts and arXiv IDs. "
+            "To list an author's papers, use the `author` filter on "
+            "`/papers/` instead."
+        ),
+    ),
+    page: int = Query(1, ge=1, le=MAX_PAGE, description="Page number (1-based)"),
     page_size: int = Query(10, ge=1, le=100, description="Papers per page"),
     mode: Optional[Literal["keyword", "semantic", "hybrid"]] = Query(
-        None, description="Override the configured search mode for this request"
+        None,
+        description=(
+            "Optional retrieval mode: keyword (title, abstract and arXiv ID "
+            "matches), semantic (embedding similarity) or hybrid (both rankings "
+            "combined). Omit it to use the site default. semantic and hybrid "
+            "are experimental and fall back to keyword when unavailable."
+        ),
     ),
     has_official_implementation: bool = Query(
         False,
@@ -457,27 +403,47 @@ def search_papers(
             "Only include papers with a catalog-linked official implementation"
         ),
     ),
+    source: Optional[Literal["arxiv", "external"]] = Query(
+        None,
+        description=(
+            "Only include papers from this source: `arxiv` for arXiv papers, "
+            "`external` for non-arXiv entries such as model cards, technical "
+            "reports and blog posts"
+        ),
+    ),
+    fields: Optional[str] = Query(
+        None,
+        max_length=1000,
+        description=(
+            "Comma-separated result fields to return, for example `id,title`. "
+            "Other fields are left out of each result; page metadata is kept. "
+            "Unknown names return 422 with the allowed fields."
+        ),
+    ),
     date_range: PaperDateRange = Depends(get_paper_date_range),
     db: Session = Depends(get_database_session),
 ):
     """
-    Search latest paper versions and return one relevance-ranked page.
+    Search the latest paper versions and return one relevance-ranked page.
 
-    ``PWC_PAPER_SEARCH_MODE`` sets the default to keyword, semantic, or hybrid.
-    The optional ``mode`` parameter provides an explicit per-request override.
-    Keyword search uses weighted PostgreSQL FTS; semantic search uses pgvector;
-    hybrid search fuses both rankings with RRF. Endpoint cold starts, timeouts,
-    and malformed vectors fall back immediately to keyword search.
+    Results stop at page 100 and the response has no `count`; follow
+    `next_page` until it is null.
     """
-    service = PaperService(db)
-    return service.search_papers_page(
-        q,
-        page,
-        page_size,
-        mode=mode,
-        start_date=date_range.start_date,
-        end_date=date_range.end_date,
-        has_official_implementation=has_official_implementation,
+    selected_fields = parse_result_fields(fields, PaperSummary)
+    return select_result_fields(
+        cap_next_page(
+            PaperRetrievalService(db).search_papers_page(
+                q,
+                page,
+                page_size,
+                mode=mode,
+                start_date=date_range.start_date,
+                end_date=date_range.end_date,
+                has_official_implementation=has_official_implementation,
+                source=source,
+            )
+        ),
+        selected_fields,
     )
 
 
@@ -580,7 +546,7 @@ def get_related_papers(
     db: Session = Depends(get_database_session),
 ):
     """Return latest-version recommendations without synchronous model inference."""
-    return PaperService(db).get_related_papers(paper_id, limit)
+    return PaperRetrievalService(db).get_related_papers(paper_id, limit)
 
 
 @router.get("/papers/stats", summary="Get paper statistics")
@@ -654,7 +620,10 @@ def _public_metadata_error_response(error: PublicMetadataError) -> JSONResponse:
         headers["Cache-Control"] = "no-store"
     return JSONResponse(
         status_code=error.status_code,
-        content={"detail": {"code": error.code, "message": error.message}},
+        content={
+            "detail": {"code": error.code, "message": error.message},
+            "code": error.code,
+        },
         headers=headers,
     )
 
@@ -761,28 +730,31 @@ def get_paper_by_id(
     paper_id: str = Path(
         ...,
         description=(
-            "Identifier: ArXiv ID (e.g. '2504.12516') for ArXiv rows, or "
-            "internal database ID (e.g. '12345') for external rows."
+            "arXiv ID (e.g. '2504.12516') or catalog paper ID (e.g. '12345'). "
+            "A version suffix such as 'v5' is ignored: the latest version is "
+            "returned."
         ),
     ),
     include_resources: bool = Query(
-        False, description="Include repositories and project pages"
+        False,
+        description=(
+            "Include repositories, project pages and Hugging Face artifacts. "
+            "Without it those relation fields are null (not requested), not []."
+        ),
     ),
     db: Session = Depends(get_database_session),
 ):
     """
-    Get a specific paper by ArXiv ID or internal database ID.
+    Get the latest version of a paper by arXiv ID or catalog paper ID.
 
-    Resolution rules (per the external-resources design):
-    - If the identifier looks like an ArXiv ID, return the latest version of
-      that ArXiv paper.
-    - Otherwise, treat the identifier as an internal database ID. This is the
-      canonical addressing scheme for `source='external'` rows that do not
-      have an ArXiv identifier.
+    An arXiv ID with a version suffix (`1706.03762v5`) still returns the latest
+    version; its `version` field says which one. Request an exact version with
+    `GET /api/v1/papers/arxiv/{arxiv_id}?version=v5`, which returns 404 when the
+    catalog does not hold that version.
     """
     try:
         service = PaperService(db)
-        return service.get_paper_by_id_or_arxiv(
+        paper = service.get_paper_by_id_or_arxiv(
             paper_id, include_resources=include_resources
         )
     except PaperNotFoundError as e:
@@ -790,6 +762,7 @@ def get_paper_by_id(
             status_code=404,
             content={"detail": str(e), "code": "paper_not_in_catalog"},
         )
+    return with_trending_rank(db, paper)
 
 
 @router.get(
@@ -828,7 +801,8 @@ def get_paper_by_arxiv_id(
         )
 
     service = PaperService(db)
-    return service.get_paper_by_arxiv_id(arxiv_id, version, include_resources)
+    paper = service.get_paper_by_arxiv_id(arxiv_id, version, include_resources)
+    return with_trending_rank(db, paper)
 
 
 @router.get(
@@ -1168,8 +1142,7 @@ async def update_citation_counts(
 
     Returns statistics about the update process.
     """
-    service = PaperService(db)
-    return await service.update_citation_counts(limit)
+    return await PaperCitationRefreshService(db).update_citation_counts(limit)
 
 
 @router.get(

@@ -63,6 +63,8 @@ When a non-arXiv paper has an official direct PDF, use its first page, exactly l
 
 If the stored PDF URL now returns 404 because upstream moved the file (for example a deleted GitHub branch), find the PDF's current official location, update the paper's source URL with `pwc paper update <id> source-url <url>`, and render from it. The archived copy at `https://paperswithcode.co/paper-assets/external/<id>/paper.pdf` is a valid render source when upstream no longer serves the file.
 
+OpenReview PDFs cannot be fetched from the server or from Hugging Face Jobs: both `openreview.net/pdf` and `api2.openreview.net` return a bot challenge (HTTP 403). For an OpenReview paper, render the arXiv or proceedings PDF of the same paper (matching title and authors) instead.
+
 ### Existing custom artwork is not authoritative for PDF-backed papers
 
 For arXiv papers and non-arXiv papers with a direct PDF, an existing `custom/` or `*_source_art_*` thumbnail is not a curated choice to preserve. Replace it with the first page. This includes an arXiv version that inherited artwork from an earlier external record of the same paper.
@@ -74,7 +76,9 @@ Only for papers with neither an arXiv ID nor a direct PDF, use this priority ord
 1. A clear hero, architecture diagram, logo, or overview image visibly used by the canonical source page.
 2. Artwork used in the official project page or official GitHub README.
 3. Artwork in an explicit Hugging Face model card for the release.
-4. A title card using the real title only when no meaningful artwork exists.
+4. Nothing. Never publish a generated title card (title text on a plain background). When no meaningful artwork exists, leave the thumbnail empty and report the paper as having no usable artwork.
+
+Generic cards are not artwork, even when they are a page's `og:image`: Zenodo's "ze" logo, GitHub repository cards (`opengraph.githubassets.com`, `repository-images.githubusercontent.com`), Hugging Face repo social cards (`cdn-thumbnails.huggingface.co`), avatars, bare site or organization logos, stock art, and any image the site's homepage also declares. The automatic pipeline rejects these; reject them by eye too.
 
 Prefer a recognizable overview over a dense benchmark chart. Skip artwork wider than about 2:1 (wide pipeline diagrams become unreadable on the portrait card). Ignore badges, CI shields, unrelated dependencies, citation images, and images from unofficial forks.
 

@@ -12,11 +12,10 @@ from sqlalchemy.dialects import postgresql
 from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.main import create_app
-from backend.services.codex_add_evals_service import (
-    CodexPaperJobService,
-    PaperCurationHistoryResponse,
-)
+from backend.models.curation_jobs import PaperCurationHistoryResponse
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.utils.auth import require_hf_admin
+from backend.tests.curation.curation_patches import job_row
 
 PAUSED_AT = datetime(2026, 11, 20, 3, 6, tzinfo=UTC)
 
@@ -24,7 +23,7 @@ PAUSED_AT = datetime(2026, 11, 20, 3, 6, tzinfo=UTC)
 def _row(
     status: str, kind: str = "enrich-paper", trigger: str = "hf-daily-cron"
 ) -> SimpleNamespace:
-    return SimpleNamespace(
+    return job_row(
         id=uuid.uuid4(),
         paper_id=133629,
         paper_route="2611.26603",

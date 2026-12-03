@@ -15,7 +15,11 @@ from pathlib import Path
 
 from backend.services.brand import LIGHT, font, frame, wrap_text
 from backend.services.default_og_image import _render as render_og
-from backend.services.x_insight_cards import Bar, render_bar_card, render_list_card
+from backend.services.x_social.insight_cards import (
+    Bar,
+    render_bar_card,
+    render_list_card,
+)
 
 
 def main() -> None:

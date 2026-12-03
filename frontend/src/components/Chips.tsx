@@ -1,3 +1,4 @@
+import { taskPath, methodPath } from "@/lib/routes";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -24,7 +25,7 @@ export const TagChip: React.FC<TagChipProps> = ({ slug, label, onClick }) => {
       onClick(slug);
       return;
     }
-    navigate(`/tasks/${slug}`);
+    navigate(taskPath(slug));
   };
   return (
     <span className="tag-chip" style={{ background: c.bg, color: c.text }} onClick={handleClick}>
@@ -51,7 +52,7 @@ export const MethodChip: React.FC<MethodChipProps> = ({ method, onClick }) => {
       onClick(slug);
       return;
     }
-    navigate(`/methods/${slug}`);
+    navigate(methodPath(slug));
   };
   return (
     <span className="method-chip" onClick={handleClick}>

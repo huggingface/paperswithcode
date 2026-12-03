@@ -43,7 +43,6 @@ def _settings() -> Settings:
     return Settings(
         environment="staging",
         release_id="0123456789ab-staging",
-        chat_durable_turn_dispatch_enabled=True,
     )
 
 
@@ -133,7 +132,6 @@ def test_active_functional_scope_derives_server_trusted_capacity_context(engine)
         ({"expires_at": START + timedelta(seconds=1)}, {}, END, "no_tool"),
         ({"app_release_id": "wrong-release"}, {}, START, "no_tool"),
         ({}, {"environment": "production"}, START, "no_tool"),
-        ({}, {"chat_durable_turn_dispatch_enabled": False}, START, "no_tool"),
         ({}, {}, START, "unsupported"),
     ],
 )
@@ -210,7 +208,7 @@ def test_executor_live_cap_requires_exact_persisted_functional_turn(engine):
 def test_external_pi_authority_locks_reservation_for_capability_transaction(
     engine, monkeypatch
 ):
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ChatExternalWorkerCapacityRepository,
         ExternalWorkerCapacityUnavailable,
     )
@@ -1132,10 +1130,10 @@ def test_expected_evidence_store_outage_is_non_disruptive_but_programming_error_
 
 
 def test_high_level_stale_boundary_catches_all_ownership_rejections_exactly_once():
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ExternalWorkerCapacityUnavailable,
     )
-    from backend.services.chat_external_worker_registry import (
+    from backend.services.chat_external_pi.worker_registry import (
         StaleWorkerClaim,
         WorkerLeaseUnavailable,
     )
@@ -1143,7 +1141,7 @@ def test_high_level_stale_boundary_catches_all_ownership_rejections_exactly_once
         QUALIFIED_OWNERSHIP_REJECTIONS,
         QualificationStaleFenceBoundary,
     )
-    from backend.services.chat_sandbox_state_repository import (
+    from backend.services.chat_sandbox.state_repository import (
         LeaseUnavailable,
         WorkerGenerationUnavailable,
     )
@@ -1461,7 +1459,7 @@ def test_postgresql_qualification_locks_serialize_cleanup_and_teardown_races():
                 )
             )
 
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ChatExternalWorkerCapacityRepository,
         ExternalWorkerCapacityUnavailable,
     )

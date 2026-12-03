@@ -1,9 +1,6 @@
 """Validation and idempotency tests for the ParseBench live sync."""
 
-import asyncio
 from dataclasses import replace
-from datetime import date
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -29,18 +26,17 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import parsebench_sync_service as pb
-from backend.services.parsebench_sync_service import (
+from backend.services.leaderboard_sync import parsebench as pb
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.parsebench import (
     EXCLUDED_PROVIDERS,
-    MANAGED_METHODOLOGY_PREFIX,
     METRIC_NAMES,
     MODEL_PAPER_IDENTITIES,
     PARSEBENCH_CSV_URL,
     PARSEBENCH_SOURCE_URL,
     PRIMARY_METRIC_NAME,
-    ParseBenchDiscovery,
-    ParseBenchPaperDiscoveryService,
-    ParseBenchSyncService,
     fetch_parsebench_leaderboard,
     parse_parsebench_leaderboard,
 )
@@ -89,12 +85,7 @@ def _csv(count: int = 40) -> str:
 
 def _identities(count: int = 40) -> dict[str, pb.PaperIdentity]:
     return {
-        f"model-{index}": pb.external(
-            f"https://example.com/model-{index}",
-            f"Model {index}",
-            "2026-08-01",
-            is_open=True,
-        )
+        f"model-{index}": pb.source(f"https://example.com/model-{index}", is_open=True)
         for index in range(count)
     }
 
@@ -154,24 +145,6 @@ def _session() -> Session:
     return session
 
 
-def _discovery(count: int = 40) -> ParseBenchDiscovery:
-    return ParseBenchDiscovery(
-        papers={
-            f"https://example.com/model-{index}": 1000 + index for index in range(count)
-        }
-    )
-
-
-def test_reviewed_identities_are_well_formed():
-    assert not set(MODEL_PAPER_IDENTITIES) & EXCLUDED_PROVIDERS
-    for identity in MODEL_PAPER_IDENTITIES.values():
-        assert identity.key
-    with pytest.raises(ValueError, match="exactly one stable identity"):
-        pb.PaperIdentity()
-    with pytest.raises(ValueError, match="title and publication date"):
-        pb.PaperIdentity(source_url="https://example.com")
-
-
 def test_parse_and_fetch_leaderboard_csv():
     def handler(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == PARSEBENCH_CSV_URL
@@ -206,209 +179,6 @@ def test_parser_rejects_malformed_upstream_data():
         parse_parsebench_leaderboard(_csv() + _row("bad-hf", 10, hf="no-slash"))
 
 
-def test_sync_upserts_managed_rows_and_preserves_manual_rows():
-    session = _session()
-    identities = _identities()
-    identities.pop("model-39")
-    board = _board(identities, frozenset({"model-39"}))
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=1000,
-                task_id=4,
-                dataset_id=847,
-                model_name="Old label",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} provider=model-0; old",
-                metrics={"Accuracy": 10},
-                best_metric="Accuracy",
-            ),
-            Evaluation(
-                paper_id=1000,
-                task_id=4,
-                dataset_id=847,
-                model_name="Gone model",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} provider=gone; old",
-                metrics={"Accuracy": 5},
-                best_metric="Accuracy",
-            ),
-            Evaluation(
-                paper_id=1000,
-                task_id=4,
-                dataset_id=847,
-                model_name="Manual model",
-                methodology="Human curated",
-                metrics={PRIMARY_METRIC_NAME: 99},
-                best_metric=PRIMARY_METRIC_NAME,
-            ),
-        ]
-    )
-    session.commit()
-    csv_text = (
-        HEADER
-        + "".join(
-            _row(f"model-{index}", 50 + index / 10, hf=f"org/model-{index}")
-            for index in range(1, 40)
-        )
-        + _row("Brand New Product", 95)
-        + _row("model-0", 70, cost="5.625")
-    )
-    entries = parse_parsebench_leaderboard(csv_text)
-
-    first = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
-    assert first.to_dict() == {
-        "fetched": 41,
-        "matched": 39,
-        "created": 38,
-        "updated": 1,
-        "adopted": 0,
-        "deleted": 1,
-        "excluded": 1,
-        "auto_matched": [],
-        "unreviewed": ["Brand New Product"],
-        "missing_papers": [],
-    }
-    rows = {row.model_name: row for row in session.query(Evaluation).all()}
-    assert "Gone model" not in rows and "Old label" not in rows
-    assert "model-39" not in rows and "Brand New Product" not in rows
-    assert rows["Manual model"].metrics == {PRIMARY_METRIC_NAME: 99}
-    updated = rows["model-0"]
-    assert updated.metrics[PRIMARY_METRIC_NAME] == 70
-    assert updated.metrics["Tables"] == 71
-    assert updated.best_metric == PRIMARY_METRIC_NAME
-    assert updated.is_open is True
-    assert updated.external is True
-    assert updated.source_url == PARSEBENCH_SOURCE_URL
-    assert updated.hf_model_url is None
-    assert "5.625 cents/page" in updated.methodology
-    assert rows["model-1"].hf_model_url == "https://huggingface.co/org/model-1"
-    assert rows["Manual model"].best_rank == 1
-    assert updated.best_rank == 2
-    assert session.query(PaperTask).count() == 39
-
-    second = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
-    assert second.created == 0
-    assert second.updated == 39
-    assert second.deleted == 0
-    assert session.query(Evaluation).count() == 40
-
-
-def test_unknown_models_match_announcements_or_become_radar_signals():
-    session = _session()
-    board = _board(_identities())
-    session.add(
-        Paper(
-            id=2000,
-            title="NovaOCR-3: Reading Every Page",
-            source="external",
-            source_url="https://example.com/novaocr-3",
-            version="v1",
-            is_latest_version=True,
-        )
-    )
-    add_release_evidence(session, 2000)
-    session.commit()
-    entries = parse_parsebench_leaderboard(
-        _csv()
-        + _row("NovaOCR-3", 81, hf="nova-lab/NovaOCR-3")
-        + _row("Ear-OCR-2", 77, hf="ear-lab/Ear-OCR-2")
-        + _row("Anthropic Opus 9", 79, category="VLM - Proprietary")
-        + _row("Acme Parse", 83, category="Commercial - Startup APIs")
-    )
-
-    first = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
-    second = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
-
-    assert first.auto_matched == second.auto_matched == ["NovaOCR-3"]
-    assert first.unreviewed == ["Acme Parse", "Ear-OCR-2", "Anthropic Opus 9"]
-    assert (first.created, second.created, second.updated) == (41, 0, 41)
-    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
-    assert (row.model_name, row.metrics[PRIMARY_METRIC_NAME]) == ("NovaOCR-3", 81)
-    assert row.is_open is True
-    assert row.hf_model_url == "https://huggingface.co/nova-lab/NovaOCR-3"
-    assert session.query(PaperTask).filter(PaperTask.paper_id == 2000).count() == 1
-    signals = {
-        signal.model_name: signal.lab
-        for signal in session.query(ModelReleaseSignal).all()
-    }
-    assert signals == {"Ear-OCR-2": "ear-lab", "Opus 9": "Anthropic"}
-
-
-def test_sync_refuses_when_reviewed_coverage_collapses():
-    session = _session()
-    with pytest.raises(RuntimeError, match="only 10 reviewed rows"):
-        ParseBenchSyncService(session, _board(_identities(10))).sync(
-            parse_parsebench_leaderboard(_csv()), discovery=_discovery()
-        )
-    assert session.query(Evaluation).count() == 0
-
-
-def test_sync_requires_resolved_papers_unless_dry_run():
-    session = _session()
-    board = _board(_identities())
-    entries = parse_parsebench_leaderboard(_csv())
-    partial = _discovery(39)
-
-    with pytest.raises(RuntimeError, match="No reviewed paper resolved for 'model-39'"):
-        ParseBenchSyncService(session, board).sync(entries, discovery=partial)
-    assert session.query(Evaluation).count() == 0
-
-    stats = ParseBenchSyncService(session, board).sync(
-        entries, discovery=partial, commit=False
-    )
-    assert stats.missing_papers == ["model-39"]
-    assert stats.matched == 39
-    assert session.query(Evaluation).count() == 0
-
-
-def test_discovery_reuses_existing_and_indexes_missing_external_papers():
-    session = _session()
-    board = _board(
-        {
-            "Existing A": pb.external(
-                "https://example.com/model-0", "Model 0", "2026-08-01"
-            ),
-            "Existing A (Thinking)": pb.external(
-                "https://example.com/model-0", "Model 0", "2026-08-01"
-            ),
-            "New Model": pb.external(
-                "https://example.com/new", "New Model", "2026-08-01"
-            ),
-        }
-    )
-
-    class External:
-        def add_external_resource(self, payload):
-            assert payload.date_published == date(2026, 8, 1)
-            paper = Paper(
-                title=payload.title,
-                source="external",
-                source_url=payload.source_url,
-                date_published=payload.date_published,
-                version="v1",
-                is_latest_version=True,
-            )
-            session.add(paper)
-            session.flush()
-            return SimpleNamespace(paper=SimpleNamespace(id=paper.id))
-
-    dry = asyncio.run(
-        ParseBenchPaperDiscoveryService(
-            session, board=board, external_service=External()
-        ).discover(persist=False)
-    )
-    assert dry.papers == {"https://example.com/model-0": 1000}
-    assert dry.would_index == ["https://example.com/new"]
-
-    result = asyncio.run(
-        ParseBenchPaperDiscoveryService(
-            session, board=board, external_service=External()
-        ).discover()
-    )
-    assert result.papers["https://example.com/model-0"] == 1000
-    assert result.papers["https://example.com/new"]
-    assert result.indexed_papers == ["https://example.com/new"]
-
-
 @pytest.mark.parametrize(
     ("provider", "key"),
     [
@@ -422,7 +192,7 @@ def test_discovery_reuses_existing_and_indexes_missing_external_papers():
         ),
         ("OvisOCR3", "2610.33066"),
         ("Unlimited-OCR-2", "2610.39308"),
-        ("Nemotron-3.5-Parse", "https://huggingface.co/nvidia/Nemotron-3.5-Parse"),
+        ("Nemotron-3.5-Parse", "2511.20478"),
         ("MiniCPM-OCR 1.0", "https://huggingface.co/openbmb/MiniCPM-OCR-1.0"),
     ],
 )
@@ -478,8 +248,9 @@ def test_parsebench_2_reviewed_map_is_well_formed():
     assert set(board.hf_model_ids) <= set(board.identities)
     for label, identity in board.identities.items():
         assert (label in board.hf_model_ids) == identity.is_open, label
-    assert board.identities["LlamaParse (Agentic Plus)"].title == (
-        "ParseBench-2: Severity-Aware Evaluation of Document Parsing"
+    assert board.identities["LlamaParse (Agentic Plus)"].key == (
+        "https://www.llamaindex.ai/files/"
+        "parsebench-v2-severity-aware-evaluation-of-document-parsing.pdf"
     )
     assert board.identities["Muse Ember 1.0 (low)"].source_url == (
         "https://research.meta.ai/blog/muse-ember"
@@ -515,12 +286,181 @@ def test_parse_parsebench_2_csv():
         parse_parsebench_leaderboard(HEADER + _row("x", 1), pb.PARSEBENCH_2)
 
 
+LEGACY_PREFIX = managed_methodology_prefix("ParseBench")
+
+
+def _sync(session, board, entries, *, commit: bool = True):
+    return LiveLeaderboardSyncService(session, board.leaderboard).sync(
+        pb.leaderboard_entries(entries, board), commit=commit
+    )
+
+
+def _rows(session, dataset_id: int = 847) -> dict[str, Evaluation]:
+    return {
+        row.model_name: row
+        for row in session.query(Evaluation).filter_by(dataset_id=dataset_id).all()
+    }
+
+
+def test_both_boards_are_registered_engine_boards():
+    assert BOARD_SYNCS["sync_parsebench"].board.dataset_slug == "parsebench"
+    assert BOARD_SYNCS["sync_parsebench_2"].board.dataset_slug == "parsebench-2"
+    for board in (pb.PARSEBENCH, pb.PARSEBENCH_2):
+        leaderboard = board.leaderboard
+        assert leaderboard.metrics == board.metric_names
+        assert set(leaderboard.excluded) == set(board.excluded)
+        assert len(leaderboard.identities) >= leaderboard.min_selected
+    assert pb.PARSEBENCH.leaderboard.protocol == (
+        "Overall is the mean of the five ParseBench dimension scores from the "
+        "official leaderboard.csv."
+    )
+
+
+def test_nemotron_parse_rows_follow_the_merged_arxiv_paper():
+    for board, label in (
+        (pb.PARSEBENCH, "Nemotron-3.5-Parse"),
+        (pb.PARSEBENCH_2, "Nemotron Parse 3.5"),
+    ):
+        identity = board.leaderboard.identities[label]
+        assert (identity.model_name, identity.arxiv_id) == (
+            "Nemotron 3.5 Parse",
+            "2511.20478",
+        )
+
+
+def test_engine_revises_legacy_rows_and_retires_gone_providers():
+    session = _session()
+    identities = _identities()
+    identities.pop("model-39")
+    board = _board(identities, frozenset({"model-39"}))
+    session.add_all(
+        [
+            Evaluation(
+                paper_id=1000,
+                task_id=4,
+                dataset_id=847,
+                model_name="Old label",
+                methodology=f"{LEGACY_PREFIX} provider=model-0; old.",
+                metrics={PRIMARY_METRIC_NAME: 10},
+                best_metric=PRIMARY_METRIC_NAME,
+            ),
+            Evaluation(
+                paper_id=1000,
+                task_id=4,
+                dataset_id=847,
+                model_name="Gone model",
+                methodology=f"{LEGACY_PREFIX} provider=gone; old.",
+                metrics={PRIMARY_METRIC_NAME: 5},
+                best_metric=PRIMARY_METRIC_NAME,
+            ),
+            Evaluation(
+                paper_id=1000,
+                task_id=4,
+                dataset_id=847,
+                model_name="Manual model",
+                methodology="Human curated",
+                metrics={PRIMARY_METRIC_NAME: 99},
+                best_metric=PRIMARY_METRIC_NAME,
+            ),
+        ]
+    )
+    session.commit()
+    legacy_id = session.query(Evaluation).filter_by(model_name="Old label").one().id
+    entries = parse_parsebench_leaderboard(
+        HEADER
+        + "".join(
+            _row(f"model-{index}", 50 + index / 10, hf=f"org/model-{index}")
+            for index in range(1, 40)
+        )
+        + _row("Brand New Product", 95)
+        + _row("model-0", 70, cost="5.625")
+    )
+
+    first = _sync(session, board, entries)
+
+    assert (first.matched, first.created, first.renamed, first.excluded) == (
+        39,
+        38,
+        1,
+        1,
+    )
+    assert first.deleted == ["Gone model"]
+    assert first.unreviewed == ["Brand New Product"]
+    rows = _rows(session)
+    assert "model-39" not in rows and "Brand New Product" not in rows
+    updated = rows["model-0"]
+    assert updated.id == legacy_id
+    assert (updated.metrics[PRIMARY_METRIC_NAME], updated.metrics["Tables"]) == (70, 71)
+    assert updated.best_metric == PRIMARY_METRIC_NAME
+    assert rows["model-1"].source_url == PARSEBENCH_SOURCE_URL
+    assert "5.625 cents/page" in updated.methodology
+    assert rows["model-1"].hf_model_url == "https://huggingface.co/org/model-1"
+    assert rows["model-1"].is_open is True
+    assert rows["Manual model"].methodology == "Human curated"
+    assert (rows["Manual model"].best_rank, updated.best_rank) == (1, 2)
+    assert session.query(PaperTask).count() == 39
+
+    second = _sync(session, board, entries)
+    assert (second.created, second.changed, second.deleted) == (0, 0, [])
+
+
+def test_unknown_models_match_announcements_or_become_radar_signals():
+    session = _session()
+    board = _board(_identities())
+    session.add(
+        Paper(
+            id=2000,
+            title="NovaOCR-3: Reading Every Page",
+            source="external",
+            source_url="https://example.com/novaocr-3",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 2000)
+    session.commit()
+    entries = parse_parsebench_leaderboard(
+        _csv()
+        + _row("NovaOCR-3", 81, hf="nova-lab/NovaOCR-3")
+        + _row("Ear-OCR-2", 77, hf="ear-lab/Ear-OCR-2")
+        + _row("Anthropic Opus 9", 79, category="VLM - Proprietary")
+        + _row("Acme Parse", 83, category="Commercial - Startup APIs")
+    )
+
+    first = _sync(session, board, entries)
+    second = _sync(session, board, entries)
+
+    assert first.auto_matched == second.auto_matched == ["NovaOCR-3"]
+    assert first.unreviewed == ["Ear-OCR-2", "Anthropic Opus 9"]
+    assert (first.created, second.created) == (41, 0)
+    row = session.query(Evaluation).filter(Evaluation.paper_id == 2000).one()
+    assert (row.model_name, row.metrics[PRIMARY_METRIC_NAME]) == ("NovaOCR-3", 81)
+    assert row.hf_model_url == "https://huggingface.co/nova-lab/NovaOCR-3"
+    signals = {
+        signal.model_name: signal.lab
+        for signal in session.query(ModelReleaseSignal).all()
+    }
+    assert signals == {"Ear-OCR-2": "ear-lab", "Opus 9": "Anthropic"}
+
+
+def test_collapsed_review_coverage_is_refused_and_missing_papers_reported():
+    session = _session()
+    with pytest.raises(RuntimeError, match="only 10 reviewed models"):
+        _sync(session, _board(_identities(10)), parse_parsebench_leaderboard(_csv()))
+    assert session.query(Evaluation).count() == 0
+
+    identities = _identities()
+    identities["model-0"] = pb.source("https://example.com/unindexed")
+    stats = _sync(session, _board(identities), parse_parsebench_leaderboard(_csv()))
+    assert stats.missing_papers == ["model-0"]
+    assert stats.matched == 39
+
+
 def test_parsebench_2_adopts_hand_imported_rows_and_leaves_v1_alone():
     session = _v2_session()
-    identities = _identities()
     board = replace(
         pb.PARSEBENCH_2,
-        identities=identities,
+        identities=_identities(),
         excluded=frozenset({"Reducto"}),
         hf_model_ids={"model-1": "org/model-1"},
     )
@@ -549,7 +489,7 @@ def test_parsebench_2_adopts_hand_imported_rows_and_leaves_v1_alone():
                 task_id=4,
                 dataset_id=847,
                 model_name="model-0",
-                methodology=f"{MANAGED_METHODOLOGY_PREFIX} provider=model-0; x",
+                methodology=f"{LEGACY_PREFIX} provider=model-0; x",
                 metrics={PRIMARY_METRIC_NAME: 3},
                 best_metric=PRIMARY_METRIC_NAME,
             ),
@@ -563,24 +503,25 @@ def test_parsebench_2_adopts_hand_imported_rows_and_leaves_v1_alone():
         board,
     )
 
-    first = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
-    second = ParseBenchSyncService(session, board).sync(entries, discovery=_discovery())
+    first = _sync(session, board, entries)
+    second = _sync(session, board, entries)
 
-    assert (first.adopted, first.created, first.updated) == (1, 39, 0)
-    assert (second.adopted, second.created, second.updated) == (0, 0, 40)
-    assert first.excluded == 1
-    assert first.unreviewed == ["Acme Parse"]
+    assert (first.adopted, first.created, first.excluded) == (1, 39, 1)
+    assert (second.adopted, second.created, second.changed) == (0, 0, 0)
+    assert first.unreviewed == []
     v2_rows = session.query(Evaluation).filter(Evaluation.dataset_id == 3422).all()
     assert len(v2_rows) == 41
     adopted = next(
         row for row in v2_rows if row.model_name == "model-0" and row.paper_id == 1000
     )
     assert adopted.metrics["Overall (ParseBench-2)"] == 50
-    assert adopted.best_metric == "Overall (ParseBench-2)"
     assert adopted.methodology.startswith(
-        "Managed by the Papers with Code ParseBench-2 live sync. provider=model-0;"
+        "Managed by the Papers with Code ParseBench-2 live sync. Official "
+        'leaderboard entry "model-0": '
     )
-    assert "six ParseBench-2 dimension scores" in adopted.methodology
+    assert adopted.methodology.endswith(
+        "Imported 2026-11-16 from the official leaderboard."
+    )
     managed_1 = next(
         row for row in v2_rows if row.model_name == "model-1" and row.paper_id == 1001
     )

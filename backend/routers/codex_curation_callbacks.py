@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from huggingface_hub.errors import HfHubHTTPError
@@ -28,19 +29,22 @@ from backend.models.database import (
     PaperCurationJob,
     PaperCurationSchedulerState,
 )
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import RunContext
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.operations_repository import RunContext
 from backend.services.benchmark_gap_review_service import BenchmarkGapReviewService
 from backend.services.benchmark_gap_service import BenchmarkGapService
-from backend.services.codex_add_evals_service import (
-    BENCHMARK_GAP_KINDS,
+from backend.models.curation_jobs import (
     CodexPaperJob,
     CodexPaperJobsResponse,
     PaperCurationHistoryResponse,
-    codex_paper_job_service,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.job_policy import BENCHMARK_GAP_KINDS
+from backend.services.curation.runner import is_pi_shadow
+from backend.services.papers.curation_jobs import codex_paper_job_service
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
+)
+from backend.services.curation.callback_rules import (
     CodexCurationEnrichmentNotAllowedError,
     CodexCurationEnrichmentRequiredError,
     CodexCurationEvaluationPaperMismatchError,
@@ -48,13 +52,14 @@ from backend.services.codex_curation_callback_service import (
     CodexCurationMutationClosedError,
     CodexCurationPaperNotFoundError,
 )
-from backend.services.curation_thumbnail_queue_service import serialize_thumbnail
-from backend.services.curation_autonomy import ensure_curation_run
-from backend.services.curation_trace_service import CurationTraceService
+from backend.services.paper_thumbnails.curation_queue import serialize_thumbnail
+from backend.services.curation.autonomy import ensure_curation_run
+from backend.services.curation.traces import CurationTraceService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.hf_daily_curation_service import HFDailyCurationService
-from backend.services.paper_association_service import PaperAssociationService
-from backend.services.paper_service import PaperService
+from backend.services.papers.association import PaperAssociationService
+from backend.services.papers.service import PaperService
+from backend.services.curation.scheduler_pause import pause_scheduler
 from backend.utils.auth import require_hf_admin
 
 router = APIRouter(prefix="/admin/codex-curation/jobs", tags=["admin"])
@@ -148,13 +153,14 @@ def list_jobs(
     policy_version: str | None = Query(default=None),
     cohort_date: date | None = Query(default=None),
     review_status: str | None = Query(default=None),
+    runner: Literal["codex", "pi"] | None = Query(default=None),
     _admin: dict = Depends(require_hf_admin),
     db: Session = Depends(get_database_session),
     settings: Settings = Depends(get_settings),
 ):
     """List the durable paper-curation queue and recent execution history."""
     _require_enabled(settings)
-    if not any((trigger, status, policy_version, cohort_date, review_status)):
+    if not any((trigger, status, policy_version, cohort_date, review_status, runner)):
         return codex_paper_job_service.list_jobs(db, settings, limit=limit)
     return codex_paper_job_service.list_jobs(
         db,
@@ -165,6 +171,7 @@ def list_jobs(
         policy_version=policy_version,
         cohort_date=cohort_date,
         review_status=review_status,
+        runner=runner,
     )
 
 
@@ -234,7 +241,7 @@ def retry_job(
     row = db.get(PaperCurationJob, job_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    if getattr(row, "runner", "codex") == "pi":
+    if is_pi_shadow(row):
         raise HTTPException(status_code=409, detail="Pi shadow jobs are not retried")
     return codex_paper_job_service.retry(db, row, settings)
 
@@ -400,7 +407,7 @@ def apply_mutation(
     row = _callback_job(job_id, authorization, db)
     try:
         service = _service(db)
-        pi_shadow = getattr(row, "runner", "codex") == "pi"
+        pi_shadow = is_pi_shadow(row)
         context = (
             _autonomous_callback_context(db, row)
             if getattr(row, "trigger", "admin") != "admin" and not pi_shadow
@@ -485,17 +492,14 @@ def _record_trace_failure(
     state = db.get(
         PaperCurationSchedulerState, 1, with_for_update=True, populate_existing=True
     )
-    if (
-        first_failure
-        and state
-        and row.trigger != "admin"
-        and getattr(row, "runner", "codex") == "codex"
-    ):
+    if first_failure and state and row.trigger != "admin" and not is_pi_shadow(row):
         state.consecutive_trace_failures += 1
         if state.consecutive_trace_failures >= 3:
-            state.paused_at = datetime.now(UTC)
-            state.pause_condition = "trace_upload_failures"
-            state.pause_reason = "Three consecutive scheduled jobs failed trace uploads"
+            pause_scheduler(
+                state,
+                "trace_upload_failures",
+                "Three consecutive scheduled jobs failed trace uploads",
+            )
             logger.error(
                 "paper curation dispatch paused condition=trace_upload_failures"
             )

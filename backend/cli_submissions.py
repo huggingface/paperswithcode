@@ -13,15 +13,15 @@ from sqlalchemy import text
 from backend.config import get_settings
 from backend.database.connection import db_manager
 from backend.models.database import AutonomousRun, PendingPaperEdit
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,
 )
-from backend.services.autonomous_submission_service import AutonomousSubmissionService
+from backend.services.autonomous.submissions import AutonomousSubmissionService
 from backend.services.catalog_mutation_service import json_safe
-from backend.services.pending_edit_service import PendingEditService
-from backend.services.pending_edit_snapshots import PendingEditSnapshotService
+from backend.services.pending_edits.service import PendingEditService
+from backend.services.pending_edits.snapshots import PendingEditSnapshotService
 
 TERMINAL_DECISIONS = frozenset({"approve", "reject"})
 MIN_TERMINAL_CONFIDENCE = 0.9

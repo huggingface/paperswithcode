@@ -6,7 +6,7 @@ import argparse
 import json
 
 from backend.database.connection import get_database_session
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.paper_thumbnails.curation_queue import (
     curation_thumbnail_queue_service,
 )
 

@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from backend.services import cron_health
-from backend.services.cron_artifact_health import enrichment_snapshot_metrics
+from backend.services.cron import evidence, output_policies
+from backend.services.cron.artifact_health import enrichment_snapshot_metrics
 
 
 def test_mirror_counts_served_cache_not_render_scratch(tmp_path, monkeypatch):
@@ -12,14 +12,14 @@ def test_mirror_counts_served_cache_not_render_scratch(tmp_path, monkeypatch):
     mirror.mkdir()
     (mirror / "image.jpg").write_bytes(b"image")
     monkeypatch.setattr(
-        cron_health,
+        evidence,
         "get_settings",
         lambda: SimpleNamespace(
             thumbnail_cache_dir=str(mirror),
             thumbnail_temp_cache_dir=str(tmp_path / "scratch"),
         ),
     )
-    assert cron_health.fetch_thumbnail_cache_freshness()["file_count"] == 1
+    assert evidence.fetch_thumbnail_cache_freshness()["file_count"] == 1
 
 
 def context(db=None, work=None, **overrides):
@@ -27,7 +27,6 @@ def context(db=None, work=None, **overrides):
     values = dict(
         work=work or {},
         db=db or {},
-        workflow={},
         systemd={
             "service_result": "success",
             "exec_main_status": 0,
@@ -40,7 +39,7 @@ def context(db=None, work=None, **overrides):
         dependency_status=None,
     )
     values.update(overrides)
-    return cron_health.OutputEvaluationContext(**values)
+    return output_policies.OutputEvaluationContext(**values)
 
 
 @pytest.mark.parametrize(
@@ -61,7 +60,7 @@ def test_completed_reference_backfill_requires_accounted_partitions(changed):
         retryable_failures=0,
     )
     db.update(changed)
-    status, _ = cron_health._backfill_contract(
+    status, _ = output_policies._backfill_contract(
         "degraded", ["old writes"], context(db=db)
     )
     assert status == ("healthy" if not changed else "degraded")
@@ -74,7 +73,7 @@ def test_completed_backfill_does_not_hide_other_failures():
         unaccounted_partitions=0,
         retryable_failures=0,
     )
-    status, _ = cron_health._backfill_contract(
+    status, _ = output_policies._backfill_contract(
         "broken", ["provider failed"], context(db=db)
     )
     assert status == "broken"
@@ -106,11 +105,17 @@ def test_snapshot_needs_matching_export_completion():
     c.work.update(
         snapshot_valid=True, snapshot_generated_at=c.now - timedelta(minutes=6)
     )
-    assert cron_health._enrichment_snapshot_contract("unknown", [], c)[0] == "healthy"
+    assert (
+        output_policies._enrichment_snapshot_contract("unknown", [], c)[0] == "healthy"
+    )
     c.work["snapshot_generated_at"] = c.now - timedelta(minutes=4)
-    assert cron_health._enrichment_snapshot_contract("unknown", [], c)[0] == "unknown"
+    assert (
+        output_policies._enrichment_snapshot_contract("unknown", [], c)[0] == "unknown"
+    )
     c.work["snapshot_generated_at"] = c.now - timedelta(hours=40)
-    assert cron_health._enrichment_snapshot_contract("unknown", [], c)[0] == "degraded"
+    assert (
+        output_policies._enrichment_snapshot_contract("unknown", [], c)[0] == "degraded"
+    )
 
 
 def test_snapshot_larger_than_old_read_cap_streams(tmp_path):

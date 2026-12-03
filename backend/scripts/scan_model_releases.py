@@ -19,7 +19,7 @@ import os
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.artificial_analysis_sync_service import (
+from backend.services.leaderboard_sync.artificial_analysis import (
     fetch_artificial_analysis_leaderboard,
 )
 from backend.services.model_release_radar_service import (
@@ -28,7 +28,7 @@ from backend.services.model_release_radar_service import (
     format_unindexed,
     scan_model_releases,
 )
-from backend.services.codex_add_evals_service import codex_paper_job_service
+from backend.services.papers.curation_jobs import codex_paper_job_service
 from backend.services.model_release_signal_service import (
     queue_release_signals,
     record_release_signals,

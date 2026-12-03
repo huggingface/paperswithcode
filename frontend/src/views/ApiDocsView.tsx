@@ -1,3 +1,4 @@
+import { type CopyStatus, useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
   useEffect,
   useLayoutEffect,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   codeExample,
+  returnsText,
   exampleUrl,
   groupByTag,
   publicSpecQuery,
@@ -117,23 +119,21 @@ const ERRORS = [
   },
 ];
 
+const COPY_LABELS: Record<CopyStatus, string> = {
+  idle: "Copy",
+  copied: "Copied",
+  failed: "Select and copy the code below",
+};
+
 function Code({ value }: { value: string }) {
-  const [status, setStatus] = useState("Copy");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setStatus("Copied");
-    } catch {
-      setStatus("Select and copy the code below");
-    }
-  }
+  const { status, copy } = useCopyToClipboard();
   return (
     <div className="api-code">
       <pre>
         <code>{value}</code>
       </pre>
-      <button onClick={copy} aria-live="polite">
-        {status}
+      <button onClick={() => void copy(value)} aria-live="polite">
+        {COPY_LABELS[status]}
       </button>
     </div>
   );
@@ -309,7 +309,13 @@ function Endpoint({ path, operation }: { path: string; operation: Operation }) {
           </button>
         ))}
       </div>
-      <Code value={codeExample(exampleUrl(path, operation), language)} />
+      <Code
+        value={codeExample(
+          exampleUrl(path, operation),
+          language,
+          returnsText(operation),
+        )}
+      />
       <h3>Responses</h3>
       {Object.entries(operation.responses).map(([status, response]) => (
         <div className="api-response" key={status}>
@@ -431,6 +437,8 @@ export default function ApiDocsView() {
           <a href="#getting-started">Getting started</a>
           <a href="#overview">Catalog overview</a>
           <a href="#limits">Traffic limits</a>
+          <a href="#caching">Caching & smaller responses</a>
+          <a href="#search">Search</a>
           <a href="#pagination">Pagination & identifiers</a>
           <a href="#benchmarks">Reading leaderboards</a>
           <a href="#errors">Errors</a>
@@ -482,14 +490,19 @@ export default function ApiDocsView() {
             </div>
           </div>
           <p>
-            No account or API key required. The public beta covers keyword
-            search and core catalog lookups.
+            No account or API key required. The public beta covers paper
+            search, core catalog lookups, and paper full text.
           </p>
           <p>
             <a href="https://paperswithcode.co/api/v1/openapi.json">
               Download the public OpenAPI specification
             </a>{" "}
-            · <a href={FEEDBACK}>Report a bug or request a feature</a>
+            · <a href="/docs/api.md">Read this guide as Markdown</a> ·{" "}
+            <a href="https://github.com/huggingface/pwc-cli">
+              Use the command-line client
+            </a>{" "}
+            · <a href="/health">Check service health</a> ·{" "}
+            <a href={FEEDBACK}>Report a bug or request a feature</a>
           </p>
           <h2>Your first request</h2>
           <div className="api-terminal">
@@ -498,7 +511,7 @@ export default function ApiDocsView() {
             </div>
             <Code
               value={
-                'curl --fail-with-body "https://paperswithcode.co/api/v1/papers/search?q=attention&mode=keyword&page_size=5"'
+                'curl --fail-with-body "https://paperswithcode.co/api/v1/papers/search?q=attention&page_size=5"'
               }
             />
           </div>
@@ -545,11 +558,62 @@ export default function ApiDocsView() {
             to 60 and 20 excess requests respectively, not fixed-minute quotas.
           </p>
           <p>
+            Successful responses carry a <code>RateLimit-Policy</code> header
+            naming the allowances that apply, for example{" "}
+            <code>"catalog";q=120;w=60, "list";q=60;w=60</code>, and a{" "}
+            <code>RateLimit</code> header with the state of each allowance
+            after the request, for example{" "}
+            <code>"catalog";r=58;t=2, "list";r=18;t=3</code>. <code>r</code> is
+            how many more requests you can send right away and <code>t</code>{" "}
+            the seconds until the full burst is available again.{" "}
+            <code>r</code> is capped at the burst size (60 or 20), not at the
+            per-minute rate <code>q</code>.
+          </p>
+          <p>
             Website browsing and scripts on the same network share these limits.
             Send requests sequentially, cache results, and avoid parallel
             crawls. On HTTP 429, wait at least the <code>Retry-After</code>{" "}
             duration, then retry with increasing delays and jitter. Browser
             preflight requests do not consume this allowance.
+          </p>
+        </section>
+        <section id="caching">
+          <h2>Caching & smaller responses</h2>
+          <p>
+            Catalog reads, including paper detail, send{" "}
+            <code>Cache-Control: public, max-age=60</code> and a weak{" "}
+            <code>ETag</code>. Reuse a response for up to 60 seconds, then
+            revalidate it by sending the <code>ETag</code> back in{" "}
+            <code>If-None-Match</code>: an unchanged record returns{" "}
+            <code>304 Not Modified</code> with no body. Revalidations still
+            count toward the traffic limits, but transfer almost nothing. Every{" "}
+            <code>GET</code> endpoint also answers <code>HEAD</code>.
+          </p>
+          <p>
+            Pass <code>fields</code> to <code>/papers/</code> or{" "}
+            <code>/papers/search</code> to return only some fields of each
+            result, for example <code>fields=id,title</code>. Page metadata is
+            always kept, and unknown names return 422 with the allowed fields.
+          </p>
+        </section>
+        <section id="search">
+          <h2>Search</h2>
+          <p>
+            Paper search matches titles, abstracts, and arXiv IDs. When no
+            paper matches a keyword query, it falls back to similarly spelled
+            titles, so <code>attenton is all you need</code> still finds the
+            paper. Results include external entries such as model cards and
+            blog posts (<code>source: "external"</code>); pass{" "}
+            <code>source=arxiv</code> or <code>source=external</code> to keep
+            one kind.
+          </p>
+          <p>
+            An author name finds only some of their papers. To list all of
+            them, use <code>/papers/?author=…&order_by=date_published</code>.
+            When a name belongs to more than one author record, the request
+            returns 409 <code>ambiguous_author</code> with the candidates;
+            repeat it with a candidate&apos;s numeric ID or <code>@</code>{" "}
+            Hugging Face username.
           </p>
         </section>
         <section id="pagination">
@@ -563,13 +627,30 @@ export default function ApiDocsView() {
             instead return arrays bounded by <code>limit</code>.
           </p>
           <p>
-            Paper listing and search stop at page 100. Other bounds are shown
-            per endpoint. Counts and page contents may change as the catalog
-            updates; pagination is not a snapshot or a bulk export interface.
+            Paper listing and search stop at page 100, where{" "}
+            <code>next_page</code> is null. To go further, list{" "}
+            <code>/papers/</code> with <code>order_by=date_published</code> or{" "}
+            <code>citation_count</code> and pass each response&apos;s{" "}
+            <code>next_cursor</code> back as <code>cursor</code> with the same
+            filters; cursors have no page limit. Counts and page contents may
+            change as the catalog updates; a listing is not a snapshot.
           </p>
           <p>
-            Use identifiers returned by lookups. Paper detail accepts an arXiv
-            ID or numeric catalog ID; the arXiv endpoint takes an arXiv ID. Task
+            The default <code>order_by=trending</code> lists only papers with a
+            recent trending score when no search, date, source, or catalog
+            filter is set. With a filter it covers the whole catalog and
+            unscored papers sort last. The <code>has_code</code>,{" "}
+            <code>has_official_implementation</code>, and{" "}
+            <code>has_hf_artifacts</code> flags narrow the trending list
+            without widening it: to list every paper with code, add{" "}
+            <code>order_by=date_published</code>.
+          </p>
+          <p>
+            Use identifiers returned by lookups. Paper endpoints, including full
+            text, accept an arXiv ID or numeric catalog ID; the arXiv endpoint
+            takes an arXiv ID. A version suffix on paper detail is ignored and
+            the latest version is returned: request an exact version from the
+            arXiv endpoint with <code>?version=</code>. Task
             and dataset detail accept their catalog IDs or slugs. Leaderboard
             metrics require numeric task and dataset IDs. Evaluation filters
             such as <code>dataset_id</code> and <code>task_id</code> require
@@ -609,18 +690,24 @@ export default function ApiDocsView() {
           </p>
           <p>
             Use <code>include_resources=true</code> on paper list/detail
-            requests for linked repositories and project pages. Missing fields
-            or null values mean data is unavailable; they are not zero scores.
-            Keyword search examples explicitly send <code>mode=keyword</code>;
-            semantic and hybrid search are outside this beta.
+            requests for linked repositories and project pages; without it
+            those fields are always null, so null means not requested. Missing
+            fields or null values mean data is unavailable; they are not zero
+            scores. Evaluation <code>metrics</code> are strings as reported;{" "}
+            <code>metric_values</code> holds the same values as numbers. A task
+            with no leaderboard on a dataset returns 404 from the metrics
+            endpoint, and unsupported <code>ordering</code> values return 422.
           </p>
         </section>
         <section id="errors">
           <h2>Errors</h2>
           <p>
-            Check the HTTP status before parsing a successful result. Errors
-            usually contain a <code>detail</code> field, which can be a string,
-            object, or validation-error array.
+            Check the HTTP status before parsing a successful result. Every
+            error from these endpoints has a stable, machine-readable{" "}
+            <code>code</code> string, such as <code>not_found</code>,{" "}
+            <code>validation_error</code>, or <code>rate_limited</code>, and a
+            human-readable <code>detail</code>. For validation errors{" "}
+            <code>detail</code> lists the invalid parameters.
           </p>
           <ul className="api-errors">
             {ERRORS.map(({ status, tone, text }) => (
@@ -632,19 +719,57 @@ export default function ApiDocsView() {
           </ul>
           <Code
             value={
-              '{ "detail": "API traffic limit exceeded. Retry with backoff." }'
+              '{ "detail": "API traffic limit exceeded. Retry with backoff.", "code": "rate_limited" }'
             }
           />
         </section>
         <section id="changelog">
           <h2>Changelog</h2>
+          <p>
+            Planned breaking changes are announced here at least 14 days before
+            they take effect. Until then, affected operations send{" "}
+            <code>Deprecation</code> and <code>Sunset</code> headers and are
+            marked <code>deprecated</code> in the OpenAPI description.{" "}
+            <a href="/docs/api/changelog.atom">Follow the Atom feed</a>. Urgent
+            security and service-restoration fixes may take effect immediately.
+            This beta has no uptime or support-response guarantee.
+          </p>
+          <h3>November 29, 2026</h3>
+          <p>
+            Catalog reads, including paper detail, send <code>ETag</code> and{" "}
+            <code>Cache-Control: public, max-age=60</code>, and answer{" "}
+            <code>If-None-Match</code> with 304. Every <code>GET</code> endpoint
+            answers <code>HEAD</code>. <code>/papers/</code> and{" "}
+            <code>/papers/search</code> gain <code>fields</code> and{" "}
+            <code>source</code>, and keyword search falls back to similarly
+            spelled titles when nothing matches. OpenAPI operations get short{" "}
+            <code>operationId</code>s such as <code>listPapers</code>, so
+            regenerated clients get new method names; tags and all response
+            fields are described.
+          </p>
+          <h3>November 26, 2026</h3>
+          <p>
+            Successful responses gain a <code>RateLimit</code> header with the
+            remaining burst and seconds until it refills. Unknown{" "}
+            <code>/api/v1/</code> paths return errors with a top-level{" "}
+            <code>code</code>, and <code>/api/v1</code> redirects to this
+            guide.
+          </p>
+          <p>
+            Errors gain a top-level <code>code</code>. <code>/papers/</code>{" "}
+            gains <code>cursor</code> and <code>next_cursor</code>. Trending
+            papers gain <code>id</code> and <code>published</code>, evaluations
+            gain <code>metric_values</code>, and datasets gain{" "}
+            <code>catalog_url</code>. Paper full text and public metadata join
+            the reference. Unsupported <code>ordering</code> values and
+            unlinked leaderboard metrics now return 422 and 404. Search and date
+            filters on <code>/papers/</code> cover the whole catalog with the
+            default trending order.
+          </p>
           <h3>Initial experimental beta</h3>
           <p>
             Core catalog reads, keyword search, public schemas, and anonymous
-            browser access. Planned breaking changes will be announced here at
-            least 14 days before they take effect. Urgent security and
-            service-restoration fixes may take effect immediately. This beta has
-            no uptime or support-response guarantee.
+            browser access.
           </p>
         </section>
         {isPending && <p role="status">Loading endpoint reference…</p>}

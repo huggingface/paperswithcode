@@ -33,16 +33,9 @@ def validate_chat_scope_guardrail_configuration(settings: Settings) -> None:
         raise RuntimeError("scope guardrail requires dedicated server credentials")
     if settings.chat_scope_guardrail_hf_token == settings.hf_token:
         raise RuntimeError("scope guardrail must not reuse the main HF credential")
-    private_paper_mode = (
-        settings.chat_latex_paper_enabled
-        or settings.chat_latex_compiler_jobs_enabled
-        or settings.chat_latex_compiler_qualification_mode
-    )
     if settings.environment == "staging" and (
         not settings.chat_artifacts_enabled
-        or (
-            not private_paper_mode and not settings.chat_artifact_shared_preview_enabled
-        )
+        or not settings.chat_artifact_shared_preview_enabled
         or settings.chat_artifact_storage_backend != "hf_bucket"
         or not settings.chat_artifact_hf_bucket_id
     ):
@@ -271,8 +264,8 @@ def _validate_chat_openrouter_policy(settings: Settings) -> None:
         raise RuntimeError("OpenRouter abuse circuit policy is invalid")
     if not settings.chat_openrouter_user_tracking_secret:
         raise RuntimeError("OpenRouter user tracking HMAC is required")
-    from backend.services.openrouter_byok_service import credential_keyring
-    from backend.services.openrouter_user_budget_service import (
+    from backend.services.chat_spend.openrouter_byok import credential_keyring
+    from backend.services.chat_spend.openrouter_user_budget import (
         RequestBounds,
         safe_maximum_microusd,
     )
@@ -300,7 +293,7 @@ def _validate_chat_openrouter_policy(settings: Settings) -> None:
         raise RuntimeError(
             "OpenRouter minimum request bound exceeds the per-user hard budget"
         )
-    from backend.services.openrouter_budget_service import (
+    from backend.services.chat_spend.openrouter_budget import (
         OpenRouterBudgetUnavailable,
         validate_openrouter_guardrail,
     )

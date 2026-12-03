@@ -7,15 +7,15 @@ import httpx
 import pytest
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
 from backend.models.database import Author, Base, Paper, PaperAuthor
 from backend.routers import papers as papers_router
-from backend.services.paper_citation_refresh_service import (
+from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
 )
-from backend.services.paper_service import PaperService
 from backend.services.semantic_scholar_service import SemanticScholarService
 from backend.utils.exceptions import DatabaseError
 
@@ -66,7 +66,7 @@ def _paper(
 def test_citation_refresh_route_preserves_success_and_error_contract(monkeypatch):
     db = object()
 
-    class SuccessfulPaperService:
+    class SuccessfulCitationRefresh:
         def __init__(self, received_db):
             assert received_db is db
 
@@ -74,26 +74,30 @@ def test_citation_refresh_route_preserves_success_and_error_contract(monkeypatch
             assert limit == 17
             return {"updated_count": 4, "limit": 17, "status": "completed"}
 
-    monkeypatch.setattr(papers_router, "PaperService", SuccessfulPaperService)
+    monkeypatch.setattr(
+        papers_router, "PaperCitationRefreshService", SuccessfulCitationRefresh
+    )
     assert asyncio.run(papers_router.update_citation_counts(limit=17, db=db)) == {
         "updated_count": 4,
         "limit": 17,
         "status": "completed",
     }
 
-    class FailingPaperService:
+    class FailingCitationRefresh:
         def __init__(self, received_db):
             assert received_db is db
 
         async def update_citation_counts(self, limit):
             raise DatabaseError(f"refresh failed at limit {limit}")
 
-    monkeypatch.setattr(papers_router, "PaperService", FailingPaperService)
+    monkeypatch.setattr(
+        papers_router, "PaperCitationRefreshService", FailingCitationRefresh
+    )
     with pytest.raises(DatabaseError, match="refresh failed at limit 17"):
         asyncio.run(papers_router.update_citation_counts(limit=17, db=db))
 
 
-def test_paper_service_refreshes_before_building_the_public_result(monkeypatch):
+def test_citation_refresh_runs_before_building_the_public_result(monkeypatch):
     db = object()
     calls = []
 
@@ -105,23 +109,39 @@ def test_paper_service_refreshes_before_building_the_public_result(monkeypatch):
         SemanticScholarService, "batch_update_citation_counts", batch_update
     )
 
-    result = asyncio.run(PaperService(db).update_citation_counts(limit=17))
+    result = asyncio.run(
+        PaperCitationRefreshService(db).update_citation_counts(limit=17)
+    )
 
     assert calls == [(db, 17)]
     assert result == {"updated_count": 4, "limit": 17, "status": "completed"}
 
 
-def test_paper_service_refresh_wraps_provider_failures(monkeypatch):
+def test_citation_refresh_propagates_unexpected_failures(monkeypatch):
     async def fail(_service, _limit):
-        raise RuntimeError("provider unavailable")
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(SemanticScholarService, "batch_update_citation_counts", fail)
+
+    with pytest.raises(RuntimeError, match="^bug$"):
+        asyncio.run(
+            PaperCitationRefreshService(object()).update_citation_counts(limit=3)
+        )
+
+
+def test_citation_refresh_keeps_batch_database_errors(monkeypatch):
+    async def fail(_service, _limit):
+        raise DatabaseError("Error updating citation counts: connection lost")
 
     monkeypatch.setattr(SemanticScholarService, "batch_update_citation_counts", fail)
 
     with pytest.raises(
         DatabaseError,
-        match="^Error updating citation counts: provider unavailable$",
+        match="^Error updating citation counts: connection lost$",
     ):
-        asyncio.run(PaperService(object()).update_citation_counts(limit=3))
+        asyncio.run(
+            PaperCitationRefreshService(object()).update_citation_counts(limit=3)
+        )
 
 
 def test_cron_selection_projection_and_statistics_contract(tmp_path):
@@ -363,7 +383,7 @@ def test_cron_batch_rolls_back_when_commit_fails():
     class FailingSession:
         def commit(self):
             events.append("commit")
-            raise RuntimeError("commit failed")
+            raise SQLAlchemyError("commit failed")
 
         def rollback(self):
             events.append("rollback")

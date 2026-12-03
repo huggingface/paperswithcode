@@ -1,38 +1,29 @@
-"""Contract and idempotency tests for Artificial Analysis TTS quality sync."""
+"""Parser and engine tests for the Artificial Analysis TTS quality board."""
 
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
 
 import pytest
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from backend.models.database import (
-    Base,
-    Dataset,
-    Evaluation,
-    Metric,
-    Paper,
-    PaperTask,
-    Task,
-    TaskDatasetMetric,
+from backend.models.database import Evaluation, PaperTask
+from backend.services.leaderboard_sync import artificial_analysis_tts as tts
+from backend.services.leaderboard_sync.artificial_analysis import PaperIdentity
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.tests.evaluation.live_board_db import (
+    board_session,
+    legacy_row,
+    rows_by_name,
 )
-from backend.services import artificial_analysis_sync_service as aa
-from backend.services import artificial_analysis_tts_sync_service as tts
 
-
-@compiles(BigInteger, "sqlite")
-def _compile_bigint_sqlite(_element, _compiler, **_kw):
-    return "INTEGER"
-
-
-@compiles(ARRAY, "sqlite")
-@compiles(JSONB, "sqlite")
-@compiles(TSVECTOR, "sqlite")
-def _compile_postgres_types_sqlite(_element, _compiler, **_kw):
-    return "JSON"
+PREFIX = managed_methodology_prefix("Artificial Analysis TTS")
+LEGACY_METHODOLOGY = (
+    f"{PREFIX} Provider Voice Arena Quality Elo; fetched "
+    "2026-08-28T12:30:00+00:00. Score is stored exactly as published by "
+    "Artificial Analysis."
+)
 
 
 def _model(
@@ -69,8 +60,8 @@ def test_parse_extracts_reviewed_models_from_next_payload(monkeypatch):
         tts,
         "MODEL_PAPER_IDENTITIES",
         {
-            "model-a": aa.PaperIdentity(arxiv_id="2608.00001", is_open=True),
-            "model-b": aa.PaperIdentity(arxiv_id="2608.00002"),
+            "model-a": PaperIdentity(arxiv_id="2608.00001", is_open=True),
+            "model-b": PaperIdentity(arxiv_id="2608.00002"),
         },
     )
     monkeypatch.setattr(tts, "MIN_EXPECTED_MODELS", 2)
@@ -95,7 +86,7 @@ def test_parse_uses_reviewed_open_status_when_upstream_flag_is_missing(monkeypat
     monkeypatch.setattr(
         tts,
         "MODEL_PAPER_IDENTITIES",
-        {"model-a": aa.PaperIdentity(arxiv_id="2608.00001", is_open=True)},
+        {"model-a": PaperIdentity(arxiv_id="2608.00001", is_open=True)},
     )
     monkeypatch.setattr(tts, "MIN_EXPECTED_MODELS", 1)
     model = _model("model-a")
@@ -113,154 +104,14 @@ def test_parse_rejects_missing_reviewed_model(monkeypatch):
         tts,
         "MODEL_PAPER_IDENTITIES",
         {
-            "model-a": aa.PaperIdentity(arxiv_id="2608.00001"),
-            "model-b": aa.PaperIdentity(arxiv_id="2608.00002"),
+            "model-a": PaperIdentity(arxiv_id="2608.00001"),
+            "model-b": PaperIdentity(arxiv_id="2608.00002"),
         },
     )
     monkeypatch.setattr(tts, "MIN_EXPECTED_MODELS", 1)
 
     with pytest.raises(ValueError, match="missing reviewed models.*model-b"):
         tts.parse_artificial_analysis_tts_leaderboard(_next_html([_model("model-a")]))
-
-
-def _session() -> Session:
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(
-        engine,
-        tables=[
-            Paper.__table__,
-            Task.__table__,
-            Dataset.__table__,
-            Metric.__table__,
-            TaskDatasetMetric.__table__,
-            Evaluation.__table__,
-            PaperTask.__table__,
-        ],
-    )
-    session = Session(engine, autoflush=False)
-    task = Task(id=24, name="Text-to-speech", slug=tts.TASK_SLUG)
-    dataset = Dataset(
-        id=2_300,
-        name="Artificial Analysis TTS Quality",
-        slug=tts.DATASET_SLUG,
-    )
-    metric = Metric(id=77, name=tts.METRIC_NAME, direction="higher_is_better")
-    paper = Paper(
-        id=9,
-        title="Model A Report",
-        arxiv_id="2608.00001",
-        source="arxiv",
-        version="v1",
-        is_latest_version=True,
-    )
-    session.add_all([task, dataset, metric, paper])
-    session.add(
-        TaskDatasetMetric(task_id=task.id, dataset_id=dataset.id, metric_id=metric.id)
-    )
-    session.commit()
-    return session
-
-
-def test_sync_updates_only_managed_rows_and_is_idempotent(monkeypatch):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"model-a": aa.PaperIdentity(arxiv_id="2608.00001", is_open=True)},
-    )
-    session.add_all(
-        [
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_300,
-                model_name="Old label",
-                metrics={tts.METRIC_NAME: 1.0},
-                best_metric=tts.METRIC_NAME,
-                source_url=f"{tts.SOURCE_URL_PREFIX}model-a",
-                methodology=tts.MANAGED_METHODOLOGY_PREFIX,
-            ),
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_300,
-                model_name="Manual result",
-                metrics={tts.METRIC_NAME: 2.0},
-                best_metric=tts.METRIC_NAME,
-            ),
-        ]
-    )
-    session.commit()
-    manual_before = (
-        session.query(Evaluation).filter(Evaluation.model_name == "Manual result").one()
-    )
-    manual_values = (
-        manual_before.paper_id,
-        manual_before.metrics,
-        manual_before.external_source_url,
-        manual_before.source_url,
-        manual_before.methodology,
-    )
-    entries = [tts.ArtificialAnalysisTtsEntry("model-a", "Model A", 1_234.5, True)]
-    discovery = aa.ArtificialAnalysisDiscovery(papers={"model-a": 9})
-    now = datetime(2026, 8, 28, 12, 30, tzinfo=UTC)
-
-    first = tts.ArtificialAnalysisTtsSyncService(session).sync(
-        entries, discovery=discovery, fetched_at=now
-    )
-    second = tts.ArtificialAnalysisTtsSyncService(session).sync(
-        entries, discovery=discovery, fetched_at=now
-    )
-
-    managed = (
-        session.query(Evaluation)
-        .filter(Evaluation.source_url == f"{tts.SOURCE_URL_PREFIX}model-a")
-        .one()
-    )
-    assert (first.created, first.updated, first.matched) == (0, 1, 1)
-    assert (second.created, second.updated, second.matched) == (0, 1, 1)
-    assert managed.model_name == "Model A"
-    assert managed.metrics == {tts.METRIC_NAME: 1_234.5}
-    assert managed.paper_id == 9
-    assert managed.is_open is True
-    assert managed.evaluated_on.isoformat() == "2026-08-28"
-    assert session.query(Evaluation).count() == 2
-    assert session.query(PaperTask).one().source == "auto"
-    manual_after = (
-        session.query(Evaluation).filter(Evaluation.model_name == "Manual result").one()
-    )
-    assert (
-        manual_after.paper_id,
-        manual_after.metrics,
-        manual_after.external_source_url,
-        manual_after.source_url,
-        manual_after.methodology,
-    ) == manual_values
-
-
-def test_sync_adds_one_task_tag_when_model_variants_share_a_paper(monkeypatch):
-    session = _session()
-    identity = aa.PaperIdentity(arxiv_id="2608.00001", is_open=True)
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"model-a": identity, "model-a-flash": identity},
-    )
-    entries = [
-        tts.ArtificialAnalysisTtsEntry("model-a", "Model A", 1_234.5, True),
-        tts.ArtificialAnalysisTtsEntry("model-a-flash", "Model A Flash", 1_200.0, True),
-    ]
-    discovery = aa.ArtificialAnalysisDiscovery(
-        papers={"model-a": 9, "model-a-flash": 9}
-    )
-
-    stats = tts.ArtificialAnalysisTtsSyncService(session).sync(
-        entries, discovery=discovery
-    )
-
-    assert (stats.created, stats.matched) == (2, 2)
-    assert session.query(Evaluation).count() == 2
-    assert session.query(PaperTask).count() == 1
 
 
 def _current_reviewed_catalog() -> list[dict]:
@@ -288,7 +139,6 @@ def test_parse_accepts_catalog_without_retired_vibevoice_7b():
 
     entries = tts.parse_artificial_analysis_tts_leaderboard(_next_html(catalog))
 
-    assert "vibe-voice-7b" in tts.RETIRED_MODEL_SLUGS
     assert "vibe-voice-1-5b" in {entry.slug for entry in entries}
 
 
@@ -304,42 +154,116 @@ def test_retired_stepaudio_slug_cannot_replace_current_required_model():
         tts.parse_artificial_analysis_tts_leaderboard(_next_html(models))
 
 
-@pytest.mark.parametrize("commit", [False, True])
-def test_sync_retires_only_owned_removed_stepaudio_results(monkeypatch, commit):
-    session = _session()
-    monkeypatch.setattr(
-        tts,
-        "MODEL_PAPER_IDENTITIES",
-        {"step-audio-2.5-tts": aa.PaperIdentity(arxiv_id="2605.23463")},
+def _board(*slugs: str):
+    return replace(
+        tts.BOARD,
+        identities={
+            slug: ModelIdentity(slug, arxiv_id="2608.00001", is_open=True)
+            for slug in slugs
+        },
+        min_selected=1,
     )
-    for name, methodology in (
-        ("Retired managed", tts.MANAGED_METHODOLOGY_PREFIX),
-        ("Manual result", "Manually entered"),
-    ):
-        session.add(
-            Evaluation(
-                paper_id=9,
-                task_id=24,
-                dataset_id=2_300,
-                model_name=name,
-                metrics={tts.METRIC_NAME: 1205.9},
-                best_metric=tts.METRIC_NAME,
-                source_url=f"{tts.SOURCE_URL_PREFIX}st260629",
-                methodology=methodology,
-            )
-        )
-    session.commit()
-    stats = tts.ArtificialAnalysisTtsSyncService(session).sync(
-        [
-            tts.ArtificialAnalysisTtsEntry(
-                "step-audio-2.5-tts", "StepAudio 2.5 TTS", 1178.89, False
-            )
-        ],
-        discovery=aa.ArtificialAnalysisDiscovery(papers={"step-audio-2.5-tts": 9}),
+
+
+def _session():
+    return board_session(tts.BOARD, {9: "2608.00001"})
+
+
+def _sync(session, board, *entries, commit=True):
+    return LiveLeaderboardSyncService(session, board).sync(
+        tts.leaderboard_entries(
+            [tts.ArtificialAnalysisTtsEntry(*entry) for entry in entries]
+        ),
         commit=commit,
     )
-    names = {row.model_name for row in session.query(Evaluation).all()}
+
+
+def _legacy(slug: str, model_name: str, methodology: str | None):
+    return legacy_row(
+        tts.BOARD,
+        9,
+        model_name,
+        metrics={tts.METRIC_NAME: 1.0},
+        source_url=f"{tts.SOURCE_URL_PREFIX}{slug}",
+        methodology=methodology,
+    )
+
+
+def test_legacy_rows_are_revised_in_place_and_hand_rows_kept():
+    session = _session()
+    managed = _legacy("model-a", "Old label", LEGACY_METHODOLOGY)
+    manual = _legacy("model-a", "Manual result", None)
+    session.add_all([managed, manual])
+    session.commit()
+    managed_id = managed.id
+    manual_values = (manual.paper_id, manual.metrics, manual.source_url, None)
+    board = _board("model-a")
+    entry = ("model-a", "Model A", 1_234.5, True)
+
+    first = _sync(session, board, entry)
+    second = _sync(session, board, entry)
+
+    assert (first.created, first.renamed, first.changed) == (0, 1, 1)
+    assert (second.created, second.renamed, second.changed) == (0, 0, 0)
+    rows = rows_by_name(session)
+    assert set(rows) == {"Model A", "Manual result"}
+    row = rows["Model A"]
+    assert (row.id, row.paper_id, row.metrics) == (
+        managed_id,
+        9,
+        {tts.METRIC_NAME: 1_234.5},
+    )
+    assert "[upstream id model-a]" in row.methodology
+    assert "Provider Voice Arena Quality Elo 1234.5" in row.methodology
+    kept = rows["Manual result"]
+    assert (kept.paper_id, kept.metrics, kept.source_url, kept.methodology) == (
+        manual_values
+    )
+    assert session.query(PaperTask).one().source == "auto"
+
+
+def test_one_task_tag_when_model_variants_share_a_paper():
+    session = _session()
+
+    stats = _sync(
+        session,
+        _board("model-a", "model-a-flash"),
+        ("model-a", "Model A", 1_234.5, True),
+        ("model-a-flash", "Model A Flash", 1_200.0, True),
+    )
+
+    assert (stats.created, stats.matched) == (2, 2)
+    assert all(row.is_open for row in session.query(Evaluation))
+    assert session.query(PaperTask).count() == 1
+
+
+@pytest.mark.parametrize("commit", [False, True])
+def test_managed_rows_of_retired_slugs_are_deleted(commit):
+    session = _session()
+    session.add_all(
+        [
+            _legacy("st260629", "Retired managed", LEGACY_METHODOLOGY),
+            _legacy("st260629", "Manual result", "Manually entered"),
+        ]
+    )
+    session.commit()
+
+    stats = _sync(
+        session,
+        _board("step-audio-2.5-tts"),
+        ("step-audio-2.5-tts", "StepAudio 2.5 TTS", 1178.89, False),
+        commit=commit,
+    )
+
+    names = set(rows_by_name(session))
     assert "Manual result" in names
     assert ("Retired managed" in names) is not commit
     assert ("StepAudio 2.5 TTS" in names) is commit
-    assert stats.retired == 1
+    assert stats.deleted == ["Retired managed"]
+
+
+def test_board_is_registered_and_requires_every_reviewed_model():
+    sync = BOARD_SYNCS["sync_artificial_analysis"]
+    assert tts.BOARD in sync.boards
+    assert tts.BOARD.min_selected == len(tts.MODEL_PAPER_IDENTITIES)
+    assert set(tts.BOARD.identities) == set(tts.MODEL_PAPER_IDENTITIES)

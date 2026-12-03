@@ -4,16 +4,16 @@ from types import SimpleNamespace
 import pytest
 
 from backend.models.database import Paper, Task, TrendingModelCandidate
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.operations_repository import (
     Operator,
     RunContext,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_autonomy import curation_run_context
-from backend.services.pending_edit_mutations import PendingEditMutationService
+from backend.services.curation.autonomy import curation_run_context
+from backend.services.pending_edits.mutations import PendingEditMutationService
 
 
 class FakeDB:

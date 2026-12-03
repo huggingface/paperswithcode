@@ -4,7 +4,7 @@ import json
 
 import httpx
 
-from backend.services.x_thread_review_service import MODEL, review_post
+from backend.services.x_social.thread_review import MODEL, review_post
 
 
 def _client(verdict: dict, seen: list) -> httpx.Client:

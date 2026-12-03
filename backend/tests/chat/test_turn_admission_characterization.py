@@ -20,9 +20,7 @@ from backend.tests.chat.admission_harness import (
     _session,
 )
 
-
-def _compiled_values(query) -> set[object]:
-    return set(query.compile().params.values())
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
 
 
 def test_completed_assistant_replay_returns_visible_result_without_writes():
@@ -210,15 +208,12 @@ def test_quota_rejection_precedes_session_mutation_and_message_add(
     assert db.flush_calls == 0
 
 
-def test_first_message_admission_sets_title_flag_and_locks_user_before_global(
+def test_first_message_admission_sets_title_flag(
     monkeypatch,
 ):
     settings = get_settings()
     session = _session(settings)
-    db = _ScriptedDB(
-        execute_results=(_Result(), _Result(), _Result()),
-        scalar_results=(0, 0, 0),
-    )
+    db = _ScriptedDB(execute_results=(_Result(),), scalar_results=(0,))
     service = ChatSessionService(db, settings)
 
     def create_session(
@@ -238,18 +233,6 @@ def test_first_message_admission_sets_title_flag_and_locks_user_before_global(
         text="What is new?",
         initial_model=session.selected_model,
     )
-
-    first_lock, second_lock = [
-        payload for event, payload in db.events if event == "execute"
-    ][:2]
-    assert f"chat-user:{owner.hf_user_id}" in _compiled_values(first_lock)
-    assert "chat-global-active-turns" in _compiled_values(second_lock)
-    assert [event for event, _payload in db.events[:4]] == [
-        "execute",
-        "execute",
-        "scalar",
-        "scalar",
-    ]
 
     assert admission.session_id == session.id
     assert admission.is_first_turn is True

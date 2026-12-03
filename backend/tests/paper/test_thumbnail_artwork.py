@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import re
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -10,16 +12,21 @@ from backend.services.safe_outbound_http_service import (
     SafeFetchResult,
     SafeOutboundHttpError,
 )
-from backend.services.thumbnail_artwork import (
+from backend.services.paper_thumbnails.artwork import (
     CARD_HEIGHT,
     CARD_WIDTH,
     TRANSPARENT_BACKGROUND,
     compose_artwork_thumbnail,
     find_page_artwork_urls,
+    is_generic_artwork_url,
     load_artwork_image,
+    site_root_url,
 )
-from backend.services.thumbnail_service import ThumbnailService, is_thumbnail_valid
-from backend.utils.exceptions import ThumbnailGenerationError
+from backend.services.paper_thumbnails.service import (
+    ThumbnailService,
+    is_thumbnail_valid,
+)
+from backend.utils.exceptions import ThumbnailGenerationError, ThumbnailUnavailableError
 
 PAGE_URL = "https://example.com/blog/model-launch"
 
@@ -124,9 +131,6 @@ def _service(tmp_path: Path) -> ThumbnailService:
         return_value=tmp_path / "external_42.jpg"
     )
     service._upload_to_bucket = MagicMock()
-    service._render_external_metadata_thumbnail = MagicMock(
-        return_value=Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), "white")
-    )
     return service
 
 
@@ -135,13 +139,15 @@ def _install_fetch(monkeypatch, responses: dict[str, object]) -> list[str]:
 
     async def fetch(url, **_kwargs):
         fetched.append(url)
-        response = responses[url]
+        response = responses.get(
+            url, SafeOutboundHttpError(502, "missing", origin_status_code=404)
+        )
         if isinstance(response, Exception):
             raise response
         return SafeFetchResult(url, 200, "text/html", response)
 
     monkeypatch.setattr(
-        "backend.services.thumbnail_service.fetch_public_resource", fetch
+        "backend.services.paper_thumbnails.service.fetch_public_resource", fetch
     )
     return fetched
 
@@ -170,7 +176,6 @@ def test_external_page_without_pdf_uses_social_artwork(tmp_path: Path, monkeypat
     with Image.open(path) as image:
         assert image.size == (CARD_WIDTH, CARD_HEIGHT)
         assert max(abs(a - b) for a, b in zip(image.getpixel((5, 5)), (12, 34, 56))) < 4
-    service._render_external_metadata_thumbnail.assert_not_called()
     service._upload_to_bucket.assert_called_once_with(path, "external_42.jpg")
 
 
@@ -197,7 +202,6 @@ def test_unusable_first_artwork_falls_through_to_next_candidate(
     _generate(service)
 
     assert fetched[-1] == "https://cdn.example.com/b.png"
-    service._render_external_metadata_thumbnail.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -208,20 +212,22 @@ def test_unusable_first_artwork_falls_through_to_next_candidate(
         _page("<title>No preview image</title>"),
     ],
 )
-def test_page_without_usable_artwork_gets_title_card(tmp_path: Path, monkeypatch, page):
+def test_page_without_usable_artwork_writes_no_thumbnail(
+    tmp_path: Path, monkeypatch, page
+):
     service = _service(tmp_path)
     _install_fetch(monkeypatch, {PAGE_URL: page})
 
-    _generate(service)
+    with pytest.raises(ThumbnailUnavailableError, match="no PDF or page artwork"):
+        _generate(service)
 
-    service._render_external_metadata_thumbnail.assert_called_once_with(
-        "Model Launch", PAGE_URL
-    )
+    service._upload_to_bucket.assert_not_called()
+    assert not (tmp_path / "external_42.jpg").exists()
 
 
 @pytest.mark.parametrize("failing", ["page", "artwork"])
 @pytest.mark.parametrize("origin_status_code", [None, 429, 503])
-def test_transient_artwork_failure_is_retried_instead_of_title_card(
+def test_transient_artwork_failure_is_retried(
     tmp_path: Path, monkeypatch, failing: str, origin_status_code: int | None
 ):
     service = _service(tmp_path)
@@ -243,5 +249,100 @@ def test_transient_artwork_failure_is_retried_instead_of_title_card(
     with pytest.raises(ThumbnailGenerationError, match="temporarily unavailable"):
         _generate(service)
 
-    service._render_external_metadata_thumbnail.assert_not_called()
     service._upload_to_bucket.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://zenodo.org/static/images/zenodo-og.png",
+        "https://opengraph.githubassets.com/88d0/org/repo",
+        "https://repository-images.githubusercontent.com/1/abc",
+        "https://avatars.githubusercontent.com/u/1",
+        "https://cdn-thumbnails.huggingface.co/social-thumbnails/models/org/m.png",
+        "https://cdn-avatars.huggingface.co/v1/production/uploads/org.png",
+        "https://localhost/assets/deploymentsafety-social.png",
+        "https://example.com/favicon.png",
+        "https://example.com/apple-touch-icon.png",
+    ],
+)
+def test_generic_site_and_repository_cards_are_not_artwork(url: str):
+    assert is_generic_artwork_url(url)
+    assert (
+        find_page_artwork_urls(f'<meta property="og:image" content="{url}">', PAGE_URL)
+        == []
+    )
+
+
+def test_release_artwork_is_not_generic():
+    assert not is_generic_artwork_url(
+        "https://images.ctfassets.net/x/y/z/oai_image-generation_seo.png?w=1600"
+    )
+    assert not is_generic_artwork_url(
+        "https://huggingface.co/org/model/resolve/abc/assets/hero.png"
+    )
+
+
+def test_site_root_url_is_none_for_the_homepage():
+    assert site_root_url("https://sakana.ai/namazu-small/") == "https://sakana.ai/"
+    assert site_root_url("https://sakana.ai/") is None
+    assert site_root_url("https://qwen.ai/blog?id=qwen3") == "https://qwen.ai/"
+
+
+def test_site_wide_default_artwork_is_rejected(tmp_path: Path, monkeypatch):
+    service = _service(tmp_path)
+    shared = '<meta property="og:image" content="https://example.com/ogp.png">'
+    _install_fetch(
+        monkeypatch,
+        {
+            PAGE_URL: _page(shared),
+            "https://example.com/": _page(shared),
+            "https://example.com/ogp.png": _png((1200, 630)),
+        },
+    )
+
+    with pytest.raises(ThumbnailUnavailableError, match="no PDF or page artwork"):
+        _generate(service)
+
+    service._upload_to_bucket.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "url", ["https://example.com/hero.png", "https://example.com/assets/logo.png"]
+)
+def test_supplied_artwork_is_composed_onto_a_card(monkeypatch, url):
+    _install_fetch(monkeypatch, {url: _png((1200, 630), (9, 9, 9, 255))})
+
+    card = asyncio.run(_service(Path("/unused")).render_supplied_source("artwork", url))
+
+    assert card.size == (CARD_WIDTH, CARD_HEIGHT)
+
+
+@pytest.mark.parametrize(
+    "kind, url, body",
+    [
+        ("artwork", "https://opengraph.githubassets.com/1/org/repo", b""),
+        ("artwork", "https://zenodo.org/static/images/zenodo-og.png", b""),
+        ("artwork", "https://example.com/tiny.png", _png((64, 64))),
+        ("pdf", "https://example.com/paper.pdf", b"<html>not a pdf</html>"),
+    ],
+)
+def test_unusable_supplied_sources_are_unavailable(monkeypatch, kind, url, body):
+    _install_fetch(monkeypatch, {url: body})
+
+    with pytest.raises(ThumbnailUnavailableError):
+        asyncio.run(_service(Path("/unused")).render_supplied_source(kind, url))
+
+
+def test_publish_content_addressed_names_the_file_by_its_digest(tmp_path: Path):
+    service = _service(tmp_path)
+    service._get_active_cache_path = lambda filename: tmp_path / filename
+
+    filename = service.publish_content_addressed(
+        Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), (1, 2, 3)), "paper_7_source_art"
+    )
+
+    assert re.fullmatch(r"paper_7_source_art_[0-9a-f]{12}\.jpg", filename)
+    digest = hashlib.sha256((tmp_path / filename).read_bytes()).hexdigest()[:12]
+    assert filename.endswith(f"_{digest}.jpg")
+    service._upload_to_bucket.assert_called_once_with(tmp_path / filename, filename)

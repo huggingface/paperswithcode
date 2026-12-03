@@ -165,7 +165,7 @@ def test_full_queue_defers_daily_without_exceeding_capacity(queue_db):
     "status", [None, "deferred", "failed", "partial", "queued", "running", "canceled"]
 )
 def test_daily_without_ready_job_allows_conference_dispatch(queue_db, status):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     fresh = paper(db, 1)
@@ -189,7 +189,7 @@ def test_daily_without_ready_job_allows_conference_dispatch(queue_db, status):
 
 
 def test_completed_daily_allows_conference_dispatch(queue_db):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     fresh = paper(db, 1)
@@ -265,7 +265,7 @@ def test_released_backfill_reuses_parked_job(queue_db):
 
 @pytest.mark.parametrize("daily_trigger", ["hf-daily-cron", "hf-trending-cron"])
 def test_daily_dispatch_precedes_overdue_conference_job(queue_db, daily_trigger):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     old = workflow(db, paper(db, 1).id, status="queued")
@@ -289,7 +289,7 @@ def test_daily_dispatch_precedes_overdue_conference_job(queue_db, daily_trigger)
 
 
 def test_trending_resolution_can_run_while_daily_waits_for_markdown(queue_db):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     fresh = paper(db, 1)
@@ -308,7 +308,7 @@ def test_trending_resolution_can_run_while_daily_waits_for_markdown(queue_db):
 
 
 def test_daily_retry_reclaims_next_available_worker(queue_db):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     fresh = paper(db, 1)
@@ -359,7 +359,7 @@ def test_blocked_daily_does_not_prevent_backfill_admission(queue_db):
 
 
 def test_running_daily_does_not_reserve_idle_workers(queue_db):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     fresh = paper(db, 1)
@@ -500,7 +500,7 @@ def test_queued_job_promoted_when_trending_on_x(queue_db):
 
 
 def test_x_trending_job_dispatches_before_daily_and_backlog(queue_db):
-    from backend.services.codex_add_evals_service import CodexPaperJobService
+    from backend.services.papers.curation_jobs import CodexPaperJobService
 
     db = queue_db
     rows = {}

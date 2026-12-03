@@ -54,7 +54,7 @@ readlink -f /srv/paperswithcode/environments/production/current
 
 Record the production release ID and exact 40-character SHA. Confirm launcher provenance points to the same release. If source and live release differ, inspect files under the resolved production release rather than assuming the checkout reflects production.
 
-Build the inventory dynamically from the deployed `backend/services/cron_registry.py`; do not trust a remembered list or README. Record the discovered count; no fixed job count is a permanent contract.
+Build the inventory dynamically from the deployed registry (`backend/services/cron/registry.py`, which assembles the job rows in `backend/services/cron/jobs.py` and `leaderboard_jobs.py`); do not trust a remembered list or README. Record the discovered count; no fixed job count is a permanent contract.
 
 Capture a fresh, uncached baseline from the repository backend CLI. Start in
 the developer checkout with its existing environment. Do not run `uv` from an
@@ -122,12 +122,12 @@ Report scheduled duties outside the dashboard separately. Do not silently redefi
 
 ### Headless-Claude Drive-sheet routines
 
-`x-trending-sheet-import` (09:30 UTC, "AI Papers on X" sheet → `paper_x_trending` and the curation priority queue) and `x-thread-sheet-import` (09:00 UTC, "PwC X threads" sheet → paper X threads) run `handoffs/<name>-routine/run.sh` in the main checkout. That script starts `claude -p` in `dontAsk` mode, which exits 0 even when a tool call is denied and nothing gets applied. A run counts as applied only when:
+`x-trending-sheet-import` (hourly at :20 UTC, "AI Papers on X" sheet → `paper_x_trending` and the curation priority queue) and `x-thread-sheet-import` (03, 09, 15 and 21 UTC, "PwC X threads" sheet → paper X threads) run `handoffs/<name>-routine/run.sh` in the main checkout. Their source is `deploy/sheet-routines/` (see its README). That script starts `claude -p` in `dontAsk` mode, which exits 0 even when a tool call is denied and nothing gets applied. A run counts as applied only when:
 
-- **x-trending:** that day's `handoffs/x-trending-routine/runs/<UTC stamp>/result.json` exists (not only `dry-run.json`), and `max(shared_on)` in `paper_x_trending` is within about two days of today;
-- **x-thread:** that day's run dir has `candidates.json`, and `handoffs/x-thread-routine/ledger.json` was modified after it whenever there were candidates.
+- **x-trending:** the newest `handoffs/x-trending-routine/runs/<UTC stamp>/result.json` exists (not only `dry-run.json`; `"unchanged": true` is a healthy run), and `max(shared_on)` in `paper_x_trending` is within about two days of today;
+- **x-thread:** the newest run dir (one per run, four a day) has `candidates.json`, and `handoffs/x-thread-routine/ledger.json` was modified after it whenever there were candidates. Its reports are `reports/<date>T<HH>Z.md`; a growing "rows still waiting" count or invalid rows in every run means the import is not keeping up with the Grok bots.
 
-Also read the first lines of the newest `reports/<date>.md` in each routine dir. "not applied" or "blocked" for more than one day in a row is a `broken` job, even when systemd shows success. Each `run.sh` exits non-zero when the run did not apply, so a red unit is real. A green unit still needs the checks above.
+Also read the first lines of the newest report in each routine's `reports/` dir. `x-post-schedule`, `x-post-watch`, `cron-health-audit` and both sheet routines must list `/etc/paperswithcode/claude-oauth.env` in `systemctl show -p EnvironmentFiles` (root's interactive login expires every four weeks and must not be what they run on). The sheet routines export their sheet before Claude starts with the service-account key `/etc/paperswithcode/google-sheets-sa.json`; a failed export fails the unit and is in the run's `export.log` (HTTP 403/404 means the sheet is no longer shared with `pwc-sheet-reader@pwc-sheet-routines.iam.gserviceaccount.com`). "OAuth session expired" or "401" in a recent `claude.log` is `broken`. The setup-token lasts a year (created 2026-12-03); report it as due for renewal from 2027-11-15. "not applied" or "blocked" for more than one day in a row is a `broken` job, even when systemd shows success. Each `run.sh` exits non-zero when the run did not apply, so a red unit is real. A green unit still needs the checks above.
 
 ## Phase 2: challenge the dashboard baseline
 
@@ -219,7 +219,7 @@ Propose the smallest corrective or diagnostic action, ordered by impact. Do not 
 
 ## Known blind spots and gotchas
 
-- `scan_model_releases` and `discover_x_threads` show `unknown`: their output goes to a different journal unit than the dashboard reads. Check their own units with `journalctl -u` before calling them broken or healthy.
+- `scan_model_releases` shows `unknown`: its output goes to a different journal unit than the dashboard reads. Check its own unit with `journalctl -u` before calling them broken or healthy.
 - A red job whose only evidence is an old systemd failure with fresh data (for example `link_papers_by_task_keywords` after one failed weekly run) needs `reset-failed`, not a code fix. Propose it; do not run it.
 - `sync_artificial_analysis` and the model-release radar share one Artificial Analysis key limited to 100 requests/day (resets about 04:48 UTC). Nightly 429s mean the budget is exhausted, not that the sync is broken.
 - Timer changes ship via `sudo python3 deploy/install_deploy_tools.py <sha>` run from the git checkout, not the release directory (`python` is not on root's PATH).

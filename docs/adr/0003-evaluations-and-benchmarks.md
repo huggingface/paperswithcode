@@ -104,7 +104,7 @@ Code: `backend/services/evaluation_service.py::EvaluationService.get_evaluations
 
 A model may already appear on a leaderboard via a twin paper, such as an external release page or an older arXiv version. Curation checks find_leaderboard_duplicate and leaves the existing row, reporting a skip, so a leaderboard keeps one entry per model.
 
-Code: `backend/services/codex_curation_callback_service.py::CodexCurationCallbackService._apply_evaluations`
+Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._apply_evaluations`
 
 ## Metrics named Overall sort first on multi-metric leaderboards
 

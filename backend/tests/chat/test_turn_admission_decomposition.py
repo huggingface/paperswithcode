@@ -31,6 +31,8 @@ from backend.tests.chat.transactional_admission_harness import (
     _TransactionalScriptedDB,
 )
 
+pytestmark = pytest.mark.usefixtures("admitting_coordinator")
+
 
 _OWNER = ChatOwner("owner-1", "owner")
 _SESSION_MUTATION_FIELDS = (
@@ -369,32 +371,20 @@ def _pre_persistence_case(name: str):
     elif name == "chat_transcript_degraded":
         session.transcript_status = "degraded"
         db = _ScriptedDB(execute_results=(_Result(one=None),))
-    elif name == "user_capacity":
-        db = _ScriptedDB(
-            execute_results=(_Result(one=None), _Result(), _Result()),
-            scalar_results=(settings.chat_user_max_concurrency, 0),
-        )
-    elif name == "global_capacity":
-        db = _ScriptedDB(
-            execute_results=(_Result(one=None), _Result(), _Result()),
-            scalar_results=(0, settings.chat_max_concurrency),
-        )
     elif name == "session_busy":
         session.active_turn_id = uuid.uuid4()
         session.active_turn_expires_at = datetime.now(UTC) + timedelta(minutes=1)
         db = _ScriptedDB(
-            execute_results=(_Result(one=None), _Result(), _Result()),
-            scalar_results=(0, 0),
+            execute_results=(_Result(one=None),),
+            scalar_results=(),
         )
     elif name == "unresolved_turn":
         db = _ScriptedDB(
             execute_results=(
                 _Result(one=None),
-                _Result(),
-                _Result(),
                 _Result(one=SimpleNamespace(status="error")),
             ),
-            scalar_results=(0, 0),
+            scalar_results=(),
         )
     elif name == "invalid_model":
         session.selected_model = "unsupported/model"
@@ -402,10 +392,8 @@ def _pre_persistence_case(name: str):
             execute_results=(
                 _Result(one=None),
                 _Result(),
-                _Result(),
-                _Result(),
             ),
-            scalar_results=(0, 0, 0),
+            scalar_results=(0,),
         )
     elif name == "invalid_replacement":
         kwargs.update(replace_message_id=uuid.uuid4(), prior_revision=7)
@@ -413,11 +401,9 @@ def _pre_persistence_case(name: str):
             execute_results=(
                 _Result(one=None),
                 _Result(),
-                _Result(),
-                _Result(),
                 _Result(one=None),
             ),
-            scalar_results=(0, 0, 0),
+            scalar_results=(0,),
         )
     elif name == "missing_transcript_boundary":
         prior = _replacement_message(sdk_resume_boundary_id=None)
@@ -426,12 +412,10 @@ def _pre_persistence_case(name: str):
             execute_results=(
                 _Result(one=None),
                 _Result(),
-                _Result(),
-                _Result(),
                 _Result(one=prior),
                 _Result(rows=(prior.id,)),
             ),
-            scalar_results=(0, 0, 0),
+            scalar_results=(0,),
         )
     elif name == "storage_quota":
         settings = settings.model_copy(
@@ -442,10 +426,8 @@ def _pre_persistence_case(name: str):
             execute_results=(
                 _Result(one=None),
                 _Result(),
-                _Result(),
-                _Result(),
             ),
-            scalar_results=(0, 0, 0),
+            scalar_results=(0,),
         )
     elif name == "message_quota":
         settings = settings.model_copy(update={"chat_session_message_limit": 1})
@@ -454,10 +436,8 @@ def _pre_persistence_case(name: str):
             execute_results=(
                 _Result(one=None),
                 _Result(),
-                _Result(),
-                _Result(),
             ),
-            scalar_results=(0, 0, 0),
+            scalar_results=(0,),
         )
     else:  # pragma: no cover - test table and factory must stay in sync
         raise AssertionError(f"Unknown test case: {name}")
@@ -471,8 +451,6 @@ def _pre_persistence_case(name: str):
         ("idempotency_conflict", "idempotency_conflict"),
         ("turn_in_progress", "turn_in_progress"),
         ("chat_transcript_degraded", "chat_transcript_degraded"),
-        ("user_capacity", "chat_capacity"),
-        ("global_capacity", "chat_capacity"),
         ("session_busy", "session_busy"),
         ("unresolved_turn", "turn_requires_retry"),
         ("invalid_model", "invalid_chat_model"),
@@ -500,36 +478,6 @@ def test_pre_persistence_rejections_leave_no_rows_or_session_mutations(
 
     assert exc_info.value.code == expected_code
     assert _session_state(session) == before
-    assert db.added == []
-    assert db.flush_calls == 0
-
-
-def test_new_chat_capacity_rejection_precedes_session_or_message_creation(
-    monkeypatch,
-):
-    settings = get_settings().model_copy(update={"chat_max_concurrency": 2})
-    db = _ScriptedDB(
-        execute_results=(_Result(), _Result()),
-        scalar_results=(0, 2),
-    )
-    service = ChatSessionService(db, settings)
-    created = []
-    monkeypatch.setattr(
-        service,
-        "create_session",
-        lambda *_args, **_kwargs: created.append(True),
-    )
-
-    with pytest.raises(ChatServiceError) as exc_info:
-        service.begin_turn(
-            _OWNER,
-            session_id=None,
-            client_message_id="capacity-request",
-            text="This prompt must not create a chat",
-        )
-
-    assert exc_info.value.code == "chat_capacity"
-    assert created == []
     assert db.added == []
     assert db.flush_calls == 0
 
@@ -610,8 +558,6 @@ def test_expired_lease_mutation_is_restored_when_later_admission_fails(
     replacement_id = uuid.uuid4() if failure == "replacement" else stale.id
     execute_results = [
         _Result(one=None),
-        _Result(),
-        _Result(),
         _Result(one=stale),
         _Result(rows=(stale.id,)),
     ]
@@ -621,7 +567,7 @@ def test_expired_lease_mutation_is_restored_when_later_admission_fails(
         execute_results.extend([_Result(one=stale), _Result(rows=(stale.id,))])
     db = _TransactionalScriptedDB(
         execute_results=execute_results,
-        scalar_results=(0, 0, 0),
+        scalar_results=(0,),
         tracked=(session, stale),
     )
     service = _owned_service(db, settings, session)
@@ -648,55 +594,6 @@ def test_expired_lease_mutation_is_restored_when_later_admission_fails(
     assert vars(session) == session_before
     assert vars(stale) == stale_before
     assert db.rows == []
-
-
-def test_owned_session_lock_precedes_user_and_global_admission_locks():
-    settings = get_settings().model_copy(update={"chat_max_concurrency": 1})
-    session = _session(settings)
-    db = _ScriptedDB(
-        execute_results=(_Result(one=None), _Result(), _Result()),
-        scalar_results=(0, 1),
-    )
-    service = ChatSessionService(db, settings)
-
-    def owned(*_args, **kwargs):
-        db.events.append(("owned", kwargs.get("lock")))
-        return session
-
-    service._owned = owned
-
-    with pytest.raises(ChatServiceError):
-        service.begin_turn(
-            _OWNER,
-            session_id=session.id,
-            client_message_id="ordered-lock-request",
-            text="lock ordering",
-        )
-
-    owned_index = db.events.index(("owned", True))
-    advisory_locks = [
-        (index, _compiled_values(payload))
-        for index, (event, payload) in enumerate(db.events)
-        if event == "execute"
-        and (
-            "chat-user:owner-1" in _compiled_values(payload)
-            or "chat-global-active-turns" in _compiled_values(payload)
-        )
-    ]
-    user_index = next(
-        index for index, values in advisory_locks if "chat-user:owner-1" in values
-    )
-    global_index = next(
-        index
-        for index, values in advisory_locks
-        if "chat-global-active-turns" in values
-    )
-
-    assert owned_index < user_index < global_index
-
-
-def _compiled_values(query) -> set[object]:
-    return set(query.compile().params.values())
 
 
 def test_completed_replay_is_repeatable_without_adding_rows():

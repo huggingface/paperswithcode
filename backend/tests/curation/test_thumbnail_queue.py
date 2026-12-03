@@ -10,8 +10,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.config import get_settings
-from backend.services.codex_add_evals_service import CodexPaperJobService
-from backend.services.curation_thumbnail_queue_service import (
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.tests.curation.curation_patches import job_row
+from backend.services.paper_thumbnails.curation_queue import (
     CurationThumbnailQueueService,
     ThumbnailClaim,
 )
@@ -124,9 +125,10 @@ def _queue_row(**overrides):
         "thumbnail_generated_height": None,
         "thumbnail_warnings": None,
         "thumbnail_error": None,
+        "proposal": None,
     }
     values.update(overrides)
-    return SimpleNamespace(**values)
+    return job_row(**values)
 
 
 def test_remote_runner_bootstraps_only_hash_verified_files(tmp_path, monkeypatch):
@@ -245,7 +247,7 @@ def test_stale_processing_claim_can_be_recovered():
 
 
 def test_worker_records_success(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     db = _Database(row=row)
@@ -280,7 +282,7 @@ def test_worker_records_success(monkeypatch):
 
 
 def test_worker_records_bounded_failure(monkeypatch):
-    from backend.services import curation_thumbnail_queue_service as queue_module
+    from backend.services.paper_thumbnails import curation_queue as queue_module
 
     row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
     db = _Database(row=row)
@@ -462,3 +464,120 @@ def test_deployment_keeps_thumbnail_mutation_out_of_web_service():
     assert "--uid=pwc-cron --gid=pwc-cron" in installer
     assert "pwc-curation-thumbnails.timer" in installer
     assert '"enable", "--now"' not in installer
+
+
+def test_claim_carries_the_agent_supplied_source():
+    source = {
+        "kind": "pdf",
+        "url": "https://arxiv.org/pdf/2601.00001",
+        "evidence_url": "https://arxiv.org/abs/2601.00001",
+    }
+    row = _queue_row(proposal={"enrich": {"thumbnail_source": source}})
+    db = _Database(row=row, query_rows=[row])
+
+    claim = CurationThumbnailQueueService().claim_next(db)
+
+    assert claim == ThumbnailClaim(job_id=row.id, paper_id=42, source=source)
+
+
+def test_worker_publishes_the_supplied_source_instead_of_regenerating(monkeypatch):
+    from backend.services.paper_thumbnails import curation_queue as queue_module
+
+    row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
+    db = _Database(row=row)
+    result = SimpleNamespace(
+        success=True,
+        thumbnail_url="/api/thumbnails/custom/paper_42_source_art_abc.jpg?fit=fit9",
+        previous=None,
+        generated=SimpleNamespace(width=400, height=550),
+        warnings=(),
+    )
+    published = []
+
+    async def publish(_db, paper_id, *, kind, url):
+        published.append((paper_id, kind, url))
+        return result
+
+    async def regenerate(*_args, **_kwargs):
+        raise AssertionError("supplied sources must not re-run the automatic path")
+
+    monkeypatch.setattr(queue_module, "publish_supplied_paper_thumbnail", publish)
+    monkeypatch.setattr(queue_module, "regenerate_paper_thumbnail", regenerate)
+    asyncio.run(
+        CurationThumbnailQueueService().process_claim(
+            db,
+            ThumbnailClaim(
+                job_id=row.id,
+                paper_id=42,
+                source={"kind": "artwork", "url": "https://example.com/a.png"},
+            ),
+        )
+    )
+
+    assert published == [(42, "artwork", "https://example.com/a.png")]
+    assert row.thumbnail_status == "succeeded"
+    assert row.thumbnail_url == result.thumbnail_url
+
+
+def test_successful_retry_completes_a_job_that_failed_on_its_thumbnail(monkeypatch):
+    from backend.services.paper_thumbnails import curation_queue as queue_module
+
+    row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=2)
+    row.status = "failed"
+    row.error = "Thumbnail worker failed (SafeOutboundHttpError): origin error"
+    db = _Database(row=row)
+    result = SimpleNamespace(
+        success=True,
+        thumbnail_url="/api/thumbnails/custom/paper_42_source_art_abc.jpg?fit=fit9",
+        previous=None,
+        generated=SimpleNamespace(width=400, height=550),
+        warnings=(),
+    )
+
+    async def publish(*_args, **_kwargs):
+        return result
+
+    monkeypatch.setattr(queue_module, "publish_supplied_paper_thumbnail", publish)
+    asyncio.run(
+        CurationThumbnailQueueService().process_claim(
+            db,
+            ThumbnailClaim(
+                job_id=row.id,
+                paper_id=42,
+                source={"kind": "artwork", "url": "https://example.com/a.png"},
+            ),
+        )
+    )
+
+    assert row.thumbnail_status == "succeeded"
+    assert row.status == "completed"
+    assert row.error is None
+
+
+def test_successful_thumbnail_keeps_a_job_that_failed_for_another_reason(monkeypatch):
+    from backend.services.paper_thumbnails import curation_queue as queue_module
+
+    row = _queue_row(thumbnail_status="processing", thumbnail_attempt_count=1)
+    row.status = "failed"
+    row.error = "Remote job completed without an accepted apply."
+    db = _Database(row=row)
+    result = SimpleNamespace(
+        success=True,
+        thumbnail_url="/api/thumbnails/example.jpg?v=1",
+        previous=None,
+        generated=SimpleNamespace(width=400, height=550),
+        warnings=(),
+    )
+
+    async def regenerate(*_args, **_kwargs):
+        return result
+
+    monkeypatch.setattr(queue_module, "regenerate_paper_thumbnail", regenerate)
+    asyncio.run(
+        CurationThumbnailQueueService().process_claim(
+            db, ThumbnailClaim(job_id=row.id, paper_id=42)
+        )
+    )
+
+    assert row.status == "failed"
+    assert row.error == "Remote job completed without an accepted apply."

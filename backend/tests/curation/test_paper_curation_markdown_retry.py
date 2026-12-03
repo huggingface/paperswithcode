@@ -14,11 +14,11 @@ from backend.models.database import (
     Paper,
     PaperCurationWorkflow,
 )
-from backend.services.codex_add_evals_service import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
-    CodexPaperJobService,
     _is_callback_validation_rejection,
 )
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.services.hf_daily_curation_service import (
     HFDailyCurationService,
     _dispatched_canary_workflows,

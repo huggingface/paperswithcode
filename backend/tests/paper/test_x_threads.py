@@ -7,12 +7,12 @@ from unittest.mock import Mock
 import pytest
 
 from backend.models.database import PaperXThread
-from backend.services import x_thread_service
+from backend.services.x_social import threads as x_thread_service
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.paper_association_service import PaperAssociationService
-from backend.services.pending_edit_errors import PendingEditError
-from backend.services.pending_edit_payloads import payload_is_noop, validate_payload
-from backend.services.x_thread_service import (
+from backend.services.papers.association import PaperAssociationService
+from backend.services.pending_edits.errors import PendingEditError
+from backend.services.pending_edits.payloads import payload_is_noop, validate_payload
+from backend.services.x_social.threads import (
     X_THREAD_FIELDS,
     parse_x_post_id,
     preview_from_syndication,

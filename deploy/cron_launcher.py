@@ -503,6 +503,15 @@ COMMANDS: dict[str, Job] = {
             "bundle; never creates papers"
         ),
     ),
+    "sync_hfe": job(
+        "-m",
+        "scripts.hourly.sync_hfe",
+        timeout="30m",
+        idempotency=(
+            "create, revise, or retire reviewed HFE Family Pass^4 evaluation rows "
+            "from the validated Kaggle leaderboard API; never creates papers"
+        ),
+    ),
     "sync_rsi_exam": job(
         "-m",
         "scripts.hourly.sync_rsi_exam",
@@ -726,16 +735,6 @@ COMMANDS: dict[str, Job] = {
             "release and queue at most 6 scoped resolution jobs per UTC day"
         ),
     ),
-    "discover_x_threads": job(
-        "-m",
-        "backend.scripts.discover_x_threads",
-        timeout="30m",
-        idempotency=(
-            "search X once per bounded candidate paper; link author posts only "
-            "when PWC_X_THREAD_DISCOVERY_APPLY=true, through the audited x_threads "
-            "section"
-        ),
-    ),
     "refresh_x_post_likes": job(
         "-m",
         "backend.scripts.refresh_x_post_likes",
@@ -816,6 +815,17 @@ COMMANDS: dict[str, Job] = {
             "apply finished off-box deadline research Jobs through the guarded, "
             "audited writer (no deletes, past editions immutable), then launch "
             "at most one Hugging Face Job"
+        ),
+    ),
+    "merge_duplicate_authors": job(
+        "-m",
+        "backend.scripts.merge_duplicate_authors",
+        timeout="1h",
+        idempotency=(
+            "merge a name-only author into its namesake only on repository, "
+            "coauthor or distinctive-name evidence not contradicted by a Hugging "
+            "Face claim; each merge commits alone and aliases the old ID, and "
+            "a rerun finds nothing left to merge"
         ),
     ),
     "link_google_scholar_profiles": job(

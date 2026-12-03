@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import pytest
 
 from backend import cli
-from backend.services import paper_lineage_service
-from backend.services.paper_lineage_service import (
+from backend.services.papers import lineage as paper_lineage_service
+from backend.services.papers.lineage import (
     add_lineage_chain,
     remove_lineage_edge,
 )

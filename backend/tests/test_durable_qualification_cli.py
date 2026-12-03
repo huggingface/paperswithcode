@@ -63,7 +63,7 @@ def test_synthetic_transport_rejects_declared_cap_below_live_cost_ceiling():
 
 def test_live_spend_ceiling_uses_enforced_provider_and_lifecycle_limits():
     from backend.config import Settings
-    from backend.services.chat_openai_budget_service import (
+    from backend.services.chat_spend.openai_budget import (
         MAX_REQUEST_BYTES,
         OpenAIRequestBounds,
         safe_maximum_microusd,
@@ -398,7 +398,6 @@ def test_system_prerequisites_aggregate_all_configured_workers(monkeypatch):
         chat_pi_runtime_enabled=True,
         chat_external_pi_supervisor_enabled=True,
         chat_external_pi_ready_registry_enabled=True,
-        chat_durable_turn_dispatch_enabled=True,
         chat_turn_event_journal_schema_enabled=True,
         chat_sandbox_executor_enabled=True,
         chat_remote_workspace_tools_enabled=True,

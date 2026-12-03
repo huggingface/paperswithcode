@@ -5,14 +5,14 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from backend.services.chat_external_pi_shadow import ExternalPiWorkerStatus
-from backend.services.chat_external_pi_supervisor import (
+from backend.services.chat_external_pi.shadow import ExternalPiWorkerStatus
+from backend.services.chat_external_pi.supervisor import (
     ChatExternalPiSupervisor,
     ExternalPiWorkerDrainIncomplete,
     ExternalPiWorkerMismatch,
 )
-from backend.services.chat_external_worker_registry import ExternalWorkerClaim
-from backend.services.chat_external_worker_registry import StaleWorkerClaim
+from backend.services.chat_external_pi.worker_registry import ExternalWorkerClaim
+from backend.services.chat_external_pi.worker_registry import StaleWorkerClaim
 
 
 def _status(**changes):
