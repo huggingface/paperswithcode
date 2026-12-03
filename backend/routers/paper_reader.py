@@ -19,11 +19,11 @@ from backend.services.external_page_markdown_service import (
     prepare_external_page_markdown,
     read_status,
 )
-from backend.services.paper_layout_service import (
+from backend.services.papers.layout import (
     PaperLayoutNotFoundError,
     read_paper_layout,
 )
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     PaperMarkdownStorageError,
     read_paper_markdown_bounded,
 )

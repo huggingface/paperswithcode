@@ -13,7 +13,7 @@ from backend.services.catalog_mutation_service import (
     json_safe,
 )
 from backend.services.evaluation_curation_service import EvaluationCurationService
-from backend.services.paper_curation_service import PaperCurationService
+from backend.services.papers.curation import PaperCurationService
 from backend.services.submission_rollback_service import SubmissionRollbackService
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
 
@@ -79,7 +79,7 @@ class ContributionAuditService:
             return False
         try:
             if event.entity_type == "paper_edit_batch":
-                from backend.services.paper_edit_service import (
+                from backend.services.papers.edits import (
                     PaperEditService,
                     version_snapshot,
                 )
@@ -129,7 +129,7 @@ class ContributionAuditService:
                 "Rollback events cannot be rolled back"
             )
         if event.entity_type == "paper_edit_batch":
-            from backend.services.paper_edit_service import PaperEditService
+            from backend.services.papers.edits import PaperEditService
 
             rollback = PaperEditService(self.db).rollback(
                 event=event, actor=actor, request_id=request_id

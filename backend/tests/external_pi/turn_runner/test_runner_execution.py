@@ -10,13 +10,13 @@ import pytest
 
 from backend.config import get_settings
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorExecutionLost,
     SandboxExecutorClient,
 )
@@ -362,7 +362,7 @@ def test_chat_stream_producer_cancels_worker_after_unexpected_failure():
 def test_external_pi_runner_aborts_on_recovery_validation_failure(monkeypatch, failure):
     if failure == "aggregate_limit":
         monkeypatch.setattr(
-            "backend.services.chat_sandbox_executor.MAX_EXECUTOR_RESPONSE_FRAMES", 3
+            "backend.services.chat_sandbox.executor.MAX_EXECUTOR_RESPONSE_FRAMES", 3
         )
 
     class RecoveryFailureExecutor(FakeExecutor):

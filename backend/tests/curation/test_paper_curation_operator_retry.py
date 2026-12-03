@@ -18,11 +18,11 @@ from backend.models.database import (
     PaperCurationSchedulerState,
 )
 from backend.models.curation import ApplyMutationRequest
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_callback_rules import promoted_dataset_id
-from backend.services.curation_job_policy import CanaryDispatchFailed
+from backend.services.curation.callback_rules import promoted_dataset_id
+from backend.services.curation.job_policy import CanaryDispatchFailed
 from backend.services.hf_daily_curation_service import (
     HFDailyCurationService,
 )

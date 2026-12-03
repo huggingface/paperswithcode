@@ -208,7 +208,7 @@ def test_executor_live_cap_requires_exact_persisted_functional_turn(engine):
 def test_external_pi_authority_locks_reservation_for_capability_transaction(
     engine, monkeypatch
 ):
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ChatExternalWorkerCapacityRepository,
         ExternalWorkerCapacityUnavailable,
     )
@@ -1130,10 +1130,10 @@ def test_expected_evidence_store_outage_is_non_disruptive_but_programming_error_
 
 
 def test_high_level_stale_boundary_catches_all_ownership_rejections_exactly_once():
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ExternalWorkerCapacityUnavailable,
     )
-    from backend.services.chat_external_worker_registry import (
+    from backend.services.chat_external_pi.worker_registry import (
         StaleWorkerClaim,
         WorkerLeaseUnavailable,
     )
@@ -1141,7 +1141,7 @@ def test_high_level_stale_boundary_catches_all_ownership_rejections_exactly_once
         QUALIFIED_OWNERSHIP_REJECTIONS,
         QualificationStaleFenceBoundary,
     )
-    from backend.services.chat_sandbox_state_repository import (
+    from backend.services.chat_sandbox.state_repository import (
         LeaseUnavailable,
         WorkerGenerationUnavailable,
     )
@@ -1459,7 +1459,7 @@ def test_postgresql_qualification_locks_serialize_cleanup_and_teardown_races():
                 )
             )
 
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ChatExternalWorkerCapacityRepository,
         ExternalWorkerCapacityUnavailable,
     )

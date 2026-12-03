@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.services.catalog_errors import CatalogValidationError
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
 
 

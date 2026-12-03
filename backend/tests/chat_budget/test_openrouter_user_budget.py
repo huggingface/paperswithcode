@@ -14,20 +14,20 @@ from starlette.requests import Request
 
 from backend.config import Settings
 from backend.routers import chat as chat_router
-from backend.services import chat_admission_billing as chat_billing
+from backend.services.chat_spend import admission_billing as chat_billing
 from backend.routers.chat import _require_recent_auth
-from backend.services.chat_admission_billing import authorize_openrouter
+from backend.services.chat_spend.admission_billing import authorize_openrouter
 from backend.services.chat_session_service import ChatServiceError
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetExceeded,
 )
-from backend.services.openrouter_byok_service import (
+from backend.services.chat_spend.openrouter_byok import (
     OpenRouterCredentialError,
     decrypt_openrouter_key,
     encrypt_openrouter_key,
     verify_openrouter_inference_key,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterPricingUnavailable,
     OpenRouterUserBudgetService,
     RequestBounds,
@@ -212,7 +212,7 @@ def test_migration_is_staging_owned_idempotent_and_secret_safe():
 def test_byok_remains_available_when_funded_preview_is_disabled(monkeypatch):
     revision = __import__("uuid").uuid4()
     monkeypatch.setattr(
-        "backend.services.chat_admission_billing.OpenRouterBYOKService.selected",
+        "backend.services.chat_spend.admission_billing.OpenRouterBYOKService.selected",
         lambda _service, _owner: SimpleNamespace(token="sk-or-user", revision=revision),
     )
     admission = asyncio.run(
@@ -227,7 +227,7 @@ def test_byok_remains_available_when_funded_preview_is_disabled(monkeypatch):
     assert admission.credential_revision == revision
 
     monkeypatch.setattr(
-        "backend.services.chat_admission_billing.OpenRouterBYOKService.selected",
+        "backend.services.chat_spend.admission_billing.OpenRouterBYOKService.selected",
         lambda _service, _owner: None,
     )
     with pytest.raises(ChatServiceError) as error:
@@ -426,7 +426,7 @@ def test_allowance_and_workspace_failures_have_distinct_secret_safe_contracts(
 
     monkeypatch.setattr(chat_billing, "OpenRouterUserBudgetService", ExhaustedBudget)
     monkeypatch.setattr(
-        "backend.services.chat_admission_billing.OpenRouterBYOKService.selected",
+        "backend.services.chat_spend.admission_billing.OpenRouterBYOKService.selected",
         lambda _service, _owner: None,
     )
     with pytest.raises(ChatServiceError) as exhausted:

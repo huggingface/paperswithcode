@@ -2,7 +2,7 @@
 
 import pytest
 
-from backend.services.paper_edit_history import public_snapshot
+from backend.services.papers.edit_history import public_snapshot
 
 
 @pytest.mark.parametrize(

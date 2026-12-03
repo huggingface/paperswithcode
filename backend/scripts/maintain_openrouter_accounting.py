@@ -9,9 +9,13 @@ import logging
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.chat_openai_usage_reconciler import ChatOpenAIUsageReconciler
-from backend.services.openrouter_byok_service import OpenRouterBYOKService
-from backend.services.openrouter_user_budget_service import OpenRouterUserBudgetService
+from backend.services.chat_spend.openai_usage_reconciler import (
+    ChatOpenAIUsageReconciler,
+)
+from backend.services.chat_spend.openrouter_byok import OpenRouterBYOKService
+from backend.services.chat_spend.openrouter_user_budget import (
+    OpenRouterUserBudgetService,
+)
 
 logger = logging.getLogger(__name__)
 

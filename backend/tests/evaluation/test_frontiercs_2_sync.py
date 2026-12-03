@@ -28,9 +28,9 @@ from backend.models.database import (
     TaskDataset,
     TaskDatasetMetric,
 )
-from backend.services import frontiercs_2_sync_service as service
-from backend.services import leaderboard_model_matching_service as matching
-from backend.services.frontiercs_2_sync_service import (
+from backend.services.leaderboard_sync import frontiercs_2 as service
+from backend.services.leaderboard_sync import model_matching as matching
+from backend.services.leaderboard_sync.frontiercs_2 import (
     BOARD,
     FCI,
     FRONTIERCS_2_DATA_URL,
@@ -43,8 +43,8 @@ from backend.services.frontiercs_2_sync_service import (
     leaderboard_entries,
     parse_frontiercs_2,
 )
-from backend.services.leaderboard_sync_ownership import managed_methodology_prefix
-from backend.services.live_leaderboard_sync import (
+from backend.services.leaderboard_sync.ownership import managed_methodology_prefix
+from backend.services.leaderboard_sync.engine import (
     LiveLeaderboardSyncService,
     LiveSyncStats,
 )

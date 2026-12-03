@@ -7,14 +7,14 @@ import uuid
 
 from backend.config import get_settings
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
     StaleWorkerClaim,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     ExecutorExecutionLost,
     ExecutorExecutionResult,
     ExecutorReadResult,

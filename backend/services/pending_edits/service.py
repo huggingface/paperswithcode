@@ -21,15 +21,15 @@ from backend.models.database import (
     PendingPaperEdit,
 )
 from backend.services.catalog_mutation_service import json_safe
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     HUMAN_ONLY_EDIT_TYPES,
     AutonomousCapabilityDenied,
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_operations_repository import RunContext
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.operations_repository import RunContext
+from backend.services.autonomous.policy import AutonomousPolicy
 from backend.services.pending_edits.auto_approval import (
     AUTO_EDIT_TYPES,
     AUTO_REVIEWER,

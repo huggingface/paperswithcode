@@ -24,7 +24,7 @@ from backend.services.abstract_link_service import (
     stored_abstract_shas,
 )
 from backend.services.abstract_mention_service import CatalogEntity, build_index
-from backend.services.paper_relation_loader import PaperRelationLoader, PaperRelations
+from backend.services.papers.relation_loader import PaperRelationLoader, PaperRelations
 
 
 @compiles(BigInteger, "sqlite")

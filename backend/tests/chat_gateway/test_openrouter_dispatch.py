@@ -19,11 +19,13 @@ from backend.services.chat_provider_gateway import (
     lifecycle,
 )
 from backend.config import Settings
-from backend.services.openrouter_budget_service import (
+from backend.services.chat_spend.openrouter_budget import (
     OpenRouterBudgetUnavailable,
 )
-from backend.services.openrouter_usage_extractor import OpenRouterUsageExtractor
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_usage_extractor import (
+    OpenRouterUsageExtractor,
+)
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterAbuseLimitExceeded,
 )
 

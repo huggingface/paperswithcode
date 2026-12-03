@@ -19,7 +19,7 @@ from backend.models.database import (
     ChatSession,
     ChatTurnLatency,
 )
-from backend.services.autonomous_cron_probe import FindingState
+from backend.services.autonomous.cron_probe import FindingState
 from backend.services.chat_reliability_service import (
     ChatAggregateSnapshot,
     classify_chat_aggregates,

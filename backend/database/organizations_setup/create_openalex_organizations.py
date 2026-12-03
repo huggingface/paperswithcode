@@ -27,7 +27,7 @@ from backend.database.organizations_setup.openalex_institutions import (
     OpenAlexInstitution,
 )
 from backend.models.database import Organization
-from backend.services.curation_organization_service import (
+from backend.services.curation.organizations import (
     MIN_UNVERIFIED_FOLLOWERS,
     normalize_organization_name,
 )

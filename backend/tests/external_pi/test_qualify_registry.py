@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.scripts.qualify_external_pi_registry import prove_stale_generation_fenced
-from backend.services.chat_external_worker_registry import StaleWorkerClaim
+from backend.services.chat_external_pi.worker_registry import StaleWorkerClaim
 
 
 class _Repository:

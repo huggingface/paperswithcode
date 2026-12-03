@@ -14,8 +14,8 @@ from starlette.requests import Request
 
 from backend.config import Settings
 from backend.routers import auth
-from backend.services import hf_inference_billing_service as billing
-from backend.services.paper_bucket_service import (
+from backend.services.chat_spend import hf_inference_billing as billing
+from backend.services.papers.bucket import (
     BUCKET_MANAGE_OAUTH_COOKIE_NAME,
     BUCKET_OAUTH_COOKIE_NAME,
 )

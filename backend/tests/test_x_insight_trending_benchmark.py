@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.models.database import Base, Dataset, Evaluation, Paper, XInsightPost
-from backend.services import x_insight_post_service as insights
+from backend.services.x_social import insight_posts as insights
 
 
 @compiles(BigInteger, "sqlite")

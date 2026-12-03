@@ -10,7 +10,7 @@ import asyncio
 import sys
 
 from backend.database.connection import get_database_session
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.services.semantic_scholar_service import SemanticScholarService
 
 

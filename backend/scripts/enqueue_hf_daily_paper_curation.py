@@ -13,9 +13,9 @@ from pathlib import Path
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.curation_job_policy import CanaryDispatchFailed
+from backend.services.curation.job_policy import CanaryDispatchFailed
 from backend.models.database import PaperCurationJob
-from backend.services.curation_trace_service import CurationTraceService
+from backend.services.curation.traces import CurationTraceService
 from backend.services.external_paper_curation_service import (
     THUMBNAIL_ARTWORK_DAILY_CAP,
     backfill_external_paper_curation,

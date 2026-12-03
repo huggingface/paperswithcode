@@ -3,7 +3,7 @@ import pytest
 from hf_xet import XetAuthenticationError, XetObjectNotFoundError
 
 from backend.services import saved_papers_bucket_service
-from backend.services.paper_bucket_service import PaperBucketError
+from backend.services.papers.bucket import PaperBucketError
 from backend.services.saved_papers_bucket_service import SavedPapersBucket
 
 CLIENT_ERRORS = [

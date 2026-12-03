@@ -19,7 +19,7 @@ from backend.models.database import (
     Paper,
     PaperMethodExclusion,
 )
-from backend.services.paper_method_link_service import (
+from backend.services.papers.method_links import (
     method_history_start,
     month_start,
     shift_month,

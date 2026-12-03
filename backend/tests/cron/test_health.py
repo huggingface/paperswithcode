@@ -8,18 +8,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.config import get_settings
-from backend.services.autonomous_cron_probe import (
+from backend.services.autonomous.cron_probe import (
     FindingState,
     build_job_findings,
 )
 from backend.services.cron.evidence import _persistent_execution_paths
-from backend.services.cron_health import (
+from backend.services.cron.health import (
     evaluate_job_health,
     fetch_persistent_execution,
     fetch_submission_review_output,
     schedule_enabled,
 )
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.registry import get_cron_job
 
 
 NOW = datetime(2026, 8, 28, 12, 15, tzinfo=UTC)

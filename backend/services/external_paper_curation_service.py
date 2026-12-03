@@ -16,12 +16,12 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.models.database import Paper, PaperCurationJob, PaperCurationWorkflow
-from backend.services.curation_job_policy import (
+from backend.services.curation.job_policy import (
     EXTERNAL_PAPER_POLICY_VERSION,
     THUMBNAIL_ARTWORK_POLICY_VERSION,
 )
-from backend.services.curation_thumbnail_queue_service import supplied_thumbnail_source
-from backend.services.paper_curation_jobs import (
+from backend.services.paper_thumbnails.curation_queue import supplied_thumbnail_source
+from backend.services.papers.curation_jobs import (
     CodexPaperJobService,
     codex_paper_job_service,
 )

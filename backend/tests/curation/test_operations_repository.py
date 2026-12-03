@@ -23,7 +23,7 @@ from backend.models.database import (
     ChatProviderRuntimeState,
     ChatReliabilityBaseline,
 )
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     AutonomousStateConflict,
     DryRunMutation,

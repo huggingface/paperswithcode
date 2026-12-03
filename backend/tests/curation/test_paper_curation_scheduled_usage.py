@@ -9,14 +9,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from backend.services.paper_curation_jobs import CodexPaperJobService
-from backend.services.codex_curation_callback_service import (
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 
 
 def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
-    from backend.services import curation_usage_budget
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
@@ -61,7 +61,7 @@ def test_scheduled_usage_snapshot_exposes_enforced_threshold(monkeypatch):
 
 
 def test_scheduled_usage_filters_for_completed_jobs(monkeypatch):
-    from backend.services import curation_usage_budget
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)
@@ -97,7 +97,7 @@ def test_scheduled_usage_filters_for_completed_jobs(monkeypatch):
 def test_scheduled_usage_excludes_zero_days_and_requires_three_positive_days(
     monkeypatch, daily_tokens, mode, median_tokens, threshold
 ):
-    from backend.services import curation_usage_budget
+    from backend.services.curation import usage_budget as curation_usage_budget
 
     now = datetime(2026, 8, 18, 12, tzinfo=UTC)
     monkeypatch.setattr(curation_usage_budget, "utc_now", lambda: now)

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.papers import Paper, PaperSearchResults, Papers
@@ -21,9 +21,9 @@ from backend.utils.exceptions import PaperNotFoundError
 from backend.services.conference_service import ConferenceService
 from backend.services.method_service import MethodService
 from backend.services.organization_service import OrganizationService
-from backend.services.paper_filters import PaperFilters
-from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_service import PaperService
+from backend.services.papers.filters import PaperFilters
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.service import PaperService
 from backend.services.task_service import TaskService
 
 

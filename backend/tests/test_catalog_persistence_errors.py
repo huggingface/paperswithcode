@@ -7,10 +7,10 @@ from backend.services.catalog_errors import CatalogPersistenceError
 from backend.services.dataset_service import DatasetService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.leaderboard_metric_service import LeaderboardMetricService
-from backend.services.paper_citation_refresh_service import (
+from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
 )
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.exceptions import DatabaseError
 
 

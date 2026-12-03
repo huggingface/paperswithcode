@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend import cli, cli_admin, cli_papers
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.models.papers import (
     PaperSummary,
     RepositoryTrendingPaper,
@@ -28,7 +28,7 @@ from backend.models.database import (
     TaskDatasetMetric,
 )
 from backend.services.benchmark_admin_service import add_benchmark
-from backend.services import paper_markdown_service
+from backend.services.papers import markdown as paper_markdown_service
 from backend.services.metric_admin_service import add_or_update_metric
 from backend.services.task_admin_service import add_or_update_task
 

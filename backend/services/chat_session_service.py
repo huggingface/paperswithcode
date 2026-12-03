@@ -36,20 +36,20 @@ from backend.models.database import (
     ChatUploadedFile,
 )
 from backend.services.chat_turn_mode import TurnMode, resolve_turn_mode
-from backend.services.chat_executor_turn_admission import ChatExecutorTurnAdmission
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_executor.turn_admission import ChatExecutorTurnAdmission
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.services.chat_edit_service import (
     INACTIVE_STATUSES,
     PREPARING_STATUS,
     ChatEditService,
     user_message_projection_bytes,
 )
-from backend.services.chat_external_worker_capacity import (
+from backend.services.chat_external_pi.worker_capacity import (
     UnsupportedChatMode,
     require_ordinary_research_mode,
 )
 from backend.services.chat_local_turn_lease import ChatLocalTurnLeaseService
-from backend.services.chat_pi_transcript_service import ChatPiTranscriptService
+from backend.services.chat_external_pi.transcripts import ChatPiTranscriptService
 from backend.services.chat_durable_qualification_evidence import QualificationContext
 from backend.services.chat_title_service import normalize_title
 from backend.services.chat_turn_admission_coordinator import (
@@ -75,7 +75,7 @@ from backend.services.chat_turn_lifecycle import CLAIMED_STATES
 from backend.utils.time import utc_now
 
 if TYPE_CHECKING:
-    from backend.services.chat_external_worker_capacity import (
+    from backend.services.chat_external_pi.worker_capacity import (
         ExternalWorkerReservation,
     )
 

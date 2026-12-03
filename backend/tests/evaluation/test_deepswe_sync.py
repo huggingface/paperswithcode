@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from backend.models.database import Evaluation, ModelRelease, ModelReleaseSignal, Paper
-from backend.services.deepswe_sync_service import (
+from backend.services.leaderboard_sync.deepswe import (
     BOARD,
     DEEPSWE_ENDPOINT,
     DEEPSWE_SOURCE_URL,
@@ -20,7 +20,7 @@ from backend.services.deepswe_sync_service import (
     leaderboard_entries,
     parse_deepswe_leaderboard,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.live_board_db import (
     board_session,
     legacy_row,

@@ -20,20 +20,20 @@ from backend.models.database import (
     ChatSandboxPool,
     ChatSession,
 )
-from backend.services import chat_sandbox_spend_reconciler as reconciler_module
-from backend.services import chat_sandbox_spend_service as spend_service_module
-from backend.services.chat_sandbox_pool_repository import (
+from backend.services.chat_spend import sandbox_reconciler as reconciler_module
+from backend.services.chat_spend import sandbox_spend as spend_service_module
+from backend.services.chat_sandbox.pool_repository import (
     ChatSandboxPoolRepository,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_reconciler import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_spend.sandbox_reconciler import (
     ChatSandboxSpendReconciler,
     ProviderReconciliationOutcome,
 )
-from backend.services.chat_sandbox_spend_reporter import (
+from backend.services.chat_spend.sandbox_reporter import (
     ModalProviderSpendReporter,
 )
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
 )
@@ -278,7 +278,7 @@ def test_modal_reporter_owns_exact_query_filter_and_rounding(monkeypatch):
 
     workspace = SimpleNamespace(billing=SimpleNamespace(report=Report()))
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_spend_reporter.modal.Workspace.from_context",
+        "backend.services.chat_spend.sandbox_reporter.modal.Workspace.from_context",
         lambda: workspace,
     )
     start = datetime(2026, 8, 1, tzinfo=UTC)
@@ -317,11 +317,11 @@ def test_modal_reporter_uses_environment_billing_for_team_identity(monkeypatch):
         return environment
 
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_spend_reporter.modal.Environment.from_name",
+        "backend.services.chat_spend.sandbox_reporter.modal.Environment.from_name",
         from_name,
     )
     monkeypatch.setattr(
-        "backend.services.chat_sandbox_spend_reporter.modal.Workspace.from_context",
+        "backend.services.chat_spend.sandbox_reporter.modal.Workspace.from_context",
         lambda: pytest.fail("team reconciliation must not request workspace billing"),
     )
     start = datetime(2026, 8, 1, tzinfo=UTC)

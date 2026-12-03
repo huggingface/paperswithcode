@@ -29,7 +29,7 @@ from sqlalchemy import text
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.thumbnail_service import build_thumbnail_filename
+from backend.services.paper_thumbnails.service import build_thumbnail_filename
 
 
 DEFAULT_TRENDING_LIMIT = 500

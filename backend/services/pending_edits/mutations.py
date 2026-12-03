@@ -27,20 +27,20 @@ from backend.models.database import (
     TaskDatasetMetric,
 )
 from backend.services.conference_service import ConferenceService
-from backend.services.curation_organization_service import CurationOrganizationService
+from backend.services.curation.organizations import CurationOrganizationService
 from backend.services.hf_organization_service import (
     HFOrganizationError,
     HFOrganizationProfile,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     AUTONOMOUS_PENDING_EDIT_CAPABILITIES,
     HUMAN_ONLY_EDIT_TYPES,
     AutonomousCapabilityDenied,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_operations_repository import RunContext
-from backend.services.autonomous_policy import AutonomousPolicy
+from backend.services.autonomous.operations_repository import RunContext
+from backend.services.autonomous.policy import AutonomousPolicy
 from backend.services.dataset_service import DatasetService
 from backend.services.evaluation_service import EvaluationService
 from backend.services.external_resource_service import (
@@ -49,8 +49,8 @@ from backend.services.external_resource_service import (
 )
 from backend.services.method_service import MethodService
 from backend.services.metric_service import MetricService
-from backend.services.paper_association_service import PaperAssociationService
-from backend.services.paper_service import PaperService
+from backend.services.papers.association import PaperAssociationService
+from backend.services.papers.service import PaperService
 from backend.services.pending_edits.errors import PendingEditError
 from backend.services.pending_edits.payloads import (
     Payload,

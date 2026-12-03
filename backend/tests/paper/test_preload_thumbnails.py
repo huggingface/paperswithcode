@@ -419,7 +419,7 @@ def test_iter_trending_ranks_this_week_first_then_all_time(monkeypatch):
     from sqlalchemy.pool import StaticPool
 
     from backend.models.database import Paper
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     @compiles(JSONB, "sqlite")
     def _jsonb(_type, _compiler, **_kwargs):

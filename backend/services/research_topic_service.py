@@ -43,14 +43,14 @@ from backend.models.database.research import (
     ResearchTopicVerdict,
 )
 from backend.models.research import TopicSuggestion, TopicView
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.filters import PaperFilters
 from backend.services.abstract_link_service import JEV_MODEL, SYSTEMONE_URL
 from backend.services.embedding_retrieval_service import (
     EmbeddingRetrievalService,
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_tldr_service import RESPONSES_URL
+from backend.services.papers.tldr import RESPONSES_URL
 from backend.services.query_embedding_client import (
     QueryEmbeddingUnavailable,
     get_query_embedding_client,

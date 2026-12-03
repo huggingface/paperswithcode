@@ -25,7 +25,7 @@ from backend.models.papers import (
     RepositoryTrendingScore,
 )
 from backend.routers.public_api import rate_limit_policy
-from backend.services import paper_markdown_identity
+from backend.services.papers import markdown_identity as paper_markdown_identity
 from backend.services.catalog_errors import CatalogNotFoundError
 from backend.services.leaderboard_metric_service import LeaderboardMetricService
 from backend.services.public_api_docs_service import markdown_to_html
@@ -116,7 +116,7 @@ def test_read_resolves_catalog_ids_to_their_markdown_key(db, monkeypatch):
     ],
 )
 def test_cursor_rejects_values_of_the_wrong_type(order_by, value, paper_id):
-    from backend.services.paper_cursor import InvalidPaperCursorError, PaperCursor
+    from backend.services.papers.cursor import InvalidPaperCursorError, PaperCursor
 
     token = PaperCursor(order_by, "desc", value, paper_id).encode()
     with pytest.raises(InvalidPaperCursorError):

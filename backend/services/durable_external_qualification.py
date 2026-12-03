@@ -232,7 +232,7 @@ def qualification_spend_ceiling_microusd(
     settings: object, *, modal_rate_microusd_per_second: int
 ) -> tuple[int, int]:
     """Return provider and total worst-case costs for the fixed live profile."""
-    from backend.services.chat_openai_budget_service import (
+    from backend.services.chat_spend.openai_budget import (
         MAX_REQUEST_BYTES,
         OpenAIRequestBounds,
         safe_maximum_microusd,

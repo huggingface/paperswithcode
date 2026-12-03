@@ -59,7 +59,7 @@ from backend.services.chat_hf_hub_service import (
     validate_hf_request,
 )
 from backend.services.chat_paper_context_service import ChatPaperContextService
-from backend.services.chat_pi_transcript_service import (
+from backend.services.chat_external_pi.transcripts import (
     ChatPiTranscriptService,
     PiTranscriptError,
 )

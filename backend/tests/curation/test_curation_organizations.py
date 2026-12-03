@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.curation import CurationOrganization, EnrichPaperMutation
 from backend.models.database import Base, Organization, Paper, PaperOrganization
-from backend.services.curation_organization_service import (
+from backend.services.curation.organizations import (
     CurationOrganizationService,
     names_match,
 )

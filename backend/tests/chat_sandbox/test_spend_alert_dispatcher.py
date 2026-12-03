@@ -15,8 +15,8 @@ from backend.models.database import (
     ChatSandboxBudgetState,
     ChatSandboxCircuitEvent,
 )
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_alert_dispatcher import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_spend.sandbox_alert_dispatcher import (
     WEBHOOK_TIMEOUT_SECONDS,
     ChatSandboxSpendAlertDispatcher,
     SpendAlertChannel,

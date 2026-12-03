@@ -2,8 +2,8 @@ from datetime import date
 
 from sqlalchemy.dialects import postgresql
 
-from backend.services.paper_filters import PAPER_FILTERS_SQL, PaperFilters
-from backend.services.paper_service import PaperService
+from backend.services.papers.filters import PAPER_FILTERS_SQL, PaperFilters
+from backend.services.papers.service import PaperService
 
 
 def _sql(filters: PaperFilters) -> list[str]:

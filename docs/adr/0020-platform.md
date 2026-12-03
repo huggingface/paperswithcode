@@ -110,4 +110,10 @@ Source repair is further limited to `_SAFE_SOURCE_REPAIRS`, which is exactly the
 
 The database role alone is not the boundary. Repair jobs run as their own Linux user so they cannot read the application password from the environment of a concurrent `pwc-cron` job (same-user `/proc/<pid>/environ`), and the launcher replaces the application login with the repair login. A job joins `CRON_REPAIR_JOBS` only if its writes stay off taxonomy and none of its owned source is imported by code that runs as the application role; `backend/tests/deployment/test_cron_repair_role.py` enforces the import rule, which is why `update_hot_github_trending` (it imports the trending-score scripts) runs as the repair identity too.
 
-Code: `backend/services/autonomous_cron_operator.py::build_cron_repair_contracts`, `deploy/cron_launcher.py::cron_repair_environment`
+Code: `backend/services/autonomous/cron_operator.py::build_cron_repair_contracts`, `deploy/cron_launcher.py::cron_repair_environment`
+
+## Services are grouped into domain packages
+
+`backend/services/` was a flat folder of several hundred modules, which hid the real groupings. Modules that form an import cluster live in a package named for the domain (`leaderboard_sync/`, `paper_thumbnails/`, `x_social/`, `curation/`, `autonomous/`, `papers/`, `github_issues/`, `pending_edits/`, `cron/`, `chat_provider_gateway/`), and drop the prefix or `_service` suffix the package name already says. Moves use `git mv` and update every importer, patch target, ownership path and doc reference in the same release, so old module paths are deleted rather than re-exported. A thin re-export shim is kept only when an external or image-pinned consumer cannot be updated in that release, and such a shim is listed here. A moved module that locates repository files from `Path(__file__)` gains one parent level. The thumbnail package is `paper_thumbnails/` because the repository ignores every `thumbnails/` directory.
+
+Code: `backend/services/leaderboard_sync/__init__.py`, `backend/services/paper_thumbnails/__init__.py`, `backend/services/x_social/__init__.py`, `backend/services/github_issues/__init__.py`, `backend/services/pending_edits/__init__.py`

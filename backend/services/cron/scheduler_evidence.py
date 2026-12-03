@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 from backend.config import get_settings
 from backend.services.cron.evidence import fetch_persistent_execution
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601
-from backend.services.cron_registry import CronJobDefinition
+from backend.services.cron.registry import CronJobDefinition
 
 
 MAX_SCHEDULE_STATE_BYTES = 4096

@@ -37,7 +37,7 @@ from backend.models.database import (
     ModelRelease,
     Paper,
 )
-from backend.services.artificial_analysis_sync_service import (
+from backend.services.leaderboard_sync.artificial_analysis import (
     MODEL_PAPER_IDENTITIES,
     ArtificialAnalysisLeaderboard,
 )

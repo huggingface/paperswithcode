@@ -28,8 +28,8 @@ import httpx
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
-from backend.services.paper_pdf_text_service import _download_arxiv_pdf
-from backend.services.x_trending_post_service import (
+from backend.services.papers.pdf_text import _download_arxiv_pdf
+from backend.services.x_social.trending_posts import (
     XCredentials,
     XPoster,
     post_trending_paper,

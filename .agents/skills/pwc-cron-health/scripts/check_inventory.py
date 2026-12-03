@@ -31,7 +31,7 @@ def literal_keyword(call: ast.Call, name: str, default: Any = None) -> Any:
 
 
 REGISTRY_SOURCES = (
-    "backend/services/cron_registry.py",
+    "backend/services/cron/registry.py",
     "backend/services/cron/jobs.py",
     "backend/services/cron/leaderboard_jobs.py",
 )

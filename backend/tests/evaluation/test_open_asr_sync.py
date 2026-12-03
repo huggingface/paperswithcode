@@ -15,21 +15,21 @@ from backend.models.database import (
     Paper,
     PaperTask,
 )
-from backend.services import open_asr_board
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.open_asr_board import (
+from backend.services.leaderboard_sync import open_asr_board
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.open_asr_board import (
     ENGLISH_BOARD,
     LANGUAGE_BOARDS_BY_SLUG,
     _run_board,
     english_resolver,
     hub_paper,
 )
-from backend.services.open_asr_language_sync_service import (
+from backend.services.leaderboard_sync.open_asr_language import (
     LANGUAGE_BOARDS,
     language_dataset_slug,
 )
-from backend.services.open_asr_sync_service import (
+from backend.services.leaderboard_sync.open_asr import (
     SPACE_APP_URL,
     SPACE_SOURCE_URL,
     OpenAsrEntry,

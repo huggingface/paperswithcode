@@ -7,9 +7,9 @@ from collections.abc import Callable
 from types import SimpleNamespace
 
 from backend.config import Settings
-from backend.services.chat_sandbox_state_repository import WorkerClaim
-from backend.services.chat_sandbox_turn_coordinator import ChatSandboxTurnCoordinator
-from backend.services.chat_sandbox_worker_transport import ChatSandboxWorkerTransport
+from backend.services.chat_sandbox.state_repository import WorkerClaim
+from backend.services.chat_sandbox.turn_coordinator import ChatSandboxTurnCoordinator
+from backend.services.chat_sandbox.worker_transport import ChatSandboxWorkerTransport
 
 
 class TurnHarnessSession:

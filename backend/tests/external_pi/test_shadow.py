@@ -5,7 +5,7 @@ import uuid
 import httpx
 import pytest
 
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiShadowClient,
     ExternalPiShadowRequest,
     ExternalPiWorkerControlClient,

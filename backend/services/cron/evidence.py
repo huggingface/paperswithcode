@@ -17,8 +17,8 @@ from psycopg2.extras import RealDictCursor
 from backend.config import get_settings
 from backend.services.cron.log_parser import get_cron_job_status
 from backend.services.cron.timestamps import parse_timestamp, to_iso8601, utcnow
-from backend.services.cron_artifact_health import enrichment_snapshot_metrics
-from backend.services.cron_registry import CronJobDefinition, list_cron_jobs
+from backend.services.cron.artifact_health import enrichment_snapshot_metrics
+from backend.services.cron.registry import CronJobDefinition, list_cron_jobs
 
 MAX_LAUNCHER_EVIDENCE_BYTES = 1024 * 1024
 
@@ -562,7 +562,7 @@ def _sanitized_job_error(value: object, job_id: str) -> str:
 
 def _paper_markdown_monitor_snapshot() -> Dict[str, Any]:
     """Use the short cache, but populate it once in a cold health process."""
-    from backend.services.paper_markdown_job_monitor import (
+    from backend.services.papers.markdown_job_monitor import (
         get_cached_paper_markdown_job_monitor,
         get_paper_markdown_job_monitor,
     )

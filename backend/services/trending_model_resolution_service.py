@@ -38,7 +38,7 @@ from backend.services.external_resource_service import (
     ExternalResourceService,
 )
 from backend.services.model_release_identity_service import merge_model_release_into
-from backend.services.paper_ingestion_service import PaperIngestionService
+from backend.services.papers.ingestion import PaperIngestionService
 
 
 class TrendingModelResolutionScopeError(RuntimeError):

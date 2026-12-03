@@ -39,7 +39,7 @@ from backend.models.research import (
     ResearchFeedEntry,
 )
 from backend.models.database.research import ResearchTopic, ResearchTopicFollow
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.filters import PaperFilters
 from backend.services.benchmark_trend_service import BenchmarkTrendService
 from backend.services.organization_service import OrganizationService
 from backend.services.public_topic_service import (
@@ -720,7 +720,7 @@ def feed_entries(
     ``added_after`` lists exactly the papers ``new_paper_count`` counts, newest first,
     in place of the publication-date window.
     """
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     if added_after is not None:
         cutoff, until = new_paper_cutoff(now, added_after), now.date()

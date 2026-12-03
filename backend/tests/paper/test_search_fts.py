@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
-from backend.services.paper_list_query import PaperListQuery
+from backend.services.papers.list_query import PaperListQuery
 from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.database.migrations.backfill_paper_search_vector import (
@@ -32,9 +32,9 @@ from backend.models.database import (
     Task as DBTask,
 )
 from backend.models.papers import PaperReferenceQuery
-from backend.services.paper_reference_service import PaperReferenceService
-from backend.services.paper_retrieval_service import PaperRetrievalService
-from backend.services.paper_service import PaperService
+from backend.services.papers.references import PaperReferenceService
+from backend.services.papers.retrieval import PaperRetrievalService
+from backend.services.papers.service import PaperService
 
 
 MIGRATIONS = Path(__file__).parents[2] / "database" / "migrations"

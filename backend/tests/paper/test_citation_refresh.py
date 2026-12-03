@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.models.database import Author, Base, Paper, PaperAuthor
 from backend.routers import papers as papers_router
-from backend.services.paper_citation_refresh_service import (
+from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
 )
 from backend.services.semantic_scholar_service import SemanticScholarService

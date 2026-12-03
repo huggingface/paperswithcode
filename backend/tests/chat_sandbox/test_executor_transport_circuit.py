@@ -14,11 +14,11 @@ from backend.models.database import (
     ChatTurnReservation,
 )
 from backend.config import Settings
-from backend.services.chat_executor_turn_admission import (
+from backend.services.chat_executor.turn_admission import (
     ChatExecutorTurnAdmission,
     maximum_provider_turn_microusd,
 )
-from backend.services.chat_executor_transport_circuit import (
+from backend.services.chat_executor.transport_circuit import (
     ChatTransportUnavailable,
     ExecutorTransportCircuit,
 )

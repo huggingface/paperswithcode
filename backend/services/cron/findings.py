@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from backend.services.cron.timestamps import parse_timestamp
-from backend.services.cron_registry import CronJobDefinition
+from backend.services.cron.registry import CronJobDefinition
 
 Plane = Literal["scheduler", "process_logs", "durable_data", "semantic_outcome"]
 

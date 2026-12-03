@@ -27,7 +27,7 @@ Worked examples (X card, OG image, HTML/SVG chart, slide): `references/examples.
   - `wrap_text`, `fit_text`, `draw_tracked` (letter-spaced mono labels),
     `draw_mark`, `draw_wordmark`, `LIGHT`/`DARK` palettes.
   - Ready-made 1200×675 cards: `render_bar_card` and `render_list_card` in
-    `backend/services/x_insight_cards.py`. Reuse them before writing new ones.
+    `backend/services/x_social/insight_cards.py`. Reuse them before writing new ones.
 - **Pillow limitation:** skip negative title tracking (-0.02em); drawing
   per character breaks kerning. Tracking is only for mono eyebrows.
 - **HTML/SVG/slides:** use the CSS custom properties and Google Fonts import

@@ -24,11 +24,11 @@ from backend.models.database import (
     ChatTurnCapability,
 )
 from backend.services.chat_capability_service import ChatCapabilityService
-from backend.services.openrouter_byok_service import (
+from backend.services.chat_spend.openrouter_byok import (
     OpenRouterBYOKService,
     OpenRouterCredentialUnavailable,
 )
-from backend.services.openrouter_user_budget_service import (
+from backend.services.chat_spend.openrouter_user_budget import (
     OpenRouterAbuseLimitExceeded,
     OpenRouterMonthlyBudgetExhausted,
     OpenRouterUserBudgetService,
@@ -373,7 +373,7 @@ def test_byok_is_cross_session_encrypted_consent_gated_and_revision_revoked(
         return None
 
     monkeypatch.setattr(
-        "backend.services.openrouter_byok_service.verify_openrouter_inference_key",
+        "backend.services.chat_spend.openrouter_byok.verify_openrouter_inference_key",
         verified,
     )
     owner = "cross-device-user"

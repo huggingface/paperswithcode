@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from backend.services.cron.dashboard import _dashboard_job_summary
-from backend.services.cron_registry import get_cron_job, list_cron_jobs
+from backend.services.cron.registry import get_cron_job, list_cron_jobs
 from deploy.cron_launcher import COMMANDS
 
 

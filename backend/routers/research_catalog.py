@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
 from backend.database.connection import get_database_session
-from backend.services.paper_lineage_service import get_paper_lineage
-from backend.services.paper_markdown_identity import resolve_markdown_paper_id
-from backend.services.paper_markdown_service import (
+from backend.services.papers.lineage import get_paper_lineage
+from backend.services.papers.markdown_identity import resolve_markdown_paper_id
+from backend.services.papers.markdown import (
     PaperMarkdownNotFoundError,
     PaperMarkdownRangeError,
     PaperMarkdownStorageError,

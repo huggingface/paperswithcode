@@ -13,12 +13,12 @@ from sqlalchemy import text
 
 from backend.database.connection import db_manager
 from backend.models.database import Dataset, Metric, Task
-from backend.services.open_asr_language_sync_service import (
+from backend.services.leaderboard_sync.open_asr_language import (
     LANGUAGE_BOARDS,
     language_dataset_slug,
     language_name,
 )
-from backend.services.open_asr_sync_service import (
+from backend.services.leaderboard_sync.open_asr import (
     DATASET_SLUG,
     RTFX_METRIC,
     SPACE_SOURCE_URL,

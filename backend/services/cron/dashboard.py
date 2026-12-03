@@ -10,7 +10,7 @@ from backend.services.cron.evaluation import evaluate_jobs
 from backend.services.cron.output_policies import _OUTPUT_RANK
 from backend.services.cron.scheduler_evidence import discover_scheduled_duties
 from backend.services.cron.timestamps import to_iso8601, utcnow
-from backend.services.cron_registry import list_cron_jobs
+from backend.services.cron.registry import list_cron_jobs
 
 logger = logging.getLogger(__name__)
 

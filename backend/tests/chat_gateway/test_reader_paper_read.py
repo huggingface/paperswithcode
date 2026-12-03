@@ -9,7 +9,7 @@ from backend.services.chat_reader_paper_read import (
     ReaderPaperCursorError,
     read_reader_paper,
 )
-from backend.services.paper_layout_service import PaperLayoutNotFoundError
+from backend.services.papers.layout import PaperLayoutNotFoundError
 
 CONTEXT = {
     "route_id": "131293",
@@ -238,7 +238,7 @@ def test_unreadable_sidecar_still_returns_the_tagged_text(layout, monkeypatch):
 
 
 def test_truncated_context_prefix_continues_byte_exactly_at_any_cut():
-    from backend.services.paper_layout_service import (
+    from backend.services.papers.layout import (
         citable_markdown,
         drop_partial_marker,
     )

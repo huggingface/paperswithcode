@@ -9,9 +9,9 @@ import httpx
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
-from backend.services.three_d_arena_sync_service import (
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.three_d_arena import (
     ARENA_ENDPOINT,
     BOARD,
     METRIC_NAME,

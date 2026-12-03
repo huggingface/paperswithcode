@@ -22,16 +22,16 @@ from backend.models.database import (
     AutonomousRun,
 )
 from backend.cli import build_parser
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     CAPABILITY_MANIFESTS,
     Capability,
     ResourceKind,
 )
-from backend.services.autonomous_budget_gateway import (
+from backend.services.autonomous.budget_gateway import (
     AutonomousBudgetGateway,
     GatewayConfigurationError,
 )
-from backend.services.autonomous_codex_runner import (
+from backend.services.autonomous.codex_runner import (
     AutonomousCodexRunner,
     CodexRequest,
     ExecutionCancelled,
@@ -45,13 +45,13 @@ from backend.services.autonomous_codex_runner import (
     VerifiedCredentialReservation,
     codex_result_schema,
 )
-from backend.services.autonomous_operations_repository import Operator, RunContext
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.operations_repository import Operator, RunContext
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     BudgetReservationUnavailable,
 )
-from backend.services.autonomous_prompt_builder import build_codex_envelope
-from backend.services.autonomous_digest_service import BudgetDecision, BudgetLimits
+from backend.services.autonomous.prompt_builder import build_codex_envelope
+from backend.services.autonomous.digest import BudgetDecision, BudgetLimits
 
 
 NOW = datetime(2026, 8, 28, 12, tzinfo=UTC)

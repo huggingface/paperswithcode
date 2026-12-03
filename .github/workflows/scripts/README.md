@@ -313,7 +313,7 @@ and a chart card as base64 PNG (or a page to screenshot): new SOTAs and new
 best open models on leaderboards with at least 5 entries, "What is X?"
 explainers for fast-rising methods, a weekly league of the labs holding the
 most first places, and the weekly and monthly trending roundups (see
-`backend/services/x_post_candidates.py`). Posted subjects go to
+`backend/services/x_social/post_candidates.py`). Posted subjects go to
 `x_insight_posts`, so none is offered twice. Preview the candidates with:
 
 ```bash
@@ -330,7 +330,7 @@ arXiv papers from the last 14 days that have a TL;DR and were never posted,
 and keeps those with a clear SOTA (first on a Papers with Code leaderboard with
 at least 5 entries, ahead of every other paper's best by at least 1%) or a
 well-known lab whose official X account is known (`NOTABLE_X_HANDLES` in
-`backend/services/x_trending_post_service.py`, each handle checked on the X
+`backend/services/x_social/trending_posts.py`, each handle checked on the X
 API; labs mapped to None need a reviewed thread posted by the lab or the
 single X link on its Hugging Face page). Papers with both go first. A SOTA post
 reads "Congrats @lab: <model> is SOTA on <benchmark>!" and the score against
@@ -421,7 +421,7 @@ pages for papers that still have `urls_extracted = false`. It is unscheduled
 `import_hf_daily_papers.py` runs hourly, imports the current day's Hugging Face
 papers that are not yet in the database, and auto-tags tasks/methods using
 keyword matching. New papers get a feed-style TL;DR from `gpt-6-luna`
-(`backend/services/paper_tldr_service.py`, needs `PWC_OPENAI_API_KEY`); if that
+(`backend/services/papers/tldr.py`, needs `PWC_OPENAI_API_KEY`); if that
 key is missing or the call fails, the Hugging Face `ai_summary` is stored instead.
 Each run also fills a TL;DR for up to 50 latest-version papers that have an
 abstract but no TL;DR, which covers papers added through the admin API, the
@@ -507,10 +507,10 @@ Analysis evaluation pages, as `sync_terminal_bench_science.py` does for
 Terminal-Bench-Science 0.1 (mini-SWE-agent rows beside the vendors' own runs) (the model records embedded in the server-rendered
 Next.js data, not the rate-limited Data API; CritPt rows that the model's own
 release already reports are kept and the rerun excluded). Each parses its official leaderboard in
-`backend/services/carbon_board_syncs.py` (failing on any layout change or an
+`backend/services/leaderboard_sync/boards.py` (failing on any layout change or an
 implausible row count) and hands the rows to the shared single-metric engine in
-`backend/services/live_leaderboard_sync.py`. Upstream names map to reviewed
-identities in `backend/services/carbon_board_identities.py`; other names are
+`backend/services/leaderboard_sync/engine.py`. Upstream names map to reviewed
+identities in `backend/services/leaderboard_sync/board_identities.py`; other names are
 auto-matched or handed to the release radar, and a board's `excluded` names
 (partial runs, non-standard setups) are skipped. The engine keeps one row per
 catalog model and harness (the best upstream setting); the three Artificial
@@ -701,7 +701,7 @@ content-changed latest papers to the protected TEI endpoint. It validates and
 upserts normalized vectors into the active generation in bounded batches. The
 production environment supplies the endpoint URL and `PWC_HF_TOKEN`.
 
-A job that sets `failure_alert_after` in `backend/services/cron_registry.py`
+A job that sets `failure_alert_after` in `backend/services/cron/registry.py`
 shows a failure alert on the admin CRON dashboard, and is listed under its
 critical issues, once that many consecutive launcher exits failed.
 `refresh_paper_embeddings` opts in after 3 failures. The threshold counts exits

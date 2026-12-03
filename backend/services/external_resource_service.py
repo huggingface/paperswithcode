@@ -52,7 +52,7 @@ from backend.models.database import (
     Repository as DBRepository,
 )
 from backend.services.hf_artifact_service import sync_explicit_hf_artifact_links
-from backend.services.paper_service import PaperService
+from backend.services.papers.service import PaperService
 from backend.utils.exceptions import DatabaseError
 from backend.utils.github_utils import normalize_github_url, parse_github_url
 from backend.utils.hf_utils import (

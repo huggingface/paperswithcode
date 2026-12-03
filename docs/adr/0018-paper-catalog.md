@@ -8,13 +8,13 @@ Decisions moved out of backend code comments. Each section names the code it gov
 
 Under the database's en_US.UTF-8 collation, ILIKE is about 2.5x slower than under "C", which folds ASCII patterns identically. search_filter applies COLLATE "C" to title and abstract for ASCII search terms on PostgreSQL only; non-ASCII terms keep the default collation for correct case folding.
 
-Code: `backend/services/paper_feed_executor.py::search_filter`
+Code: `backend/services/papers/feed_executor.py::search_filter`
 
 ## Account edit lock is always taken before paper locks
 
 Paper edit access uses PostgreSQL transaction-scoped advisory locks shared across all processes: one per account subject and one per paper. Every path, including suspending or approving a grant, must acquire the account lock before any paper lock. A consistent order prevents deadlocks between concurrent edits and grant changes.
 
-Code: `backend/services/paper_edit_access.py::PaperEditAccess.lock_account`
+Code: `backend/services/papers/edit_access.py::PaperEditAccess.lock_account`
 
 ## Auto-applied edits are attributed to the submitter
 
@@ -62,7 +62,7 @@ Code: `backend/services/evaluation_curation_service.py::EvaluationCurationServic
 
 Leaderboards list evaluation rows from every version of a paper, so when a new arXiv version becomes latest its evaluations are moved from the old version rather than copied; the old version keeps none. Copying would show each result twice on leaderboards.
 
-Code: `backend/services/paper_version_refresh_service.py::PaperVersionRefreshService._copy_curated_links`
+Code: `backend/services/papers/version_refresh.py::PaperVersionRefreshService._copy_curated_links`
 
 ## Known-host trust compares hostnames exactly
 
@@ -98,7 +98,7 @@ Code: `backend/services/pending_edits/service.py::RECORD_ONLY_EDIT_TYPES`
 
 Starting a device authorization serializes on an admission lock and deletes authorizations expired for over a day. Anonymous callers can start authorizations without ever opening the browser, so cleanup happens on admission to keep storage bounded.
 
-Code: `backend/services/paper_edit_authorization.py::PaperEditAuthorizationService.start`
+Code: `backend/services/papers/edit_authorization.py::PaperEditAuthorizationService.start`
 
 ## Paper edit documents ignore the exported current snapshot
 
@@ -110,7 +110,7 @@ Code: `backend/models/paper_edits.py::PaperEditDocument`
 
 Exact feed totals require scanning every matching paper, while a page is a short index walk. Since feed responses are already HTTP-cacheable for 60 s, totals are cached in-process for the same TTL so infinite scroll counts once rather than per page.
 
-Code: `backend/services/paper_feed_executor.py::COUNT_CACHE_TTL_SECONDS`
+Code: `backend/services/papers/feed_executor.py::COUNT_CACHE_TTL_SECONDS`
 
 ## Paper merges copy method links before moving method evidence
 
@@ -148,7 +148,7 @@ Short title fingerprints such as 'gpt4' or 'nature' are more likely to be a venu
 
 When resolving references by title, candidate fingerprints are tried longest first, so a complete title beats a shorter fragment that happens to be another paper's title.
 
-Code: `backend/services/paper_reference_service.py::MIN_TITLE_FINGERPRINT_LENGTH`, `backend/services/paper_reference_service.py::PaperReferenceService.resolve`
+Code: `backend/services/papers/references.py::MIN_TITLE_FINGERPRINT_LENGTH`, `backend/services/papers/references.py::PaperReferenceService.resolve`
 
 ## Removing one's own recent additions bypasses mass-removal hold
 
@@ -160,7 +160,7 @@ Code: `backend/services/pending_edits/auto_approval.py::PendingEditAutoApproval.
 
 Older paper edit batches were persisted before organizations were captured in snapshots. Rollback snapshots are therefore restricted to the sections present in the stored after_snapshot, so rolling back a legacy batch leaves organization associations untouched instead of wiping them.
 
-Code: `backend/services/paper_edit_service.py::PaperEditService.rollback_snapshot`
+Code: `backend/services/papers/edits.py::PaperEditService.rollback_snapshot`
 
 ## Server records when saved papers first migrated to an HF Bucket
 
@@ -190,7 +190,7 @@ Code: `backend/services/submitter_moderation_service.py::SubmitterModerationServ
 
 Leaderboards list evaluations from every version of a paper, so copying a model's rows to a new arXiv version would show the model twice. The version refresh moves evaluations to the new version, collapses duplicates of the same model (even when spelled differently), and re-ranks any board that lost a row.
 
-Code: `backend/services/paper_version_refresh_service.py::PaperVersionRefreshService._copy_curated_links`
+Code: `backend/services/papers/version_refresh.py::PaperVersionRefreshService._copy_curated_links`
 
 ## arXiv requests are spaced at least 3 seconds apart
 

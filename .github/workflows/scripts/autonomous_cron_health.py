@@ -13,16 +13,16 @@ from urllib.request import urlopen
 
 from backend.config import get_settings
 from backend.database.connection import db_manager
-from backend.services.autonomous_alert_service import (
+from backend.services.autonomous.alerts import (
     AutonomousAlert,
     AutonomousAlertService,
 )
-from backend.services.autonomous_capabilities import (
+from backend.services.autonomous.capabilities import (
     Capability,
     ResourceKind,
     ResourceRef,
 )
-from backend.services.autonomous_cron_operator import (
+from backend.services.autonomous.cron_operator import (
     AutonomousCronOperator,
     CronCandidateEditor,
     CronCandidateReviewer,
@@ -34,17 +34,17 @@ from backend.services.autonomous_cron_operator import (
     build_cron_repair_contracts,
     build_cron_source_repair_targets,
 )
-from backend.services.autonomous_cron_probe import FindingState, HealthFinding
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.cron_probe import FindingState, HealthFinding
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,
 )
-from backend.services.autonomous_policy import AutonomousPolicy
-from backend.services.autonomous_digest_service import AutonomousDigestService
-from backend.services.autonomous_release_service import AutonomousReleaseService
-from backend.services.autonomous_source_repair import AutonomousSourceRepairService
-from backend.services.cron_dashboard_snapshot_service import (
+from backend.services.autonomous.policy import AutonomousPolicy
+from backend.services.autonomous.digest import AutonomousDigestService
+from backend.services.autonomous.release import AutonomousReleaseService
+from backend.services.autonomous.source_repair import AutonomousSourceRepairService
+from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotService,
 )
 

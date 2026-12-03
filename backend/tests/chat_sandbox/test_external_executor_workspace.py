@@ -13,8 +13,8 @@ from backend.models.database import (
     ChatTurnAdmissionBudget,
     ChatTurnReservation,
 )
-from backend.services.chat_sandbox_provider import SandboxError, SandboxLaunchMode
-from backend.services.chat_sandbox_capacity_repository import LeaseDecisionChanged
+from backend.services.chat_sandbox.provider import SandboxError, SandboxLaunchMode
+from backend.services.chat_sandbox.capacity_repository import LeaseDecisionChanged
 from backend.services.chat_turn_job_repository import StaleTurnClaim, TurnLeaseClaim
 from backend.services.chat_turn_admission import ChatTurnAdmissionService
 from backend.tests.chat_sandbox.executor_workspace_harness import (
@@ -377,7 +377,7 @@ def test_failed_executor_health_uses_fenced_termination_before_one_replacement()
 
 def test_health_cleanup_failure_preserves_typed_failure_and_busy_fence(caplog):
     caplog.set_level(
-        "WARNING", logger="backend.services.chat_external_executor_workspace"
+        "WARNING", logger="backend.services.chat_external_pi.executor_workspace"
     )
     health = ExecutorHealth("draining")
     manager, sessions, session_id, provider = setup_manager(health=health)

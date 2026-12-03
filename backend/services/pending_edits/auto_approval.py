@@ -21,7 +21,7 @@ from backend.config import get_settings
 from backend.models.database import PendingPaperEdit, ProjectPage
 from backend.services.hf_organization_service import HFOrganizationClient
 from backend.services.pending_edits.mutations import PendingEditMutationService
-from backend.services.x_thread_service import parse_x_post_id
+from backend.services.x_social.threads import parse_x_post_id
 
 AUTO_REVIEWER = "auto-approve"
 AUTO_EDIT_TYPES = frozenset(

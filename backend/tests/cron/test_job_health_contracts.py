@@ -11,8 +11,8 @@ from backend.services.cron.evidence import (
     _merge_paper_markdown_monitor_metrics,
     _paper_markdown_monitor_snapshot,
 )
-from backend.services.cron_health import evaluate_job_health
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import evaluate_job_health
+from backend.services.cron.registry import get_cron_job
 
 
 def _job(job_id: str):
@@ -467,11 +467,11 @@ def test_paper_markdown_monitor_snapshot_refreshes_only_a_cold_cache():
     }
     with (
         patch(
-            "backend.services.paper_markdown_job_monitor.get_cached_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_cached_paper_markdown_job_monitor",
             return_value={"available": False, "jobs": [], "summary": {}, "error": None},
         ),
         patch(
-            "backend.services.paper_markdown_job_monitor.get_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_paper_markdown_job_monitor",
             return_value=fresh,
         ) as refresh,
     ):
@@ -481,11 +481,11 @@ def test_paper_markdown_monitor_snapshot_refreshes_only_a_cold_cache():
     cached = {**fresh, "summary": {"active_jobs": 2}}
     with (
         patch(
-            "backend.services.paper_markdown_job_monitor.get_cached_paper_markdown_job_monitor",
+            "backend.services.papers.markdown_job_monitor.get_cached_paper_markdown_job_monitor",
             return_value=cached,
         ),
         patch(
-            "backend.services.paper_markdown_job_monitor.get_paper_markdown_job_monitor"
+            "backend.services.papers.markdown_job_monitor.get_paper_markdown_job_monitor"
         ) as refresh,
     ):
         assert _paper_markdown_monitor_snapshot() == cached

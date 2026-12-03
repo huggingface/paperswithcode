@@ -17,7 +17,7 @@ from backend.models.database import (
 from backend.models.database import (
     Repository as DBRepository,
 )
-from backend.services.paper_association_service import PaperAssociationService
+from backend.services.papers.association import PaperAssociationService
 from backend.services.repository_service import RepositoryService
 from backend.services.catalog_errors import CatalogValidationError
 from backend.utils.exceptions import PaperNotFoundError

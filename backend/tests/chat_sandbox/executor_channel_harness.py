@@ -10,7 +10,7 @@ from backend.chat_sandbox_worker.executor_protocol import (
     PROTOCOL,
     encode_response,
 )
-from backend.services.chat_sandbox_executor import ExecutorContext
+from backend.services.chat_sandbox.executor import ExecutorContext
 
 
 async def _read_frame(reader: asyncio.StreamReader) -> dict[str, object]:

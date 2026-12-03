@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 
-from backend.services.chat_external_executor_workspace import (
+from backend.services.chat_external_pi.executor_workspace import (
     ChatExternalExecutorWorkspaceManager,
 )
 from backend.services.chat_turn_job_repository import TurnLeaseClaim

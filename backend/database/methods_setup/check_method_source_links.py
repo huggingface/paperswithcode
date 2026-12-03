@@ -146,7 +146,7 @@ def build_source_link_plan(db: Session) -> SourceLinkPlan:
 
 
 def apply_source_link_plan(db: Session, plan: SourceLinkPlan) -> None:
-    from backend.services.paper_method_link_service import sync_method_source_evidence
+    from backend.services.papers.method_links import sync_method_source_evidence
 
     for method, paper in plan.source_paper_updates:
         method.source_paper_id = paper.id

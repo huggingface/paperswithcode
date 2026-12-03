@@ -33,7 +33,7 @@ from backend.utils.entity_images import entity_image_url
 from backend.utils.entity_images import load_entity_image
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
 from backend.utils.slug_utils import slugify
-from backend.services.paper_filters import PaperFilters
+from backend.services.papers.filters import PaperFilters
 from backend.services.catalog_errors import CatalogConflictError, CatalogValidationError
 from backend.services.conference_deadline_service import series_of
 
@@ -420,11 +420,11 @@ class ConferenceService:
                     order_override = (finalist_rank, asc(DBPaper.id))
                 else:
                     order_override = (asc(DBPaper.title), asc(DBPaper.id))
-            from backend.services.paper_feed_executor import (
+            from backend.services.papers.feed_executor import (
                 PaperFeedExecutor,
                 SCOPED_ORDERING,
             )
-            from backend.services.paper_service import PaperService
+            from backend.services.papers.service import PaperService
 
             result = PaperFeedExecutor(PaperService(self.db)).execute(
                 query,

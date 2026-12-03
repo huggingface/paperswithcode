@@ -31,8 +31,8 @@ from backend.scripts.qualify_chat_sandbox import (
 )
 from backend.scripts.report_chat_ttft import report
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.hf_inference_billing_service import COOKIE_NAME, encrypt_token
-from backend.services.chat_sandbox_service import SandboxSessionManager
+from backend.services.chat_spend.hf_inference_billing import COOKIE_NAME, encrypt_token
+from backend.services.chat_sandbox.service import SandboxSessionManager
 
 CONFIRMATION = "QUALIFY_STAGING_CHAT_BROWSER"
 ORIGIN = "https://staging.paperswithcode.co"

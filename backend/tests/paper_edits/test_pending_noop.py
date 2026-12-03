@@ -51,17 +51,17 @@ from backend.models.database import (
     Task as DBTask,
 )
 from backend.routers.pending_edits import _to_response
-from backend.services.autonomous_capabilities import AutonomousCapabilityDenied
-from backend.services.autonomous_operations_repository import (
+from backend.services.autonomous.capabilities import AutonomousCapabilityDenied
+from backend.services.autonomous.operations_repository import (
     AutonomousOperationsRepository,
     Operator,
     RunContext,
 )
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
 from backend.services.catalog_errors import CatalogConflictError
-from backend.services.curation_autonomy import curation_run_context
+from backend.services.curation.autonomy import curation_run_context
 from backend.services.pending_edits.service import (
     PendingEditAlreadyReviewedError,
     PendingEditConflictError,

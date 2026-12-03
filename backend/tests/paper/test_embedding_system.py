@@ -20,14 +20,14 @@ from backend.services.embedding_contracts import (
     content_hash,
     sha256_file,
 )
-from backend.services.paper_retrieval_service import PaperRetrievalService
+from backend.services.papers.retrieval import PaperRetrievalService
 from backend.services.embedding_retrieval_service import (
     ActiveGeneration,
     EmbeddingRetrievalService,
     RankedCandidate,
     reciprocal_rank_fusion,
 )
-from backend.services.paper_embedding_pipeline import (
+from backend.services.papers.embedding_pipeline import (
     activate_generation,
     bucket_retention_plan,
 )

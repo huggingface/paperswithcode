@@ -386,7 +386,7 @@ def create_app() -> FastAPI:
             features = validate_runtime(settings)
             if settings.chat_enabled:
                 from backend.database.connection import db_manager
-                from backend.services.chat_sandbox_service import (
+                from backend.services.chat_sandbox.service import (
                     SandboxSessionManager,
                 )
                 from backend.services.runtime_validation import validate_chat_schema
@@ -394,7 +394,7 @@ def create_app() -> FastAPI:
                 with db_manager.session_local() as db:
                     validate_chat_schema(db, settings)
                 if settings.chat_external_pi_admission_enabled:
-                    from backend.services.chat_external_pi_readiness import (
+                    from backend.services.chat_external_pi.readiness import (
                         validate_external_pi_readiness,
                     )
 

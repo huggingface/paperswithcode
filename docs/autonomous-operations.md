@@ -216,7 +216,7 @@ control-plane incident.
 ## Rollout and rollback
 
 All operator mutation switches remain off until their acceptance evidence
-(`backend/services/autonomous_acceptance_service.py`) is in the immutable admin
+(`backend/services/autonomous/acceptance.py`) is in the immutable admin
 run history. Submission review requires seven days of
 shadow comparisons. CRON requires each deterministic failure/recovery drill.
 Chat requires the exact staging-qualified scalable baseline and every provider,

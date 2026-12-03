@@ -11,17 +11,17 @@ import pytest
 from backend.config import get_settings
 from backend.chat_sandbox_worker.executor_daemon import ExecutorServer
 from backend.services.chat_capability_service import IssuedCapability
-from backend.services.chat_external_pi_turn_runner import (
+from backend.services.chat_external_pi.turn_runner import (
     ExternalPiChatTurnRunner,
 )
-from backend.services.chat_external_pi_shadow import (
+from backend.services.chat_external_pi.shadow import (
     ExternalPiWorkerControlRejected,
     ExternalPiWorkerUnavailable,
 )
-from backend.services.chat_external_worker_registry import (
+from backend.services.chat_external_pi.worker_registry import (
     ExternalWorkerClaim,
 )
-from backend.services.chat_sandbox_executor import (
+from backend.services.chat_sandbox.executor import (
     SandboxExecutorClient,
 )
 from backend.services.chat_session_service import TurnAdmission
@@ -665,7 +665,7 @@ def test_external_pi_detached_cancel_tolerates_status_control_failure(status_err
 
 @pytest.mark.parametrize("concurrent", [False, True])
 def test_failed_persistent_attachment_does_not_allocate_again(concurrent):
-    from backend.services.chat_sandbox_provider import SandboxError
+    from backend.services.chat_sandbox.provider import SandboxError
 
     manager = FakeWorkspaceManager(FakeProvider())
     runner = _tool_runner(FakeExecutor(), manager)

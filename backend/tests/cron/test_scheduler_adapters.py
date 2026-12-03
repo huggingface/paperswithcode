@@ -5,8 +5,8 @@ from __future__ import annotations
 from unittest.mock import patch
 
 
-from backend.services.cron_health import fetch_systemd_status
-from backend.services.cron_registry import get_cron_job
+from backend.services.cron.health import fetch_systemd_status
+from backend.services.cron.registry import get_cron_job
 
 
 def _job(job_id: str):

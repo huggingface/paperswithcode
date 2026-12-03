@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response, StreamingResponse
 
 from backend.config import get_settings
-from backend.services.paper_markdown_service import (
+from backend.services.papers.markdown import (
     read_paper_asset,
     stream_external_paper_pdf,
 )

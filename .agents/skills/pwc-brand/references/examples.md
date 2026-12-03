@@ -2,11 +2,11 @@
 
 ## X insight card (Python)
 
-The production cards are `backend/services/x_insight_cards.py`, used by the
+The production cards are `backend/services/x_social/insight_cards.py`, used by the
 `post_x_insight` CRON. A new chart for a post:
 
 ```python
-from backend.services.x_insight_cards import Bar, render_bar_card
+from backend.services.x_social.insight_cards import Bar, render_bar_card
 
 png = render_bar_card(
     "New SOTA on IFEval",                      # serif title, sentence case

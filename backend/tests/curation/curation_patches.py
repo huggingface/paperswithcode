@@ -1,12 +1,10 @@
 from types import SimpleNamespace
 
 from backend.models.database import PaperCurationJob
-from backend.services import (
-    curation_dispatcher,
-    curation_job_lifecycle,
-    curation_job_queue,
-    curation_runner,
-)
+from backend.services.curation import dispatcher as curation_dispatcher
+from backend.services.curation import job_lifecycle as curation_job_lifecycle
+from backend.services.curation import job_queue as curation_job_queue
+from backend.services.curation import runner as curation_runner
 
 CURATION_JOB_MODULES = (
     curation_runner,

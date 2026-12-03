@@ -550,7 +550,7 @@ def test_gateway_meters_every_semantic_scholar_search_as_a_search(
 
 
 def test_gateway_paper_trending_builds_the_trending_list_query(monkeypatch):
-    from backend.services.paper_list_query import PaperListQuery
+    from backend.services.papers.list_query import PaperListQuery
 
     calls = []
 

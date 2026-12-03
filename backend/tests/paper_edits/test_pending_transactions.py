@@ -19,7 +19,7 @@ from backend.models.database import (
     Paper,
     PendingPaperEdit,
 )
-from backend.services.autonomous_submission_service import AutonomousSubmissionDecision
+from backend.services.autonomous.submissions import AutonomousSubmissionDecision
 from backend.services.pending_edits.errors import (
     PendingEditApplyError,
     PendingEditConflictError,

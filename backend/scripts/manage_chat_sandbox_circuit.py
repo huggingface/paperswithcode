@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from backend.config import Settings, get_settings
 from backend.database.connection import db_manager
 from backend.models.database import ChatSandboxCircuitEvent, ChatSandboxComputeInterval
-from backend.services.chat_sandbox_spend_service import ChatSandboxSpendService
+from backend.services.chat_spend.sandbox_spend import ChatSandboxSpendService
 from backend.utils.time import as_utc
 
 

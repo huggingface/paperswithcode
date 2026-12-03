@@ -6,7 +6,7 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from backend.services.cron_health import get_lock_state, is_process_running
+from backend.services.cron.health import get_lock_state, is_process_running
 
 
 def _processes(*lines: str):

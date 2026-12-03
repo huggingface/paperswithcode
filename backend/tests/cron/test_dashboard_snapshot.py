@@ -8,12 +8,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from backend.services import cron_health
+from backend.services.cron import health as cron_health
 from backend.services.cron import evidence
-from backend.services.cron_dashboard_snapshot_service import (
+from backend.services.cron.dashboard_snapshot import (
     CronDashboardSnapshotService,
 )
-from backend.services.cron_registry import list_cron_jobs
+from backend.services.cron.registry import list_cron_jobs
 
 
 def _payload(timestamp: str = "2026-08-14T12:00:00Z") -> dict:

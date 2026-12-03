@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services.coarena_sync_service import (
+from backend.services.leaderboard_sync.coarena import (
     BOARD,
     COARENA_ENDPOINT,
     METRIC_NAME,
@@ -17,7 +17,7 @@ from backend.services.coarena_sync_service import (
     leaderboard_entries,
     parse_coarena_leaderboard,
 )
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.live_board_db import (
     board_session,
     legacy_row,

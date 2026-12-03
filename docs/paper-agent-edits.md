@@ -66,8 +66,8 @@ need both `PWC_CONTRIBUTOR_DIRECT_EDITS_ENABLED=true` and
 `PWC_CATALOG_MUTATIONS_ENABLED` (see `can_directly_edit_catalog` in
 `backend/utils/auth.py`); production enables both. Staging never accepts these
 catalog writes. Endpoints live in `backend/routers/paper_edits.py`, quotas in
-`backend/services/paper_edit_access.py`, and authorization in
-`backend/services/paper_edit_authorization.py`. After changing edit behaviour,
+`backend/services/papers/edit_access.py`, and authorization in
+`backend/services/papers/edit_authorization.py`. After changing edit behaviour,
 smoke-test browser consent, one paper's preview/publication/history, account
 suspension, and conflict-aware rollback using a designated test paper/account.
 

@@ -159,7 +159,7 @@ def test_taxonomy_endpoint_errors_keep_detail_only_envelopes(
 def test_paper_persistence_errors_are_logged_without_exposing_details(
     monkeypatch, caplog
 ):
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
 
     monkeypatch.setattr(
         PaperService,
@@ -186,7 +186,7 @@ def test_paper_indexing_implementation_errors_are_logged_without_exposing_detail
     from backend.database.connection import get_database_session
     from backend.main import create_app
     from backend.routers import papers
-    from backend.services.paper_service import PaperService
+    from backend.services.papers.service import PaperService
     from backend.utils.auth import require_admin
 
     monkeypatch.setattr(

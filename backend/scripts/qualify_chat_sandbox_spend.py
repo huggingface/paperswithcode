@@ -22,13 +22,13 @@ from backend.models.database import (
     ChatTitleBudgetState,
 )
 from backend.scripts.monitor_chat_operational_alerts import deliver_pending, new_event
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_spend_service import (
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_spend.sandbox_spend import (
     ChatComputeDisabled,
     ChatSandboxSpendService,
     cycle_end,
 )
-from backend.services.chat_title_budget_service import (
+from backend.services.chat_spend.title_budget import (
     ChatTitleBudgetService,
     deliver_title_budget_alerts,
 )

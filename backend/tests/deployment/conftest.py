@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 import deploy.cli as deploy_cli
-from backend.services import openrouter_budget_service as deploy_openrouter
+from backend.services.chat_spend import openrouter_budget as deploy_openrouter
 
 
 @pytest.fixture(autouse=True)

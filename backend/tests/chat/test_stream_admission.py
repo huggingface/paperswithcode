@@ -19,7 +19,7 @@ from backend.models.chat import (
 from backend.routers import chat as chat_router
 from backend.services import chat_application_service as chat_application
 from backend.services import chat_admission_service as chat_admission
-from backend.services.chat_sandbox_spend_service import ChatComputeDisabled
+from backend.services.chat_spend.sandbox_spend import ChatComputeDisabled
 from backend.services.chat_session_service import (
     ChatServiceError,
     TurnAdmission,

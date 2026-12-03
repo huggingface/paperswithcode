@@ -8,10 +8,10 @@ import pytest
 
 from backend.models.curation import ApplyMutationRequest
 from backend.models.database import Evaluation
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.leaderboard_sync_ownership import (
+from backend.services.leaderboard_sync.ownership import (
     is_sync_managed,
     managed_methodology_prefix,
 )
@@ -243,11 +243,14 @@ def test_is_sync_managed(methodology, managed):
 
 def test_every_live_sync_marks_its_rows_with_the_shared_prefix():
     services = sorted(
-        Path(__file__).parents[2].joinpath("services").glob("*_sync_service.py")
+        Path(__file__)
+        .parents[2]
+        .joinpath("services", "leaderboard_sync")
+        .glob("[!_]*.py")
     )
     prefixes = {
         path.stem: getattr(
-            importlib.import_module(f"backend.services.{path.stem}"),
+            importlib.import_module(f"backend.services.leaderboard_sync.{path.stem}"),
             "MANAGED_METHODOLOGY_PREFIX",
             None,
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.services.paper_summary_pipeline import (
+from backend.services.papers.summary_pipeline import (
     PROMPT_HASH,
     build_summary_input,
     count_words,

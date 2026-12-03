@@ -34,9 +34,9 @@ from backend.scripts.qualify_chat_sandbox import (
 )
 from backend.scripts.staging_qualification_http import client as staging_client
 from backend.services.chat_latency_service import ChatLatencyService
-from backend.services.hf_inference_billing_service import COOKIE_NAME, encrypt_token
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_pool_repository import ChatSandboxPoolRepository
+from backend.services.chat_spend.hf_inference_billing import COOKIE_NAME, encrypt_token
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.pool_repository import ChatSandboxPoolRepository
 
 CONFIRMATION = "QUALIFY_STAGING_CHAT_POOL"
 PRODUCTION_7D_PROFILE = "production-7d-v1"

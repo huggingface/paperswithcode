@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.paper_presenter import PaperPresenter
-from backend.services.thumbnail_service import ThumbnailService
+from backend.services.papers.presenter import PaperPresenter
+from backend.services.paper_thumbnails.service import ThumbnailService
 
 
 def thumbnail_service(tmp_path):

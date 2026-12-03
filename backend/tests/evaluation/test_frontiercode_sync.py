@@ -7,9 +7,9 @@ import httpx
 import pytest
 
 from backend.models.database import Evaluation, ModelReleaseSignal, Paper, PaperTask
-from backend.services import frontiercode_sync_service as fc
-from backend.services.carbon_board_syncs import BOARD_SYNCS
-from backend.services.frontiercode_sync_service import (
+from backend.services.leaderboard_sync import frontiercode as fc
+from backend.services.leaderboard_sync.boards import BOARD_SYNCS
+from backend.services.leaderboard_sync.frontiercode import (
     BOARD,
     FRONTIERCODE_SOURCE_URL,
     PASS_RATE,
@@ -21,8 +21,8 @@ from backend.services.frontiercode_sync_service import (
     parse_frontiercode_leaderboard,
     select_best_entries,
 )
-from backend.services.leaderboard_sync_catalog import ModelIdentity
-from backend.services.live_leaderboard_sync import LiveLeaderboardSyncService
+from backend.services.leaderboard_sync.catalog import ModelIdentity
+from backend.services.leaderboard_sync.engine import LiveLeaderboardSyncService
 from backend.tests.evaluation.live_board_db import (
     board_session,
     legacy_row,

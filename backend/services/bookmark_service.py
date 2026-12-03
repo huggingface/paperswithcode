@@ -9,13 +9,13 @@ from sqlalchemy import desc, func, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.services.paper_presenter import PaperPresenter
+from backend.services.papers.presenter import PaperPresenter
 from backend.config import get_settings
 from backend.models.papers import Paper as ApiPaper
 from backend.models.database import Paper as DBPaper
 from backend.models.database import UserBookmark, UserPreference
-from backend.services.hf_inference_billing_service import decrypt_oauth_credential
-from backend.services.paper_bucket_service import PaperBucketError
+from backend.services.chat_spend.hf_inference_billing import decrypt_oauth_credential
+from backend.services.papers.bucket import PaperBucketError
 from backend.services.saved_papers_bucket_service import (
     SavedPaperRef,
     SavedPapersBucket,

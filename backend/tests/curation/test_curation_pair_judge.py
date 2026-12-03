@@ -9,8 +9,8 @@ import pytest
 
 from backend.config import get_settings
 from backend.models.database import Dataset, Method, Task
-from backend.services import curation_pair_judge as judge_module
-from backend.services.curation_pair_judge import (
+from backend.services.curation import pair_judge as judge_module
+from backend.services.curation.pair_judge import (
     CandidateVerdict,
     JudgeOutput,
     _ask_judge,

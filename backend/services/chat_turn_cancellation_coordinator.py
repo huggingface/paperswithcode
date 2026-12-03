@@ -11,13 +11,13 @@ from websockets.exceptions import WebSocketException
 
 from backend.chat_sandbox_worker.executor_protocol import ProtocolError
 from backend.config import Settings
-from backend.services.chat_sandbox_executor import ExecutorTransportError
-from backend.services.chat_sandbox_lease_lifecycle_coordinator import (
+from backend.services.chat_sandbox.executor import ExecutorTransportError
+from backend.services.chat_sandbox.lease_lifecycle_coordinator import (
     SandboxCleanupUnverified,
 )
-from backend.services.chat_sandbox_provider import SandboxError
-from backend.services.chat_sandbox_service import SandboxSessionManager
-from backend.services.chat_sandbox_worker_transport import WorkerCancelStatus
+from backend.services.chat_sandbox.provider import SandboxError
+from backend.services.chat_sandbox.service import SandboxSessionManager
+from backend.services.chat_sandbox.worker_transport import WorkerCancelStatus
 from backend.services.chat_session_service import (
     CancelTurnRequest,
     ChatOwner,

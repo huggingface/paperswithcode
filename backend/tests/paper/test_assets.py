@@ -8,7 +8,7 @@ from PIL import Image
 
 from backend.main import create_app
 from backend.routers import paper_assets
-from backend.services import paper_markdown_service
+from backend.services.papers import markdown as paper_markdown_service
 
 
 def _webp_bytes() -> bytes:

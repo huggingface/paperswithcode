@@ -26,18 +26,18 @@ from backend.models.database import (
     PaperMethod,
     PaperTask,
 )
-from backend.services import codex_curation_callback_service as callback_module
-from backend.services.curation_callback_rules import CodexCurationPaperNotFoundError
-from backend.services.curation_job_policy import (
+from backend.services.curation import callback_service as callback_module
+from backend.services.curation.callback_rules import CodexCurationPaperNotFoundError
+from backend.services.curation.job_policy import (
     PI_CURATOR_COMMAND,
     PI_SHADOW_TRIGGER,
 )
-from backend.services.curation_runner import live_runner
-from backend.services.paper_curation_jobs import CodexPaperJobService
-from backend.services.codex_curation_callback_service import (
+from backend.services.curation.runner import live_runner
+from backend.services.papers.curation_jobs import CodexPaperJobService
+from backend.services.curation.callback_service import (
     CodexCurationCallbackService,
 )
-from backend.services.curation_pair_diff import curation_pair_diff
+from backend.services.curation.pair_diff import curation_pair_diff
 from backend.tests.curation.curation_patches import job_row, patch_everywhere
 from backend.services.runtime_policies.codex_jobs import (
     validate_codex_jobs_configuration,
@@ -1093,7 +1093,7 @@ def test_runner_summary_splits_daily_outcomes_and_counts_unjudged_pairs():
     from sqlalchemy.orm import Session  # noqa: PLC0415
 
     from backend.models.database import PaperCurationJob  # noqa: PLC0415
-    from backend.services.curation_runner import runner_summary
+    from backend.services.curation.runner import runner_summary
 
     @compiles(JSONB, "sqlite")
     def _jsonb_as_json(_element, _compiler, **_kw):

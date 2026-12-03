@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.models.database import Base, ChatSession, ChatUploadedFile
-from backend.services.chat_openai_budget_service import (
+from backend.services.chat_spend.openai_budget import (
     OpenAIRequestBounds,
     safe_maximum_microusd,
 )

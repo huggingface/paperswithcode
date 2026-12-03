@@ -8,7 +8,7 @@ syndication endpoint (`cdn.syndication.twimg.com/tweet-result`).
 | Routine | Timer | Sheet | Writes |
 |---|---|---|---|
 | `x-thread` | `x-thread-sheet-import.timer`, 03, 09, 15 and 21 UTC | "PwC X threads" | X posts onto existing papers' "X threads" section |
-| `x-trending` | `x-trending-sheet-import.timer`, 09:30 UTC | "AI Papers on X" | the homepage "trending (X)" tab (`paper_x_trending`), missing arXiv papers, and their X posts |
+| `x-trending` | `x-trending-sheet-import.timer`, hourly at :20 UTC | "AI Papers on X" | the homepage "trending (X)" tab (`paper_x_trending`), missing arXiv papers, and their X posts |
 
 ## How X threads reach a paper
 
@@ -32,7 +32,11 @@ syndication endpoint (`cdn.syndication.twimg.com/tweet-result`).
    records every decision in `ledger.json`, keyed by tweet id.
 
 The Grok bots only find threads for papers already in the catalog. New papers
-from X enter through the `x-trending` routine, or by hand with the
+from X enter through the `x-trending` routine, whose sheet another Grok Bot
+refreshes hourly with the AI papers most shared on X. The import skips the
+admin API when the last 14 days of the sheet and `aliases.json` are unchanged
+since the last clean run that UTC day (`last-applied.sha256`), and imported papers are
+queued for curation ahead of the Hugging Face daily cohort, or by hand with the
 `process-x-bookmarks` skill.
 
 ## Layout on the host
@@ -50,6 +54,7 @@ This directory is the source of the code, prompts and units.
 Install or update a routine from a checkout of `main`:
 
 ```bash
+sudo install -m 0644 deploy/sheet-routines/export_sheet.py /root/python_projects/paperswithcode/handoffs/export_sheet.py
 sudo install -m 0755 deploy/sheet-routines/x-thread/run.sh /root/python_projects/paperswithcode/handoffs/x-thread-routine/run.sh
 sudo install -m 0644 -t /root/python_projects/paperswithcode/handoffs/x-thread-routine deploy/sheet-routines/x-thread/{prompt.md,prepare.py,apply.py,grok-routine-prompt.md}
 sudo install -m 0644 -t /etc/systemd/system deploy/sheet-routines/systemd/x-thread-sheet-import.{service,timer}
@@ -59,6 +64,36 @@ sudo systemctl daemon-reload && sudo systemctl enable --now x-thread-sheet-impor
 Do the same for `x-trending` with `prompt.md`, `apply.py` and `aliases.json`.
 Changing `grok-routine-prompt.md` has no effect until its text is pasted into
 the Grok Bot routine.
+
+## Google access
+
+Each `run.sh` downloads its sheet as `$RUN_DIR/book.xlsx` with
+`handoffs/export_sheet.py` (Drive API export) before Claude starts, so Claude
+needs no Google Drive tool. The script signs in as the service account
+`pwc-sheet-reader@pwc-sheet-routines.iam.gserviceaccount.com` (Google Cloud
+project `pwc-sheet-routines`, Drive API enabled, no roles) with the key in
+`/etc/paperswithcode/google-sheets-sa.json` (root, mode 600). Both sheets are
+shared with that address as Viewer. A sheet the Grok Bot starts in a new file
+is not read until it is shared too, so the bot writes into the existing tabs.
+The key does not expire; to rotate it, add a new JSON key in the console,
+install it over the old file and delete the old key there. An export failure
+is printed to the unit's journal and kept in `$RUN_DIR/export.log`.
+
+## Claude login
+
+Both units load the one-year `claude setup-token` token from
+`/etc/paperswithcode/claude-oauth.env` (`CLAUDE_CODE_OAUTH_TOKEN=`), as do the
+other headless root timers (`x-post-schedule`, `x-post-watch`,
+`cron-health-audit`, through a `<unit>.service.d/claude-oauth.conf` drop-in).
+That token has no claude.ai connectors, which is why the sheets are exported
+outside Claude. Root's interactive login (`/root/.claude/.credentials.json`)
+expires about four weeks after each `claude /login`; nothing scheduled depends
+on it.
+
+To renew the setup-token, run
+`script -q -c "claude setup-token" /root/claude-setup-token.log` as root, take
+the `sk-ant-oat01-` token from the log (it wraps across lines on screen, so
+copying it by hand truncates it), rewrite the env file, and delete the log.
 
 ## Health
 

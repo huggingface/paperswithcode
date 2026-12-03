@@ -13,7 +13,7 @@ from backend.config import get_settings
 from backend.database.connection import get_database_session
 from backend.main import create_app
 from backend.models.curation_jobs import PaperCurationHistoryResponse
-from backend.services.paper_curation_jobs import CodexPaperJobService
+from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.utils.auth import require_hf_admin
 from backend.tests.curation.curation_patches import job_row
 

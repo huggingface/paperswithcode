@@ -12,9 +12,9 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.services.cron_health import discover_scheduled_duties
+from backend.services.cron.health import discover_scheduled_duties
 from backend.services.cron.job_model import CronJobDefinition, SchedulePolicy
-from backend.services.cron_registry import (
+from backend.services.cron.registry import (
     _attach_timer_schedules,
     get_cron_job,
     list_cron_jobs,

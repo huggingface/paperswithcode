@@ -10,7 +10,7 @@ from starlette.responses import Response
 
 from backend.config import Settings
 from backend.routers import inference_billing as billing_router
-from backend.services import hf_inference_billing_service as billing
+from backend.services.chat_spend import hf_inference_billing as billing
 
 
 def _settings() -> Settings:

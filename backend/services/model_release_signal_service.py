@@ -35,7 +35,7 @@ from backend.models.database import (
     PaperCurationJob,
     PaperRelation,
 )
-from backend.services.curation_job_policy import RADAR_TRIGGER
+from backend.services.curation.job_policy import RADAR_TRIGGER
 from backend.services.external_resource_service import (
     ExternalResourceInput,
     ExternalResourceService,
@@ -48,7 +48,7 @@ from backend.services.model_release_radar_service import (
     _name_key,
     _url_variants,
 )
-from backend.services.paper_ingestion_service import PaperIngestionService
+from backend.services.papers.ingestion import PaperIngestionService
 from backend.services.trending_model_resolution_service import (
     TrendingModelResolutionService,
     model_family_key,
