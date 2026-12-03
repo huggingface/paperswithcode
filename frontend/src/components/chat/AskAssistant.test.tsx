@@ -15,7 +15,7 @@ import { chatApi } from "@/lib/api/chat";
 import { papersApi } from "@/lib/api/papers";
 import { DEFAULT_CHAT_MODEL, STAGING_FALLBACK_CHAT_MODELS } from "@/lib/chatSessions";
 import { SUGGESTED_CHAT_PROMPTS } from "@/lib/chatPrompts";
-import { AskAssistant } from "@/views/FeedView";
+import { AskAssistant } from "./AskAssistant";
 
 const auth = vi.hoisted(() => ({
   value: { user: { username: "owner" } as { username: string } | null, isLoading: false },
