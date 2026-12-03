@@ -7,8 +7,10 @@ Usage:
 Reads every tab of the Drive xlsx export, groups rows by "Date shared" (else
 the tab's latest date, else the tab name when it is a date), and replaces each day within --days of today via
 PUT /api/v1/papers/x-trending/{day}. Re-sending a day is idempotent. When those
-days and aliases.json match the last applied run (last-applied.sha256), it
-writes {"unchanged": true} and sends nothing.
+days and aliases.json match the last clean run of the same UTC day
+(last-applied.sha256), it writes {"unchanged": true} and sends nothing. A run
+with an unresolved arXiv row or a failed thread link is not recorded, so the
+next hour retries it; other unresolved rows are retried once a day.
 
 Each row's top post is then appended to the paper's X threads (PUT
 /api/v1/papers/{id}/x-threads) unless the paper already lists it or is full.
@@ -275,7 +277,9 @@ days, skipped = sheet_days(args.workbook)
 since = date.today() - timedelta(days=args.days)
 window = {day.isoformat(): days[day] for day in sorted(days) if day >= since}
 fingerprint = hashlib.sha256(
-    json.dumps([window, sorted(ALIASES.items())], sort_keys=True).encode()
+    json.dumps(
+        [date.today().isoformat(), window, sorted(ALIASES.items())], sort_keys=True
+    ).encode()
 ).hexdigest()
 args.run_dir.mkdir(parents=True, exist_ok=True)
 if APPLIED_PATH.exists() and APPLIED_PATH.read_text().strip() == fingerprint:
@@ -315,5 +319,10 @@ summary = {
 print(json.dumps(summary, indent=2))
 if any("error" in result for result in results.values()):
     raise SystemExit(1)
-if not args.dry_run:
+retry = any(
+    entry["arxiv_id"]
+    for result in results.values()
+    for entry in result.get("unresolved", [])
+) or any(thread["outcome"].startswith("HTTP ") for thread in threads.values())
+if not args.dry_run and not retry:
     APPLIED_PATH.write_text(fingerprint + "\n")

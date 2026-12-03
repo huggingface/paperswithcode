@@ -35,7 +35,7 @@ The Grok bots only find threads for papers already in the catalog. New papers
 from X enter through the `x-trending` routine, whose sheet another Grok Bot
 refreshes hourly with the AI papers most shared on X. The import skips the
 admin API when the last 14 days of the sheet and `aliases.json` are unchanged
-since the last applied run (`last-applied.sha256`), and imported papers are
+since the last clean run that UTC day (`last-applied.sha256`), and imported papers are
 queued for curation ahead of the Hugging Face daily cohort, or by hand with the
 `process-x-bookmarks` skill.
 
