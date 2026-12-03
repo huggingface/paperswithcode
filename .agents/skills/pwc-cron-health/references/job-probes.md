@@ -237,8 +237,8 @@ For every managed leaderboard sync, fetch the current upstream source read-only 
 
 ## `sync_frontiercode`
 
-- **Contract:** `frontiercode-main` and `frontiercode-extended`; Score and Pass Rate; official Cognition JSON.
-- **Proof:** Verify subset assignment, expected test sizes (currently 100/150), model set, values, stale-row deletion, and ranks.
+- **Contract:** `frontiercode-2-0` on task `coding-agents`; Score and Pass Rate, one row per model, effort and harness; official FrontierCode 2.0 leaderboard at `cognition.com/frontiercode` (main subset, currently 132 tasks; 36 rows on 2026-12-02). `frontiercode-main` (47 rows) and `frontiercode-extended` (46) are frozen 1.1 history since Cognition retired the 1.1 JSON on 2026-12-01, so a stale `last_updated` on them is expected.
+- **Proof:** Verify the expected subset size, model set, harness labels, values on both metrics, stale-row deletion and ranks on `frontiercode-2-0`, and confirm the 1.1 boards were not rewritten or emptied.
 
 ## `sync_coarena`
 
