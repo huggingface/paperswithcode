@@ -170,6 +170,22 @@ class OpenAIFilesClient:
             response.raise_for_status()
 
 
+PROVIDER_TEXT_SUFFIXES = {
+    "text/plain": ".txt",
+    "text/markdown": ".md",
+    "text/csv": ".csv",
+    "application/json": ".json",
+}
+
+
+def provider_filename(name: str, media_type: str) -> str:
+    """Name the OpenAI copy with a suffix its file inputs accept (not .ipynb)."""
+    suffix = PROVIDER_TEXT_SUFFIXES.get(media_type)
+    if suffix is None:
+        return name
+    return f"{Path(name).stem}{suffix}"
+
+
 def safe_filename(filename: str) -> str:
     """Keep a readable display name without paths or control characters."""
     name = Path(filename.replace("\\", "/")).name
@@ -439,7 +455,10 @@ class ChatFileService:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 stored = pool.submit(self.storage.write, storage_key, data)
                 uploaded = pool.submit(
-                    self.openai_files.upload, name, data, kind.media_type
+                    self.openai_files.upload,
+                    provider_filename(name, kind.media_type),
+                    data,
+                    kind.media_type,
                 )
             if uploaded.exception() is None:
                 openai_file_id = uploaded.result()
