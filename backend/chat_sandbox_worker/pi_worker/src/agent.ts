@@ -22,7 +22,7 @@ import {
   type McpReadinessSnapshot,
 } from "./mcp_app_registry.js";
 import { PolicyController, pwcExtension } from "./policy.js";
-import { createProvider, thinkingLevel, type ProviderProtocol } from "./provider.js";
+import { createProvider, recoveryThinkingLevel, thinkingLevel, type ProviderProtocol } from "./provider.js";
 import { type GatewayContext } from "./provider.js";
 import { createRemoteToolsExtension, type RemoteToolBridge } from "./external_tools.js";
 import { PWC_MCP_TOOL_NAMES, createPwcMcpToolsExtension, pwcMcpEnabled } from "./pwc_mcp_tools.js";
@@ -645,9 +645,10 @@ export class PiWorker {
             },
             disableTools: () => session.setActiveToolsByName([]),
             lowerReasoning: () => {
-              if (run.reasoning_effort !== "max") return;
+              const lowered = recoveryThinkingLevel(run.reasoning_effort);
+              if (!lowered) return;
               reasoningLowered = true;
-              session.setThinkingLevel("high");
+              session.setThinkingLevel(lowered);
             },
             canContinue: () => !attemptAdapter.failed && !this.compaction.failed && !this.cancelled && !subscribeFailed,
           });

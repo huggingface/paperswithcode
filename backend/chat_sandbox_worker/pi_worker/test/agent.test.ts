@@ -147,7 +147,12 @@ for (const mode of ["timeout", "timeout-reject", "stop", "stop-reject", "compact
 }
 
 
-test("a length-limited answer without tools can continue without forced compaction", async () => {
+for (const [effort, levels] of [
+  ["max", ["high", "max"]],
+  ["high", ["medium", "high"]],
+  ["medium", ["low", "medium"]],
+  ["low", []],
+] as const) test(`a length-limited ${effort} answer retries one reasoning level lower without forced compaction`, async () => {
   const { PiWorker } = await import("../src/agent.js");
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
   const events: Record<string, unknown>[] = [];
@@ -178,10 +183,10 @@ test("a length-limited answer without tools can continue without forced compacti
   Reflect.set(worker, "open", async () => {});
   await worker.run({ request_id: "test", chat_session_id: "chat", prompt: "Explain this",
     model: "test", resume: null, web_search_enabled: false, reader_mode: false,
-    poster_mode: false, reasoning_effort: "max", hf_username: "test" });
+    poster_mode: false, reasoning_effort: effort, hf_username: "test" });
   assert.equal(prompts, 2);
   assert.equal(compactions, 0);
-  assert.deepEqual(thinkingLevels, ["high", "max"]);
+  assert.deepEqual(thinkingLevels, levels);
   assert.equal(events.filter((event) => event.type === "error").length, 0);
   assert.equal(events.find((event) => event.type === "done")?.finish_reason, "success");
 });
