@@ -535,15 +535,8 @@ class ChatGatewaySettings(BaseModel):
 
 
 class ChatObservabilitySettings(BaseModel):
-    """Trace export to Trackio and Langfuse."""
+    """Read access to historical Langfuse chat traces."""
 
-    chat_trackio_enabled: bool = Field(default=False)
-    chat_trackio_url: str = Field(
-        default="",
-        pattern=r"^(https://[a-z0-9][a-z0-9-]*\.hf\.space/?)?$",
-    )
-    chat_trackio_hf_token: str = Field(default="", repr=False)
-    chat_trackio_project: str = Field(default="pwc-chat", min_length=1, max_length=100)
     chat_langfuse_enabled: bool = Field(default=False)
     chat_langfuse_trace_content_access_enabled: bool = Field(default=False)
 

@@ -93,12 +93,6 @@ def test_ingress_normalizes_raw_once_and_never_reparses_typed_events(
     monkeypatch.setattr(stream, "_bind_sdk_session", bound.append)
     saved = []
     monkeypatch.setattr(stream, "_complete_turn", saved.append)
-    trace = []
-    monkeypatch.setattr(
-        stream.trace,
-        "record_event",
-        lambda kind, payload: trace.append((kind, payload)),
-    )
 
     async def run():
         queue = asyncio.Queue()
@@ -132,10 +126,6 @@ def test_ingress_normalizes_raw_once_and_never_reparses_typed_events(
     assert frames[1].payload["took_ms"] == 25
     assert json.dumps(frames[2].payload) == '{"first": null, "last": {"empty": []}}'
     assert frames[0].payload["future"] is None
-    assert trace[4][1]["took_ms"] == 25
-    assert "citations" not in trace[-2][1], (
-        "raw trace precedes public completion enrichment"
-    )
 
 
 @pytest.mark.parametrize(

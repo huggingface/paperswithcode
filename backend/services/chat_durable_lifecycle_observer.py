@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from backend.config import Settings
-from backend.services.chat_tracing_service import configured_trace_export_client
 from backend.services.chat_turn_lifecycle import LIFECYCLE_CODES
 
 logger = logging.getLogger(__name__)
@@ -35,12 +33,6 @@ MAX_VALUE = 16 * 1024 * 1024
 
 
 class DurableLifecycleObserver:
-    def __init__(self, settings: Settings, *, client: Any = None) -> None:
-        self.settings = settings
-        self.client = (
-            client if client is not None else configured_trace_export_client(settings)
-        )
-
     def __call__(self, event: str, code: str | None, value: int) -> None:
         if (
             event not in EVENTS
@@ -56,17 +48,8 @@ class DurableLifecycleObserver:
             code or "none",
             value,
         )
-        if self.client is None:
-            return
-        try:
-            self.client.start_observation(
-                name="durable-chat-lifecycle",
-                as_type="span",
-                metadata={"event": event, "code": code or "none", "value": value},
-            ).end()
-        except Exception:
-            logger.warning("chat durable lifecycle Langfuse emission failed")
 
 
 def durable_lifecycle_observer(settings: Settings) -> DurableLifecycleObserver:
-    return DurableLifecycleObserver(settings)
+    del settings
+    return DurableLifecycleObserver()

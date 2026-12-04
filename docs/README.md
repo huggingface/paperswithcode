@@ -19,7 +19,6 @@ the database schema are the source of truth for implementation details.
 - `research-follows.md` — research follows and email digests.
 - `seo-operations.md` — robots, sitemaps, Search Console, and SEO checks.
 - `chat-pwc-mcp.md` — chat's Papers With Code MCP tools.
-- `chat-trackio.md` — chat trace and feedback export to Trackio.
 - `chat-sandbox-spend-runbook.md` — chat sandbox spend caps and recovery.
 - `agents/` — agent issue-tracker and domain-context conventions.
 - `task-completion/` — durable field maps, top-100 ledgers, and verification reports

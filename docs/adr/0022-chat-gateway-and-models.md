@@ -192,12 +192,6 @@ Sponsored routes are billed to the organization at the gateway. For hf_org_funde
 
 Code: `backend/services/chat_turn_runner.py::create_chat_turn_runner`
 
-## Overflowing entries are pushed back to the queue front
-
-queue.Queue has no push-front, so an entry that would overflow the current POST is reinserted at the front of the underlying deque under the queue mutex. get() does not touch unfinished_tasks, so no adjustment is made; the batch that later carries the entry calls task_done for it.
-
-Code: `backend/services/chat_trackio_service.py::TrackioClient._requeue_front`
-
 ## Paper loads coalesce per route and PDF-fallback mode
 
 In-flight paper context loads are coalesced by route and by whether PDF fallback is allowed. Reader loads, which may download the PDF, and metadata-only loads never wait on or inherit each other's result, and a reader follower reloads itself if the leader found nothing.
@@ -247,18 +241,6 @@ Code: `backend/services/runtime_policies/chat_provider.py::_validate_chat_openro
 A ProviderError whose `error` is None records its code but relays the upstream response unchanged; a non-None error replaces the response with the gateway's own HTTP error.
 
 Code: `backend/services/chat_provider_gateway/lifecycle.py::ProviderError`
-
-## Queue-full drop logs are rate-limited but keep the alert prefix
-
-Trackio queue-full drops come in bursts, so only the first per interval is logged, with the count of suppressed drops. The log line must keep the 'chat Trackio trace dropped' prefix that the operational alert monitor matches, and it includes only the hashed trace ID, never chat content. The method must be called with the service lock held.
-
-Code: `backend/services/chat_trackio_service.py::TrackioClient._drop_queue_full`
-
-## Raw tracing sees events before trust checks and sanitization
-
-Every turn event is recorded to raw tracing before artifact-receipt trust checks and public sanitization run. _project_event is the single public display and persistence boundary, so sanitization must happen there and not before tracing, otherwise diagnostics lose the raw event.
-
-Code: `backend/services/chat_stream_service.py::ChatStreamOrchestrator._project_event`, `backend/services/chat_stream_service.py::ChatStreamOrchestrator._consume`
 
 ## Reader paper cursor falls through to untagged Markdown
 
@@ -382,35 +364,17 @@ Pre-tool hooks fire before the streamed assistant-message boundary that register
 
 Code: `backend/services/chat_agent_service.py::SearchCallLimiter.register_call`
 
-## Trace export failures warn instead of paging
+## Chat does not export traces
 
-Langfuse/Trackio export failures lose observability, not chat turns. They raise warnings rather than pages and never force the paid synthetic probe.
+Chat emits no traces or feedback scores to any external store. PostgreSQL (chat messages, Pi transcript entries, turn latency, provider calls, turn jobs, and feedback) is the record. The Langfuse client remains only to read historical traces for aggregate probes and audited incident access, so `PWC_CHAT_LANGFUSE_ENABLED` now gates reads only. `chat_messages.langfuse_trace_id`, `chat_feedback.trace_id`, and `chat_feedback.exported_to` stay as historical columns and are no longer written. Legacy Langfuse emission failure patterns still classify as warnings rather than pages and never force the paid synthetic probe.
 
-Code: `backend/services/chat_operational_alert_service.py::TELEMETRY_ALERT_NAMES`
+Code: `backend/services/chat_tracing_service.py::configured_chat_client`, `backend/services/chat_operational_alert_service.py::TELEMETRY_ALERT_NAMES`
 
-## Trackio export errors log only the exception class
+## Retired export alerts are dropped from monitor state
 
-Export payloads contain chat traces and the request carries the HF token. Errors are logged only by exception class or HTTP status, never with payloads, response bodies or exception messages that could include them.
+The alert monitor rejects unknown runtime alert names in its persisted state. Alerts for the retired trace exporter can still be active in that state when the release that removed them deploys, so loading drops exactly those retired names instead of failing the monitor.
 
-Code: `backend/services/chat_trackio_service.py::TrackioClient._send`
-
-## Trackio export never follows redirects
-
-Trackio export requests carry the HF token as a bearer credential, so the client disables redirect following to keep credentials on the configured Space URL.
-
-Code: `backend/services/chat_trackio_service.py::TrackioClient._send`
-
-## Trackio exporter thread never dies on errors
-
-The Trackio exporter runs on a background thread. Any unexpected exception is logged and the batch counted as failed, so telemetry failures never stop the exporter or affect chat.
-
-Code: `backend/services/chat_trackio_service.py::TrackioClient._work`
-
-## Trackio trace IDs match the Langfuse scheme
-
-Trackio trace IDs use the same deterministic derivation as Langfuse (first 32 hex chars of SHA-256 of the seed), and the value is stored in a persisted database column. Changing the derivation breaks correlation between stored rows and traces.
-
-Code: `backend/services/chat_trackio_service.py::TrackioClient.create_trace_id`
+Code: `backend/scripts/monitor_chat_operational_alerts.py::RETIRED_RUNTIME_ALERT_NAMES`
 
 ## Turn ledger follows raised spend caps only
 

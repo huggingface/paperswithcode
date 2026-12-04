@@ -443,16 +443,6 @@ class AnthropicMessagesProtocol:
             credential=credential,
             bill_to=bill_to,
             ledger=ledger,
-            trace_fields={
-                "model": model,
-                "provider_mode": provider_mode,
-                "reasoning_effort": effort,
-                "routing_policy": (
-                    settings.chat_openrouter_routing_policy
-                    if settings.chat_openrouter_routing_enabled
-                    else "throughput"
-                ),
-            },
             stream=bool(payload.get("stream")),
         )
 

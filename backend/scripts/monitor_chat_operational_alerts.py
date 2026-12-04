@@ -47,6 +47,16 @@ PRODUCTION_JOURNAL_UNITS = (
     "paperswithcode-production-backend@green",
 )
 STATE_VERSION = 1
+RETIRED_RUNTIME_ALERT_NAMES = frozenset(
+    {
+        "trackio_initialization_failure",
+        "trackio_finalization_failure",
+        "trackio_client_failure",
+        "trackio_export_failure",
+        "trackio_trace_dropped",
+        "trackio_export_rejected",
+    }
+)
 HISTORY_LIMIT = 100
 HEALTH_RECORD = "chat-operational-alert-health.json"
 MAX_RELIABILITY_FINDINGS = 32
@@ -96,6 +106,12 @@ def load_state(path: Path) -> dict[str, Any]:
     state.setdefault("observed_provider_runtime_revision", None)
     state.setdefault("operational_counts", {})
     state.setdefault("runtime_active", {})
+    if isinstance(state["runtime_active"], dict):
+        state["runtime_active"] = {
+            name: entry
+            for name, entry in state["runtime_active"].items()
+            if name not in RETIRED_RUNTIME_ALERT_NAMES
+        }
     state.setdefault("config_expiry_active", {})
     if (
         not isinstance(state["lifecycle_active"], list)

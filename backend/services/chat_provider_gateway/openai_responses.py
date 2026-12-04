@@ -269,15 +269,6 @@ class OpenAIResponsesProtocol:
                 maximum_output_tokens=maximum_tokens,
                 qualification_scope_id=qualification_scope_claim(row, db, settings),
             ),
-            trace_fields={
-                "model": settings.chat_openai_model,
-                "public_model_id": row.model,
-                "provider_mode": "openai_funded",
-                "reasoning_effort": reasoning_effort,
-                "routing_policy": "direct",
-                "service_tier": "default",
-                **({"user_files": files.trace} if files.trace else {}),
-            },
         )
 
     def upstream_headers(

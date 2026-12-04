@@ -70,17 +70,11 @@ When checking durable cancellation during error handling, a database error is tr
 
 Code: `backend/services/chat_stream_service.py::ChatStreamOrchestrator._cancel_requested_after_error`
 
-## Feedback export failures never fail the rating
+## Feedback is stored only in PostgreSQL
 
-Chat feedback is stored in PostgreSQL first and that row is the record. Export to the tracing backend is a diagnostic mirror, so any export failure is logged and leaves exported_to unset instead of failing the user's rating request.
+The `chat_feedback` row is the record and is not mirrored to any tracing backend. Its `trace_id` and `exported_to` columns keep values from the former export and stay empty for new ratings.
 
-Code: `backend/services/chat_feedback_service.py::ChatFeedbackService._export`
-
-## Feedback without a trace is stored but not exported
-
-Langfuse scores must attach to a trace. A chat rating whose message has no trace_id is stored in the database only and never exported.
-
-Code: `backend/tests/chat/test_feedback_service.py::test_feedback_is_stored_even_without_trace_correlation`
+Code: `backend/services/chat_feedback_service.py::ChatFeedbackService.submit`
 
 ## File placeholders are recognized on their own line inside text
 
@@ -255,12 +249,6 @@ Code: `backend/chat_configuration/settings.py::ChatArtifactSettings`
 Chat titles are a cosmetic, bounded extraction with a 64-token budget. DeepSeek's low reasoning mode can spend that whole budget before emitting any title text, so OpenRouter title requests set reasoning effort to none.
 
 Code: `backend/services/chat_title_service.py::stream_title`
-
-## Traces carry uploaded-file metadata, not contents
-
-Provider-request traces record only uploaded-file metadata. Audits read file contents from PwC's private store by id, so file contents never go to the tracing backend.
-
-Code: `backend/services/chat_tracing_service.py::start_provider_request_trace`
 
 ## Unreported dictation sessions expire after max length plus grace
 

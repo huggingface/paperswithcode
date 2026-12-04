@@ -10,7 +10,7 @@ the file belongs to the capability's chat session:
 * in earlier history it becomes a short text reference, so a file is sent
   natively only on the turn that needs it.
 
-Only ids and metadata reach traces; file bytes never pass through the gateway.
+File bytes never pass through the gateway.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from __future__ import annotations
 import html
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException
@@ -72,7 +72,6 @@ def refuse_placeholders(payload: object) -> None:
 @dataclass(slots=True)
 class AttachedFiles:
     input_tokens: int = 0
-    trace: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _placeholder_id(text: object) -> uuid.UUID | None:
@@ -219,17 +218,6 @@ def attach_user_files(
             return [_reference(row)]
         sent.add(row.id)
         attached.input_tokens += row.token_estimate
-        attached.trace.append(
-            {
-                "id": str(row.id),
-                "media_type": row.media_type,
-                "size_bytes": row.size_bytes,
-                "page_count": row.page_count,
-                "pdf_detail": row.pdf_detail,
-                "sha256": row.sha256,
-                "token_estimate": row.token_estimate,
-            }
-        )
         return [_notice(row), _native(row)]
 
     for index, (item, parts) in enumerate(zip(items, parts_by_item)):
