@@ -69,9 +69,6 @@ class FakeDB:
     def close(self) -> None:
         self.events.append(("close",))
 
-    def scalar(self, _query) -> None:
-        return None
-
 
 class FakeRequest:
     def __init__(self, events: Events, payload: bytes) -> None:
@@ -82,17 +79,6 @@ class FakeRequest:
     async def body(self) -> bytes:
         self.events.append(("request_body",))
         return self.payload
-
-
-class FakeTrace:
-    def __init__(self, events: Events) -> None:
-        self.events = events
-
-    def first_byte(self, elapsed_ms: int) -> None:
-        self.events.append(("trace_first_byte",))
-
-    def finish(self, **fields) -> None:
-        self.events.append(("trace_finish", fields))
 
 
 @pytest.fixture
@@ -167,10 +153,6 @@ def harness(monkeypatch):
 
         return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handle), **kwargs)
 
-    def start_trace(**fields):
-        events.append(("trace_start", fields))
-        return FakeTrace(events)
-
     def record_timing(_settings, _turn_id, *, phase=None, elapsed_ms=None, **kw):
         events.append(("timing", phase or "received"))
 
@@ -183,7 +165,6 @@ def harness(monkeypatch):
         lifecycle, "db_manager", SimpleNamespace(session_local=session_local)
     )
     monkeypatch.setattr(lifecycle.httpx, "AsyncClient", client_factory)
-    monkeypatch.setattr(lifecycle, "start_provider_request_trace", start_trace)
     monkeypatch.setattr(lifecycle, "record_gateway_timing", record_timing)
     monkeypatch.setattr(
         lifecycle,
@@ -233,7 +214,7 @@ def _first(events: Events, name: str):
     return next(event for event in events if event[0] == name)
 
 
-def test_responses_success_meters_reserves_streams_settles_and_traces(harness):
+def test_responses_success_meters_reserves_streams_and_settles(harness):
     status, body = _drain(harness)
 
     assert status == 200
@@ -253,21 +234,12 @@ def test_responses_success_meters_reserves_streams_settles_and_traces(harness):
     assert str(send.url) == "https://api.openai.com/v1/responses"
     assert send.headers["authorization"] == "Bearer test-openai-key"
     assert send.headers["accept"] == "text/event-stream"
-    trace = _first(harness.events, "trace_start")[1]
-    assert trace["accounting_call_id"] == str(reserve["call_id"])
-    assert trace["reserved_microusd"] == 1234
-    assert trace["routing_policy"] == "direct"
-    assert trace["offered_tool_names"] == ["search"]
     _, call_id, usage, fields = _first(harness.events, "settle")
     assert call_id == reserve["call_id"]
     assert usage.outcome == "completed"
     assert fields["provider_request_id"] == "req_1"
     assert fields["error_code"] is None
     assert fields["ttft_ms"] is not None
-    finish = _first(harness.events, "trace_finish")[1]
-    assert finish["error_code"] is None
-    assert finish["status_code"] == 200
-    assert finish["usage"].cost_microusd == 42
     assert "provider_error" not in names
 
 
@@ -306,9 +278,6 @@ def test_responses_provider_rejection_settles_failed_usage_without_streaming(har
     assert usage.cost_microusd == 0
     assert fields["provider_request_id"] == "req_rejected"
     assert fields["error_code"] == "openai_rate_limited"
-    finish = _first(harness.events, "trace_finish")[1]
-    assert finish["status_code"] == 429
-    assert finish["tool_call_returned"] is False
 
 
 def test_responses_transport_failure_marks_cost_unknown_not_settled(harness):
@@ -332,9 +301,6 @@ def test_responses_transport_failure_marks_cost_unknown_not_settled(harness):
     assert fields == {"error_code": "openai_unavailable"}
     assert names.index("mark_dispatched") < names.index("mark_cost_unknown")
     assert ("provider_error", "openai_unavailable") in harness.events
-    finish = _first(harness.events, "trace_finish")[1]
-    assert finish["status_code"] is None
-    assert finish["error_code"] == "openai_unavailable"
 
 
 def test_responses_cancellation_settles_the_partial_stream_as_cancelled(harness):
@@ -356,18 +322,15 @@ def test_responses_cancellation_settles_the_partial_stream_as_cancelled(harness)
     _, _, usage, fields = _first(harness.events, "settle")
     assert usage.outcome is None
     assert fields["error_code"] == "openai_stream_cancelled"
-    finish = _first(harness.events, "trace_finish")[1]
-    assert finish["error_code"] == "openai_stream_cancelled"
 
 
-def test_responses_settlement_failure_still_finishes_the_trace(harness, caplog):
+def test_responses_settlement_failure_still_completes_the_stream(harness, caplog):
     harness.settle_error = RuntimeError("database unavailable")
 
-    status, _ = _drain(harness)
+    status, body = _drain(harness)
 
     assert status == 200
-    finish = _first(harness.events, "trace_finish")[1]
-    assert finish["usage"].outcome == "completed"
+    assert body == COMPLETED_STREAM
     assert "openai stream settlement failed" in caplog.text
 
 
@@ -545,10 +508,6 @@ def messages_harness(monkeypatch):
     async def allow_budget(_settings) -> None:
         events.append(("budget_check",))
 
-    def start_trace(**fields):
-        events.append(("trace_start", fields))
-        return FakeTrace(events)
-
     from backend.services.chat_provider_gateway import anthropic_messages
 
     monkeypatch.setattr(gateway, "_scope", lambda *_args, **_kwargs: row)
@@ -566,7 +525,6 @@ def messages_harness(monkeypatch):
         lambda *_args: SimpleNamespace(token="hf-user-token", bill_to="acme"),
     )
     monkeypatch.setattr(lifecycle.httpx, "AsyncClient", client_factory)
-    monkeypatch.setattr(lifecycle, "start_provider_request_trace", start_trace)
     monkeypatch.setattr(
         lifecycle,
         "record_gateway_timing",
@@ -692,12 +650,6 @@ def test_messages_relays_every_provider_mode_through_the_lifecycle(
         assert _first(state.events, "reserve")[1] == call_id
         assert names.index("budget_check") < names.index("reserve")
         assert names.index("mark_dispatched") < names.index("send")
-    trace = _first(state.events, "trace_start")[1]
-    assert trace["provider_mode"] == provider_mode
-    assert "accounting_call_id" not in trace
-    finish = _first(state.events, "trace_finish")[1]
-    assert finish["error_code"] is None
-    assert finish["tool_call_returned"] is stream
     assert names.index("close") < names.index("client") < names.index("send")
 
 
@@ -723,8 +675,6 @@ def test_messages_byok_auth_failure_invalidates_the_credential_and_relays(
     assert body == state.content
     assert ("byok_invalidated", "owner-1") in state.events
     assert ("provider_error", "openrouter_byok_credential_invalid") in state.events
-    finish = _first(state.events, "trace_finish")[1]
-    assert finish["error_code"] == "provider_http_401"
 
 
 @pytest.mark.parametrize(
@@ -764,8 +714,6 @@ def test_messages_funded_transport_failure_marks_cost_unknown(messages_harness):
     assert names.index("mark_dispatched") < names.index("mark_cost_unknown")
     assert "settle" not in names
     assert "provider_error" not in names
-    finish = _first(state.events, "trace_finish")[1]
-    assert finish["error_code"] == "provider_transport_error"
 
 
 def test_messages_funded_budget_outage_rejects_before_reservation(
@@ -820,7 +768,6 @@ def test_both_protocols_share_latency_phases_and_session_release(any_protocol):
     ]
     assert names.index("timing") < names.index("request_body")
     assert names.index("meter") < names.index("close") < names.index("send")
-    assert names.count("trace_finish") == 1
 
 
 def test_both_protocols_settle_a_cancelled_stream_exactly_once(any_protocol):
@@ -849,10 +796,9 @@ def test_both_protocols_settle_a_cancelled_stream_exactly_once(any_protocol):
     asyncio.run(cancel_after_first_chunk())
 
     assert state.events.names().count("settle") == 1
-    assert state.events.names().count("trace_finish") == 1
 
 
-def test_funded_messages_settlement_failure_still_finishes_the_trace(
+def test_funded_messages_settlement_failure_still_completes_the_stream(
     messages_harness, monkeypatch, caplog
 ):
     def broken_settle(*_args, **_kwargs):
@@ -863,8 +809,6 @@ def test_funded_messages_settlement_failure_still_finishes_the_trace(
     response, _ = _call_messages(messages_harness, stream=True)
 
     assert response.status_code == 200
-    finish = _first(messages_harness.events, "trace_finish")[1]
-    assert finish["error_code"] is None
     assert "openrouter stream settlement failed" in caplog.text
 
 

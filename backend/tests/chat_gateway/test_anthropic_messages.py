@@ -23,9 +23,6 @@ from backend.services.chat_provider_gateway.anthropic_messages import (
     user_provider_credential as _user_provider_credential,
     user_provider_token as _user_provider_token,
 )
-from backend.services.chat_provider_gateway.lifecycle import (
-    offered_tool_inventory as _offered_tool_inventory,
-)
 from backend.config import Settings
 from backend.services.chat_spend.hf_inference_billing import (
     HfInferenceCredential,
@@ -219,35 +216,7 @@ def test_initial_payload_optimization_removes_one_exact_candidate_at_a_time(
     assert len(payload["tools"]) == tool_count
 
 
-@pytest.mark.parametrize("provider_mode", ["huggingface", "openrouter_funded"])
-def test_gateway_inventory_offers_excalidraw_tools_without_capturing_schemas(
-    provider_mode,
-):
-    del provider_mode
-    payload = {
-        "tools": [
-            {
-                "name": "create_view",
-                "description": "secret diagram schema",
-                "input_schema": {"secret": True},
-            },
-            {"name": "read", "input_schema": {}},
-            {"name": "read_me", "input_schema": {"html": "<iframe>"}},
-            {"name": "search_web", "input_schema": {}},
-        ]
-    }
-
-    inventory = _offered_tool_inventory(payload)
-
-    assert inventory["offered_tool_names"] == [
-        "create_view",
-        "read",
-        "read_me",
-        "search_web",
-    ]
-    assert inventory["offered_tool_count"] == 4
-    assert "secret" not in str(inventory)
-    assert "iframe" not in str(inventory)
+def test_deepseek_payload_keeps_distinct_excalidraw_tools():
     unique = _optimize_initial_deepseek_payload(
         {
             "tools": [

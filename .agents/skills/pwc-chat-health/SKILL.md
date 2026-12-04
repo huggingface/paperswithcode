@@ -12,7 +12,7 @@ Audit production chat as an independent verifier. The alert monitor and syntheti
 ## Read before auditing
 
 1. Read the repository `AGENTS.md` and `docs/database.md`.
-2. Read the chat reliability section of `docs/autonomous-operations.md` and `docs/chat-trackio.md`.
+2. Read the chat reliability section of `docs/autonomous-operations.md`.
 3. Find the previous audit (memory notes named `chat-health-audit-*`, or the user's last report) and list what it asked the next audit to re-check. Verifying an earlier fix in traffic is part of the job.
 
 The live chat prompt and tool wrappers come from the deployed release, not this checkout. Read `backend/chat_sandbox_worker/pi_worker/src/` from the active release or `origin/main` when a finding depends on them.
@@ -24,7 +24,7 @@ This skill is read-only and must not expose user content.
 - Use bounded `SELECT`s in a read-only transaction only. Never update rows, reset circuits, change env files, restart units, or deploy, even when the fix is obvious. Propose it.
 - Report aggregates, error codes, tool names, and catalog lookup terms. Do not quote user prompts or answers, usernames, HF user IDs, session IDs in public places, or author names. A paraphrase of the request type ("thesis chapter draft in Chinese") is fine.
 - Write any turn dumps to the session scratchpad, never into the repository, and do not upload them.
-- Do not open Trackio trace content unless the user names an incident; aggregates do not need it.
+- Do not open historical Langfuse trace content unless the user names an incident; aggregates do not need it.
 
 ## Evidence planes
 
@@ -37,7 +37,7 @@ Classify each plane as `healthy`, `degraded`, `unhealthy`, or `unverified`:
 | Tools and grounding | Do tool calls succeed, and do answers use tools when they should? Which misses are catalog gaps vs routing bugs? |
 | Answer quality | In a sample of real turns, are answers grounded, current, linked correctly, and not falsely refused? |
 | Capacity and budgets | Were turns turned away (nginx 429), and are the web-search, OpenAI, and per-user budgets healthy? |
-| Telemetry | Are feedback, Trackio export, the alert monitor, and the synthetic probe working? |
+| Telemetry | Are feedback rows, the alert monitor, and the synthetic probe working? |
 
 Never turn missing evidence into green.
 
@@ -80,8 +80,8 @@ sudo awk '$9 == 429 && $7 ~ /^\/api\/v1\/chat/' /var/log/nginx/paperswithcode_ac
 # Monitors.
 systemctl list-timers --all --no-pager | grep -E 'chat-alert-monitor|chat-synthetic-probe'
 journalctl -u pwc-cron-run-chat-synthetic-probe.service --since '-24h' --no-pager | tail -n 40
-# Trackio export and runtime warnings (content-free).
-journalctl -u 'paperswithcode-production-backend@*' --since '-24h' --no-pager | grep -ciE 'trackio.*(dropped|failed)'
+# Runtime warnings (content-free).
+journalctl -u 'paperswithcode-production-backend@*' --since '-24h' --no-pager | grep -ciE 'chat .*failed'
 ```
 
 Rotate into `paperswithcode_access.log.1` and `*.gz` (with `zcat`) when the window is longer than the current file. The backend journal is dominated by access-log lines and may reach back only a few hours; check its first timestamp (`journalctl -u 'paperswithcode-production-backend@*' -o short-iso | head -1`) and mark older journal evidence unverified.

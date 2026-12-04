@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import uuid
 from types import SimpleNamespace
 
@@ -18,7 +17,6 @@ from backend.models.database import (
     ChatMessageRecord,
     ChatSession,
 )
-from backend.services import chat_trackio_service as trackio
 from backend.services import chat_feedback_service as feedback
 
 
@@ -65,7 +63,6 @@ def _conversation(db: Session, owner_id: str = "owner-1") -> ChatMessageRecord:
             role="user",
             content="Question",
             status="complete",
-            langfuse_trace_id="a" * 32,
         )
     )
     assistant = ChatMessageRecord(
@@ -82,20 +79,8 @@ def _conversation(db: Session, owner_id: str = "owner-1") -> ChatMessageRecord:
     return assistant
 
 
-class _Client:
-    def __init__(self) -> None:
-        self.scores: list[dict] = []
-
-    def create_score(self, **score) -> None:
-        self.scores.append(score)
-
-
-def test_feedback_scores_owned_completed_assistant_trace(monkeypatch, db):
+def test_feedback_stores_owned_completed_assistant_rating(db):
     assistant = _conversation(db)
-    client = _Client()
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: client
-    )
 
     found = feedback.ChatFeedbackService(
         db, SimpleNamespace(environment="staging")
@@ -106,19 +91,11 @@ def test_feedback_scores_owned_completed_assistant_trace(monkeypatch, db):
         comment="  The answer is too long.  ",
     )
 
+    row = db.get(ChatFeedback, assistant.id)
     assert found is True
-    assert client.scores == [
-        {
-            "trace_id": "a" * 32,
-            "score_id": client.scores[0]["score_id"],
-            "name": "user-thumbs",
-            "value": 0.0,
-            "data_type": "BOOLEAN",
-            "comment": "The answer is too long.",
-            "metadata": {"assistant_message_id": str(assistant.id)},
-        }
-    ]
-    assert len(client.scores[0]["score_id"]) == 32
+    assert (row.value, row.comment) == (False, "The answer is too long.")
+    assert (row.turn_id, row.session_id) == (assistant.turn_id, assistant.session_id)
+    assert row.trace_id is None and row.exported_to is None
 
 
 def test_feedback_request_limits_optional_comment():
@@ -129,12 +106,8 @@ def test_feedback_request_limits_optional_comment():
         ChatFeedbackRequest(value=0)
 
 
-def test_feedback_does_not_expose_another_users_message(monkeypatch, db):
+def test_feedback_does_not_expose_another_users_message(db):
     assistant = _conversation(db, owner_id="owner-2")
-    client = _Client()
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: client
-    )
 
     found = feedback.ChatFeedbackService(
         db, SimpleNamespace(environment="staging")
@@ -145,45 +118,11 @@ def test_feedback_does_not_expose_another_users_message(monkeypatch, db):
     )
 
     assert found is False
-    assert client.scores == []
+    assert db.query(ChatFeedback).count() == 0
 
 
-def test_feedback_is_stored_even_without_trace_correlation(monkeypatch, db):
+def test_feedback_upserts_the_latest_rating(db):
     assistant = _conversation(db)
-    user = next(
-        row
-        for row in db.query(ChatMessageRecord).all()
-        if row.role == "user" and row.turn_id == assistant.turn_id
-    )
-    user.langfuse_trace_id = None
-    db.flush()
-    client = _Client()
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: client
-    )
-
-    found = feedback.ChatFeedbackService(
-        db, SimpleNamespace(environment="staging")
-    ).submit(owner_id="owner-1", assistant_message_id=assistant.id, value=True)
-
-    row = db.get(ChatFeedback, assistant.id)
-    assert found is True
-    assert row.value is True and row.trace_id is None
-    assert row.exported_to is None and client.scores == []
-
-
-def test_feedback_upserts_the_latest_rating_and_survives_export_failure(
-    monkeypatch, db
-):
-    assistant = _conversation(db)
-
-    class FailingClient:
-        def create_score(self, **_score):
-            raise RuntimeError("trace store down")
-
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: FailingClient()
-    )
     service = feedback.ChatFeedbackService(db, SimpleNamespace(environment="staging"))
 
     assert service.submit(
@@ -198,42 +137,10 @@ def test_feedback_upserts_the_latest_rating_and_survives_export_failure(
 
     rows = db.query(ChatFeedback).all()
     assert len(rows) == 1
-    assert (rows[0].value, rows[0].comment, rows[0].exported_to) == (
-        False,
-        "Changed my mind",
-        None,
-    )
-    assert rows[0].trace_id == "a" * 32
+    assert (rows[0].value, rows[0].comment) == (False, "Changed my mind")
 
 
-def test_feedback_mirrors_to_trackio_as_a_metric(monkeypatch, db):
-    assistant = _conversation(db)
-    with monkeypatch.context() as setup:
-        setup.setattr(trackio.threading.Thread, "start", lambda self: None)
-        setup.setattr(trackio.atexit, "register", lambda *args: None)
-        client = trackio.TrackioClient(
-            "https://test.hf.space", "secret-token", "pwc-chat", "staging", "rel"
-        )
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: client
-    )
-
-    found = feedback.ChatFeedbackService(
-        db, SimpleNamespace(environment="staging")
-    ).submit(owner_id="owner-1", assistant_message_id=assistant.id, value=True)
-
-    assert found is True
-    entry = json.loads(client.pending.get_nowait())
-    assert entry["run"].startswith("staging-feedback-")
-    assert entry["metrics"] == {"feedback/thumbs_up": 1.0}
-    assert len(entry["log_id"]) == 32
-    assert db.get(ChatFeedback, assistant.id).exported_to == "trackio"
-
-
-def test_feedback_listing_counts_and_filters_ratings(monkeypatch, db):
-    monkeypatch.setattr(
-        feedback, "configured_trace_export_client", lambda _settings: None
-    )
+def test_feedback_listing_counts_and_filters_ratings(db):
     service = feedback.ChatFeedbackService(db, SimpleNamespace(environment="staging"))
     liked = _conversation(db)
     disliked = _conversation(db)

@@ -721,33 +721,33 @@ def test_runtime_alerts_cool_down_while_ongoing_and_recover_once():
     active: dict = {}
 
     alerts, recovered = runtime_alert_decisions(
-        active, {"trackio_export_failure": 5, "turn_cleanup_failure": 1}, now
+        active, {"langfuse_client_failure": 5, "turn_cleanup_failure": 1}, now
     )
     assert alerts == {
         "critical": {"turn_cleanup_failure": 1},
-        "warning": {"trackio_export_failure": 5},
+        "warning": {"langfuse_client_failure": 5},
     }
     assert recovered == []
 
     for minute in range(1, 60):
         alerts, recovered = runtime_alert_decisions(
             active,
-            {"trackio_export_failure": 10},
+            {"langfuse_client_failure": 10},
             now + timedelta(minutes=minute),
         )
         assert alerts == {"critical": {}, "warning": {}}
         assert recovered == []
-    assert set(active) == {"trackio_export_failure"}
+    assert set(active) == {"langfuse_client_failure"}
 
     reminder_at = now + timedelta(hours=6)
     alerts, _ = runtime_alert_decisions(
-        active, {"trackio_export_failure": 10}, reminder_at - timedelta(minutes=1)
+        active, {"langfuse_client_failure": 10}, reminder_at - timedelta(minutes=1)
     )
     assert alerts["warning"] == {}
     alerts, _ = runtime_alert_decisions(
-        active, {"trackio_export_failure": 10}, reminder_at
+        active, {"langfuse_client_failure": 10}, reminder_at
     )
-    assert alerts["warning"]["trackio_export_failure"] > 10
+    assert alerts["warning"]["langfuse_client_failure"] > 10
 
     alerts, recovered = runtime_alert_decisions(
         active, {}, reminder_at + timedelta(minutes=29)
@@ -757,13 +757,13 @@ def test_runtime_alerts_cool_down_while_ongoing_and_recover_once():
         active, {}, reminder_at + timedelta(minutes=30)
     )
     assert alerts == {"critical": {}, "warning": {}}
-    assert recovered == ["trackio_export_failure"]
+    assert recovered == ["langfuse_client_failure"]
     assert active == {}
 
 
 def test_monitor_sends_one_telemetry_warning_per_ongoing_failure(monkeypatch):
     now = datetime(2026, 10, 17, 13, tzinfo=UTC)
-    journal = ["chat Trackio export failed after 3 attempts last_error=HTTP 500"] * 5
+    journal = ["chat Langfuse client initialization failed"] * 5
     monkeypatch.setattr(
         monitor, "read_journal", lambda _cursor, _now: (journal, "cursor", False)
     )
@@ -787,13 +787,13 @@ def test_monitor_sends_one_telemetry_warning_per_ongoing_failure(monkeypatch):
     assert [(event["signal"], event["severity"]) for event in events] == [
         ("chat_telemetry_degraded", "warning")
     ]
-    assert events[0]["classifications"] == {"trackio_export_failure": 5}
+    assert events[0]["classifications"] == {"langfuse_client_failure": 5}
     for minute in range(1, 30):
         events, _ = monitor.collect_events(
             state, settings, now + timedelta(minutes=minute)
         )
         assert events == []
-        assert state["operational_counts"] == {"trackio_export_failure": 5}
+        assert state["operational_counts"] == {"langfuse_client_failure": 5}
 
     journal = []
     events, _ = monitor.collect_events(state, settings, now + timedelta(minutes=59))
@@ -818,6 +818,25 @@ def test_state_rejects_unknown_runtime_classifications(tmp_path):
 
     with pytest.raises(TypeError, match="invalid runtime state"):
         monitor.load_state(path)
+
+
+def test_state_drops_retired_trackio_runtime_alerts(tmp_path):
+    path = tmp_path / "state.json"
+    state = monitor.empty_state()
+    stamp = datetime(2026, 10, 17, tzinfo=UTC).isoformat()
+    entry = {
+        "last_seen": stamp,
+        "last_alerted": stamp,
+        "suppressed": 0,
+        "repeated": False,
+    }
+    state["runtime_active"] = {
+        "trackio_export_failure": entry,
+        "turn_cleanup_failure": entry,
+    }
+    path.write_text(json.dumps(state), encoding="utf-8")
+
+    assert monitor.load_state(path)["runtime_active"] == {"turn_cleanup_failure": entry}
 
 
 def test_state_round_trip_is_private_and_atomic(tmp_path):

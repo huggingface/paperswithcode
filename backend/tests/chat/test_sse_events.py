@@ -28,9 +28,6 @@ from backend.services.chat_stream_service import (
 )
 
 
-from backend.services.chat_tracing_service import ChatTurnTrace
-
-
 def test_sse_serialization_preserves_unicode_and_newlines():
     frame = sse_event("answer_delta", text="héllo\nworld")
     assert frame.startswith(b"data: ")
@@ -314,21 +311,6 @@ def test_poster_sanitized_arguments_are_the_only_persisted_tool_projection():
     assert "private paper text" not in persisted
     assert "<inline content redacted>" in persisted
     assert "/workspace/output/poster.html" in persisted
-
-    captured: dict = {}
-
-    class Root:
-        def start_observation(self, **kwargs):
-            captured.update(kwargs)
-            return SimpleNamespace()
-
-    trace = object.__new__(ChatTurnTrace)
-    trace.tools = {}
-    trace.root = Root()
-    trace.start_tool(final)
-    traced = json.dumps(captured)
-    assert "private paper text" not in traced
-    assert "<inline content redacted>" in traced
 
 
 def test_complete_turn_persists_authoritative_streamed_tool_snapshot(monkeypatch):

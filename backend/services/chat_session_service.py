@@ -741,20 +741,6 @@ class ChatSessionService:
                     return history
         return history
 
-    def record_langfuse_trace_id(
-        self, owner: ChatOwner, admission: TurnAdmission, trace_id: str
-    ) -> None:
-        if not trace_id:
-            return
-        session = self._owned(owner, admission.session_id, lock=True)
-        message = self.db.get(ChatMessageRecord, admission.user_message_id)
-        if (
-            message
-            and message.session_id == session.id
-            and message.turn_id == admission.turn_id
-        ):
-            message.langfuse_trace_id = trace_id
-
     def _validate_model(self, model: str | None) -> tuple[str, str]:
         selected = registry.canonical_model_id(
             self.settings, model or self.settings.chat_model_choices[0]["id"]

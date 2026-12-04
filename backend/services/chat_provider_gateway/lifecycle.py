@@ -38,7 +38,6 @@ from backend.chat_sandbox_worker.contract import PROVIDER_OUTPUT_TOKEN_LIMIT
 from backend.config import Settings
 from backend.database.connection import db_manager
 from backend.models.database import (
-    ChatMessageRecord,
     ChatQualificationScope,
     ChatTurnCapability,
     ChatTurnLatency,
@@ -51,7 +50,6 @@ from backend.services.chat_latency_service import ChatLatencyService
 from backend.services.chat_spend.openai_budget import (
     MAX_REQUEST_BYTES as MAX_OPENAI_REQUEST_BYTES,
 )
-from backend.services.chat_tracing_service import start_provider_request_trace
 from backend.services.durable_external_qualification_contract import (
     DURABLE_QUALIFICATION_PROVIDER_REQUESTS_PER_TURN,
 )
@@ -160,23 +158,6 @@ def provider_turn_limits(
     return MAX_PROVIDER_REQUESTS, MAX_PROVIDER_TURN_TOKENS
 
 
-def offered_tool_inventory(payload: dict[str, Any]) -> dict[str, Any]:
-    tools = payload.get("tools")
-    if not isinstance(tools, list):
-        names: list[str] = []
-    else:
-        names = sorted(
-            str(tool["name"])
-            for tool in tools
-            if isinstance(tool, dict) and isinstance(tool.get("name"), str)
-        )
-    return {
-        "offered_tool_count": len(names),
-        "offered_tool_names": names,
-        "offered_tool_digest": hashlib.sha256(",".join(names).encode()).hexdigest(),
-    }
-
-
 def _elapsed_ms(started: float) -> int:
     return round((time.perf_counter() - started) * 1000)
 
@@ -251,8 +232,6 @@ class ProviderLedger(Protocol):
 
     def mark_dispatched(self, db: Session) -> None: ...
 
-    def trace_accounting(self) -> dict[str, Any]: ...
-
     def mark_unknown(self, db: Session, error_code: str) -> None:
         """Bytes may have reached the provider, but no response arrived."""
 
@@ -277,7 +256,7 @@ class ProviderLedger(Protocol):
         ttft_ms: int | None,
         error_code: str | None,
     ) -> Any:
-        """Settle the call and return the usage to record on its trace."""
+        """Settle the call and return its usage."""
 
     def revoke_credential(self, db: Session) -> None: ...
 
@@ -303,7 +282,6 @@ class PreparedProviderCall:
     url: str
     credential: str
     ledger: ProviderLedger
-    trace_fields: dict[str, Any]
     bill_to: str | None = None
     stream: bool = True
 
@@ -388,23 +366,11 @@ class ProviderCallLifecycle:
         call = protocol.prepare(
             parsed, row, self.db, lambda: self.owner(row), turn_id=turn_id
         )
-        call_sequence, trace_id = self._meter(row, turn_id, call)
+        call_sequence = self._meter(row, call)
         ledger = call.ledger
         await self._reserve(call, turn_id, call_sequence)
         ledger.mark_dispatched(self.db)
         self.db.commit()
-        inventory = offered_tool_inventory(call.payload)
-        provider_trace = start_provider_request_trace(
-            settings=settings,
-            trace_id=trace_id,
-            turn_id=str(turn_id),
-            call_sequence=call_sequence,
-            **call.trace_fields,
-            **ledger.trace_accounting(),
-            offered_tool_count=inventory["offered_tool_count"],
-            offered_tool_names=inventory["offered_tool_names"],
-            offered_tool_digest=inventory["offered_tool_digest"],
-        )
         self.db.close()
         client = httpx.AsyncClient(timeout=180, follow_redirects=False)
         try:
@@ -423,12 +389,6 @@ class ProviderCallLifecycle:
             self._account(ledger, lambda db: ledger.mark_unknown(db, failure.code))
             if failure.record:
                 record_provider_error(call.capability_id, failure.code)
-            provider_trace.finish(
-                usage=protocol.usage_extractor().result(),
-                status_code=None,
-                error_code=failure.code,
-                tool_call_returned=False,
-            )
             raise failure.error from None
         record_gateway_timing(
             settings,
@@ -454,12 +414,6 @@ class ProviderCallLifecycle:
                     latency_ms=_elapsed_ms(self.started),
                 ),
             )
-            provider_trace.finish(
-                usage=failure.usage,
-                status_code=upstream.status_code,
-                error_code=failure.code,
-                tool_call_returned=False,
-            )
             raise failure.error
 
         usage = protocol.usage_extractor()
@@ -468,19 +422,13 @@ class ProviderCallLifecycle:
             error_code = protocol.stream_error_code(
                 usage, upstream.status_code, cancelled=cancelled
             )
-            trace_usage = self._settle(
+            self._settle(
                 ledger,
                 usage,
                 phase=phase,
                 provider_request_id=request_id,
                 ttft_ms=ttft_ms,
                 error_code=error_code,
-            )
-            provider_trace.finish(
-                usage=trace_usage,
-                status_code=upstream.status_code,
-                error_code=error_code,
-                tool_call_returned=usage.saw_tool_call,
             )
             logger.info(
                 "chat provider stream complete call_class=research turn=%s "
@@ -498,7 +446,6 @@ class ProviderCallLifecycle:
             )
 
         def first_token(elapsed_ms: int) -> None:
-            provider_trace.first_byte(elapsed_ms)
             self._account(ledger, lambda db: ledger.record_ttft(db, elapsed_ms))
 
         headers = protocol.response_headers(upstream)
@@ -538,12 +485,7 @@ class ProviderCallLifecycle:
             chunks(), status_code=upstream.status_code, headers=headers
         )
 
-    def _meter(
-        self,
-        row: ChatTurnCapability,
-        turn_id: uuid.UUID,
-        call: PreparedProviderCall,
-    ) -> tuple[int, str | None]:
+    def _meter(self, row: ChatTurnCapability, call: PreparedProviderCall) -> int:
         db = self.db
         try:
             maximum_requests, maximum_turn_tokens = provider_turn_limits(
@@ -556,26 +498,13 @@ class ProviderCallLifecycle:
                 maximum_tokens=maximum_turn_tokens,
             )
             call_sequence = row.provider_requests
-            trace_id = (
-                db.scalar(
-                    select(ChatMessageRecord.langfuse_trace_id)
-                    .where(
-                        ChatMessageRecord.turn_id == turn_id,
-                        ChatMessageRecord.role == "user",
-                    )
-                    .order_by(ChatMessageRecord.sequence.desc())
-                    .limit(1)
-                )
-                if hasattr(db, "scalar")
-                else None
-            )
             db.commit()
         except CapabilityError:
             db.rollback()
             raise HTTPException(
                 status_code=429, detail="Model execution limit reached"
             ) from None
-        return call_sequence, trace_id
+        return call_sequence
 
     async def _reserve(
         self,

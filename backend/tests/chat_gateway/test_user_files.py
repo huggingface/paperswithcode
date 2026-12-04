@@ -109,17 +109,6 @@ def test_latest_user_message_gets_native_file_with_untrusted_notice(db):
         "detail": "high",
     }
     assert attached.input_tokens == 5_000
-    assert attached.trace == [
-        {
-            "id": str(pdf.id),
-            "media_type": "application/pdf",
-            "size_bytes": 1234,
-            "page_count": 12,
-            "pdf_detail": "high",
-            "sha256": "a" * 64,
-            "token_estimate": 5_000,
-        }
-    ]
 
 
 def test_earlier_turns_keep_only_a_text_reference(db):
@@ -274,7 +263,6 @@ def test_responses_prepare_swaps_files_and_reserves_their_tokens(db):
 
     assert pdf.openai_file_id.encode() in call.raw
     assert call.ledger.file_input_tokens == 5_000
-    assert call.trace_fields["user_files"][0]["id"] == str(pdf.id)
     assert call.payload["store"] is False
 
 
@@ -283,7 +271,6 @@ def test_responses_prepare_leaves_placeholders_while_disabled(db):
 
     assert pdf.openai_file_id.encode() not in call.raw
     assert call.ledger.file_input_tokens == 0
-    assert "user_files" not in call.trace_fields
 
 
 @pytest.mark.parametrize("bad_id", ["-" * 36, "a" * 36, "0" * 32 + "----"])

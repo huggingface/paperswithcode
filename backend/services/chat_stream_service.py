@@ -74,11 +74,6 @@ from backend.services.chat_title_service import (
     normalize_title,
     stream_title,
 )
-from backend.services.chat_tracing_service import (
-    ChatTurnTrace,
-    NullChatTurnTrace,
-    trace_chat_turn,
-)
 from backend.services.chat_transcript_recovery import reconcile_spooled_session
 from backend.services.chat_turn_cancel_control import CancelControlResult
 from backend.services.chat_durable_lifecycle_observer import (
@@ -1162,28 +1157,6 @@ def _start_local_turn(settings: Settings, admission: TurnAdmission) -> None:
             raise
 
 
-def _persist_trace_id(
-    owner: ChatOwner,
-    settings: Settings,
-    admission: TurnAdmission,
-    trace_id: str,
-) -> None:
-    if not trace_id:
-        return
-    try:
-        with db_manager.session_local() as db:
-            ChatSessionService(db, settings).record_langfuse_trace_id(
-                owner, admission, trace_id
-            )
-            db.commit()
-    except Exception:
-        logger.warning(
-            "chat Langfuse trace correlation persistence failed session_id=%s",
-            admission.session_id,
-            exc_info=True,
-        )
-
-
 async def _prepare_replacement(
     owner: ChatOwner,
     settings: Settings,
@@ -1320,7 +1293,6 @@ async def _title_events(
     token: uuid.UUID,
     prompt: str,
     queue: asyncio.Queue,
-    trace: ChatTurnTrace | NullChatTurnTrace,
 ) -> None:
     started = time.perf_counter()
     await queue.put({"type": "session_title_start"})
@@ -1416,7 +1388,6 @@ async def _title_events(
         )
     if final:
         await queue.put({"type": "session_title_done", "title": final})
-    trace.finish_title(final or title, fallback=fallback)
     logger.info(
         "chat provider call complete call_class=title_generation session=%s "
         "duration_ms=%.1f outcome=%s",
@@ -1473,7 +1444,6 @@ class ChatStreamOrchestrator:
         self.store = PostgresSDKSessionStore()
         self.research_task: asyncio.Task | None = None
         self.title_task: asyncio.Task | None = None
-        self.trace_id_persistence_task: asyncio.Task[None] | None = None
         self.sdk_session_persistence_task: asyncio.Task[None] | None = None
         self.lease_heartbeat_task: asyncio.Task | None = None
         self.lease_heartbeat_error: Exception | None = None
@@ -1485,7 +1455,6 @@ class ChatStreamOrchestrator:
         self.first_application_delta_recorded = False
         self.pending_latency_phases: list[_LatencyPhase] = []
         self.interruption_reason: str | None = None
-        self.trace: ChatTurnTrace | NullChatTurnTrace = NullChatTurnTrace()
         self.tool_timing = _ToolTimingFallback(
             enabled=getattr(admission, "agent_harness", "claude") == "pi"
         )
@@ -1571,80 +1540,35 @@ class ChatStreamOrchestrator:
         if self.title_task is not None and not self.title_task.done():
             self.title_task.cancel()
         self._transition_interruption(InterruptionReason.WORKER_CANCELLED)
-        self.trace.finish("".join(self.projection.answer_parts), "stopped")
         return ChatStreamFrame("done", {"followups": [], "finish_reason": "stopped"})
 
     async def _finalize_disconnect(self, reason: InterruptionReason) -> None:
         if self.lifecycle.terminal is not TurnTerminalState.ACTIVE:
-            self.trace.finish(
-                "".join(self.projection.answer_parts), self.terminal_label
-            )
             return
         await self._cancel_runner()
         await self._persist_interruption(
             "interrupted",
             lifecycle_event=FailureEvent(code="interrupted", interruption=reason),
         )
-        self.trace.finish(
-            "".join(self.projection.answer_parts),
-            "interrupted",
-            interruption_reason=reason.value,
-        )
 
-    def _finish_stream_exit_trace(self, reason: InterruptionReason) -> None:
+    def _record_stream_exit(self, reason: InterruptionReason) -> None:
         if self.lifecycle.terminal is TurnTerminalState.ACTIVE:
             self.interruption_reason = self.interruption_reason or reason.value
-            self.trace.finish(
-                "".join(self.projection.answer_parts),
-                "interrupted",
-                interruption_reason=self.interruption_reason,
-            )
-            return
-        self.trace.finish("".join(self.projection.answer_parts), self.terminal_label)
 
     async def events(self) -> AsyncIterator[ChatStreamFrame]:
         if self.admission.replay_assistant:
             async for frame in self._events():
                 yield frame
             return
-        with trace_chat_turn(
-            settings=self.settings,
-            request_id=self.request_id,
-            session_id=str(self.admission.session_id),
-            user_id=self.owner.hf_user_id,
-            prompt=self.prompt,
-            display_prompt=self.display_message,
-            model=self.admission.model_route,
-            execution_backend=self.admission.execution_backend,
-            is_replacement=self.admission.is_replacement,
-            reasoning_effort=getattr(self.admission, "reasoning_effort", "high"),
-        ) as trace:
-            self.trace = trace
-            try:
-                async for frame in self._events():
-                    if (
-                        frame.event == "workspace_ready"
-                        and self.trace_id_persistence_task is None
-                    ):
-                        self.trace_id_persistence_task = asyncio.create_task(
-                            asyncio.to_thread(
-                                _persist_trace_id,
-                                self.owner,
-                                self.settings,
-                                self.admission,
-                                self.trace.trace_id,
-                            )
-                        )
-                        self.trace_id_persistence_task.add_done_callback(
-                            _log_background_task_result
-                        )
-                    yield frame
-            except GeneratorExit:
-                self._finish_stream_exit_trace(InterruptionReason.STREAM_CLOSED)
-                raise
-            except asyncio.CancelledError:
-                self._finish_stream_exit_trace(InterruptionReason.STREAM_CANCELLED)
-                raise
+        try:
+            async for frame in self._events():
+                yield frame
+        except GeneratorExit:
+            self._record_stream_exit(InterruptionReason.STREAM_CLOSED)
+            raise
+        except asyncio.CancelledError:
+            self._record_stream_exit(InterruptionReason.STREAM_CANCELLED)
+            raise
 
     async def _events(self) -> AsyncIterator[ChatStreamFrame]:
         try:
@@ -1675,9 +1599,6 @@ class ChatStreamOrchestrator:
             await self._claim_durable_turn()
             replacement_ready, resume_id = await self._replacement_or_error()
             if not replacement_ready:
-                self.trace.finish(
-                    "", "error", terminal_code="replacement_prepare_failed"
-                )
                 yield ChatStreamFrame(
                     "error",
                     {
@@ -1717,22 +1638,15 @@ class ChatStreamOrchestrator:
             )
             decision = await guardrail_task
             if decision.decision == "block":
-                pre_block_events = queue.event_count
-                pre_block_bytes = queue.byte_count
-                main_completed = bool(self.research_task and self.research_task.done())
-                wasted_usage, wasted_cost = queue.speculative_usage()
                 buffered_events, buffered_bytes = await queue.discard()
                 if self.research_task and not self.research_task.done():
                     self.research_task.cancel()
-                cancellation_result = await self._cancel_runner(
-                    force=True, timeout_seconds=0.25
-                )
+                await self._cancel_runner(force=True, timeout_seconds=0.25)
                 if self.research_task:
                     done, _pending = await asyncio.wait(
                         {self.research_task}, timeout=0.25
                     )
                     if not done:
-                        cancellation_result = "producer_cancel_timeout"
                         self.research_task.add_done_callback(
                             _log_background_task_result
                         )
@@ -1740,30 +1654,15 @@ class ChatStreamOrchestrator:
                 if self.runner is not None:
                     runner = self.runner
                     self.runner = None
-                    try:
+                    with contextlib.suppress(Exception):
                         await asyncio.wait_for(
                             asyncio.shield(runner.close()), timeout=0.25
                         )
-                    except Exception:
-                        cancellation_result = "close_failed"
-                self.trace.record_guardrail(
-                    decision,
-                    buffered_events=pre_block_events,
-                    buffered_bytes=pre_block_bytes,
-                    cancellation_result=(
-                        "main_already_finished"
-                        if main_completed and cancellation_result != "close_failed"
-                        else cancellation_result
-                    ),
-                    wasted_usage=wasted_usage,
-                    wasted_cost=wasted_cost,
-                )
                 self.terminal_persistence.scope_block = (
                     REFUSAL_TEXT,
                     "scope_blocked",
                 )
                 self._transition_completion(TerminalOutcome.SCOPE_BLOCKED)
-                self.trace.finish(REFUSAL_TEXT, "scope_blocked")
                 logger.info(
                     "chat scope blocked request_id=%s provider=%s attempts=%s "
                     "buffered_events=%s buffered_bytes=%s",
@@ -1783,14 +1682,7 @@ class ChatStreamOrchestrator:
                     },
                 )
                 return
-            self.trace.record_guardrail(
-                decision,
-                buffered_events=queue.event_count,
-                buffered_bytes=queue.byte_count,
-                cancellation_result="not_required",
-            )
             if self.title_token:
-                self.trace.start_title(self.settings.chat_title_model)
                 self.title_task = asyncio.create_task(
                     _title_events(
                         self.owner,
@@ -1799,7 +1691,6 @@ class ChatStreamOrchestrator:
                         self.title_token,
                         self.display_message,
                         queue,
-                        self.trace,
                     )
                 )
             async for frame in self._consume(queue):
@@ -1822,11 +1713,6 @@ class ChatStreamOrchestrator:
                 type(exc).__name__,
             )
             self._transition_failure("persistence_error")
-            self.trace.finish(
-                "".join(self.projection.answer_parts),
-                "error",
-                terminal_code="persistence_error",
-            )
             yield ChatStreamFrame(
                 "error",
                 {
@@ -2177,11 +2063,6 @@ class ChatStreamOrchestrator:
         self.lifecycle = self.lifecycle.transition(event)
         self.terminal_persistence.mirror_failure = event
         frame = await asyncio.to_thread(self._fail_mirror, event)
-        self.trace.finish(
-            "".join(self.projection.answer_parts),
-            self.terminal_label,
-            terminal_code="transcript_mirror_error",
-        )
         if self.research_task:
             self.research_task.cancel()
         return _HandledTurnEvent(frame=frame)
@@ -2293,7 +2174,6 @@ class ChatStreamOrchestrator:
             event_value(event.provider_requests) or 0,
             token_count,
         )
-        self.trace.record_usage(self._legacy_payload(event)[1])
         return _HandledTurnEvent()
 
     def _project_event(self, event: ChatTurnEvent) -> tuple[str, dict[str, Any]] | None:
@@ -2352,10 +2232,6 @@ class ChatStreamOrchestrator:
             self._buffer_latency_phase("first_application_sse_delta", elapsed_ms)
 
         self.projection.apply(kind, payload)
-        if kind in {"tool_call", "tool_call_arguments_done"}:
-            self.trace.start_tool(payload)
-        elif kind == "tool_result":
-            self.trace.finish_tool(payload)
         return kind, payload
 
     async def _handle_projection_event(self, event: ChatTurnEvent) -> _HandledTurnEvent:
@@ -2444,11 +2320,6 @@ class ChatStreamOrchestrator:
             **{key: payload[key] for key in ("code", "message") if key in payload},
         )
         self.lifecycle = self.lifecycle.transition(typed_failure)
-        self.trace.finish(
-            "".join(self.projection.answer_parts),
-            "error",
-            terminal_code=payload.get("code") or "provider_error",
-        )
         return _HandledTurnEvent(frame=ChatStreamFrame("error", payload))
 
     async def _handle_completion_event(
@@ -2464,7 +2335,6 @@ class ChatStreamOrchestrator:
         )
         self.lifecycle = self.lifecycle.transition(completion)
         self.terminal_persistence.completion = completion
-        self.trace.finish("".join(self.projection.answer_parts), self.terminal_label)
         return _HandledTurnEvent(frame=ChatStreamFrame("done", payload))
 
     async def _consume(self, queue) -> AsyncIterator[ChatStreamFrame]:
@@ -2504,8 +2374,6 @@ class ChatStreamOrchestrator:
             if self._detached_cancel_requested:
                 yield await self._finalize_cancellation(cancel_runner=False)
                 return
-            kind, trace_payload = self._legacy_payload(typed_event)
-            self.trace.record_event(kind, trace_payload)
 
             handled = await self._dispatch_event(typed_event)
             if handled.frame is not None:
@@ -2697,7 +2565,6 @@ class ChatStreamOrchestrator:
         )
         finalized = self.projection.finalize(db, prior_citations=history)
         metrics = self.projection.citation_metrics
-        self.trace.record_citation_metrics(metrics)
         logger.info(
             "chat citation format model=%s prompt_hash=%s references=%s "
             "authored=%s repaired=%s unresolved=%s catalog=%s external=%s "
@@ -2787,9 +2654,6 @@ class ChatStreamOrchestrator:
                 await self.research_task
         if self.title_task and not self.title_task.done():
             self.title_task.add_done_callback(_log_background_task_result)
-        if self.trace_id_persistence_task is not None:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self.trace_id_persistence_task
         logger.info(
             "chat request complete request_id=%s principal=%s duration_ms=%.1f finish=%s",
             self.request_id,

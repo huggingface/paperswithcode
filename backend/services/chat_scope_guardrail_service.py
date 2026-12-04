@@ -650,21 +650,3 @@ class BoundedRawEventQueue:
             self.closed = True
             self._condition.notify_all()
             return events, size
-
-    def speculative_usage(self) -> tuple[dict[str, int], float | None]:
-        usage: dict[str, int] = {}
-        cost = 0.0
-        cost_known = False
-        for event, _size in self._events:
-            if event.get("type") != "usage":
-                continue
-            raw_usage = event.get("usage")
-            if isinstance(raw_usage, dict):
-                for key, value in raw_usage.items():
-                    if isinstance(value, int) and not isinstance(value, bool):
-                        usage[str(key)] = usage.get(str(key), 0) + value
-            raw_cost = event.get("total_cost_usd")
-            if isinstance(raw_cost, (int, float)) and raw_cost >= 0:
-                cost += float(raw_cost)
-                cost_known = True
-        return usage, cost if cost_known else None
