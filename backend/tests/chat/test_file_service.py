@@ -83,6 +83,7 @@ class FakeOpenAIFiles:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
         self.uploaded: dict[str, bytes] = {}
+        self.filenames: dict[str, str] = {}
         self.deleted: list[str] = []
 
     def upload(self, filename: str, data: bytes, media_type: str) -> str:
@@ -90,6 +91,7 @@ class FakeOpenAIFiles:
             raise httpx.ConnectError("down")
         file_id = f"file-{len(self.uploaded) + 1}"
         self.uploaded[file_id] = data
+        self.filenames[file_id] = filename
         return file_id
 
     def delete(self, file_id: str) -> None:
@@ -165,6 +167,28 @@ def test_token_estimates_cover_measured_production_p95(
 
     assert pdf_detail == detail
     assert measured_p95 <= estimate <= measured_p95 * 1.1
+
+
+@pytest.mark.parametrize(
+    ("filename", "data", "openai_name"),
+    [
+        ("analysis.ipynb", b'{"cells": [], "nbformat": 4}', "analysis.json"),
+        ("train.py", b"print('hi')\n", "train.txt"),
+        ("refs.bib", b"@article{a, title={A}}\n", "refs.txt"),
+        ("notes.md", b"# Notes\n", "notes.md"),
+        ("draft.pdf", _pdf(1), "draft.pdf"),
+    ],
+)
+def test_openai_copy_uses_a_suffix_file_inputs_accept(
+    db, settings, filename, data, openai_name
+):
+    session_id = _session(db)
+    service, _, openai = _service(db, settings)
+
+    row = service.upload(OWNER, session_id, filename=filename, data=data)
+
+    assert row.filename == filename
+    assert openai.filenames[row.openai_file_id] == openai_name
 
 
 def test_upload_refuses_non_luna_sessions(db, settings):
