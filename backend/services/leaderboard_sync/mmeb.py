@@ -43,30 +43,8 @@ LANES = {
     "v3": ("mmeb-v3", "MMEB-v3 Score", "Overall"),
 }
 
-V3_HEADERS = (
-    "Rank",
-    "Models",
-    "Size(B)",
-    "Date",
-    "Overall",
-    "Overall-V3🆕",
-    "Text-Overall",
-    "Audio-Overall",
-    "Agent-Overall",
-    "Image-Overall",
-    "Video-Overall",
-    "Visdoc-Overall",
-)
-V2_HEADERS = (
-    "Rank",
-    "Models",
-    "Size(B)",
-    "Date",
-    "Overall-V2",
-    "Image-Overall(V2)",
-    "Video-Overall",
-    "Visdoc-Overall",
-)
+LEADING_HEADERS = ("Rank", "Models", "Size(B)", "Date")
+SCORE_COLUMNS = {"v2": "V2 (78)", "v3": "V3 (190)"}
 
 _LINK_PATTERN = re.compile(r'<a\s+href="([^"]+)"[^>]*>(.*?)</a>', re.IGNORECASE)
 
@@ -147,29 +125,34 @@ def _is_open(model_url: str, hf_model_url: str | None) -> bool:
     return host in {"github.com", "www.github.com"}
 
 
-def _table(payload: dict[str, Any], headers: tuple[str, ...]) -> list[list[Any]]:
+def _table(
+    payload: dict[str, Any], score_column: str
+) -> tuple[list[str], list[list[Any]]]:
+    expected = [*LEADING_HEADERS, score_column]
     for component in payload.get("components", []):
         if not isinstance(component, dict) or component.get("type") != "dataframe":
             continue
         value = component.get("props", {}).get("value")
-        if isinstance(value, dict) and value.get("headers") == list(headers):
-            rows = value.get("data")
-            if not isinstance(rows, list):
-                raise TypeError("MMEB dataframe rows must be a list")
-            if not MIN_EXPECTED_ENTRIES <= len(rows) <= MAX_EXPECTED_ENTRIES:
-                raise ValueError(
-                    f"MMEB dataframe returned {len(rows)} rows; expected at least "
-                    f"{MIN_EXPECTED_ENTRIES} and at most {MAX_EXPECTED_ENTRIES}"
-                )
-            return rows
-    raise ValueError(f"MMEB dataframe headers not found: {headers}")
+        if not isinstance(value, dict):
+            continue
+        headers = value.get("headers")
+        if not isinstance(headers, list) or headers[: len(expected)] != expected:
+            continue
+        rows = value.get("data")
+        if not isinstance(rows, list):
+            raise TypeError("MMEB dataframe rows must be a list")
+        if not MIN_EXPECTED_ENTRIES <= len(rows) <= MAX_EXPECTED_ENTRIES:
+            raise ValueError(
+                f"MMEB dataframe returned {len(rows)} rows; expected at least "
+                f"{MIN_EXPECTED_ENTRIES} and at most {MAX_EXPECTED_ENTRIES}"
+            )
+        return headers, rows
+    raise ValueError(f"MMEB dataframe headers not found: {tuple(expected)}")
 
 
-def _parse_table(
-    payload: dict[str, Any], *, version: str, headers: tuple[str, ...], score_key: str
-) -> dict[str, MmebEntry]:
-    rows = _table(payload, headers)
-    score_index = headers.index(score_key)
+def _parse_table(payload: dict[str, Any], *, version: str) -> dict[str, MmebEntry]:
+    headers, rows = _table(payload, SCORE_COLUMNS[version])
+    score_index = len(LEADING_HEADERS)
     parsed: dict[str, MmebEntry] = {}
     for raw in rows:
         if not isinstance(raw, list) or len(raw) != len(headers):
@@ -209,16 +192,9 @@ def parse_mmeb_leaderboard(payload: Any, *, version: str) -> list[MmebEntry]:
     """Strictly parse one precomputed overall table in the Gradio config."""
     if not isinstance(payload, dict):
         raise TypeError("MMEB config payload must be an object")
-    if version == "v2":
-        parsed = _parse_table(
-            payload, version="v2", headers=V2_HEADERS, score_key="Overall-V2"
-        )
-    elif version == "v3":
-        parsed = _parse_table(
-            payload, version="v3", headers=V3_HEADERS, score_key="Overall"
-        )
-    else:
+    if version not in SCORE_COLUMNS:
         raise ValueError(f"Unknown MMEB version: {version}")
+    parsed = _parse_table(payload, version=version)
     return list(parsed.values())
 
 
