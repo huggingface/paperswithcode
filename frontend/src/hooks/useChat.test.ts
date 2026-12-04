@@ -1166,6 +1166,10 @@ describe("useChat smooth stream presentation", () => {
     act(() => expect(result.current.send("Smooth it")).toBe(true));
 
     await waitFor(() => expect(requestAnimationFrame).toHaveBeenCalledTimes(1));
+    // The smoother emits the first character at once and releases the rest of
+    // the word on a timer, at the latest after its 400 ms buffering budget.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
     expect(result.current.messages.at(-1)?.blocks).toEqual([]);
     act(() => frames.shift()?.(performance.now()));
     expect(result.current.messages.at(-1)?.blocks).toEqual([
