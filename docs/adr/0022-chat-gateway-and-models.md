@@ -366,13 +366,13 @@ Code: `backend/services/chat_agent_service.py::SearchCallLimiter.register_call`
 
 ## Chat does not export traces
 
-Chat emits no traces or feedback scores to any external store. PostgreSQL (chat messages, Pi transcript entries, turn latency, provider calls, turn jobs, and feedback) is the record. The Langfuse client remains only to read historical traces for aggregate probes and audited incident access, so `PWC_CHAT_LANGFUSE_ENABLED` now gates reads only. `chat_messages.langfuse_trace_id`, `chat_feedback.trace_id`, and `chat_feedback.exported_to` stay as historical columns and are no longer written. Legacy Langfuse emission failure patterns still classify as warnings rather than pages and never force the paid synthetic probe.
+Chat emits no traces or feedback scores to any external store. PostgreSQL (chat messages, Pi transcript entries, turn latency, provider calls, turn jobs, and feedback) is the record. The Langfuse client remains only to read historical traces for aggregate probes and audited incident access, so `PWC_CHAT_LANGFUSE_ENABLED` now gates reads only. `chat_messages.langfuse_trace_id`, `chat_feedback.trace_id`, and `chat_feedback.exported_to` stay as historical columns and are no longer written.
 
-Code: `backend/services/chat_tracing_service.py::configured_chat_client`, `backend/services/chat_operational_alert_service.py::TELEMETRY_ALERT_NAMES`
+Code: `backend/services/chat_tracing_service.py::configured_chat_client`
 
 ## Retired export alerts are dropped from monitor state
 
-The alert monitor rejects unknown runtime alert names in its persisted state. Alerts for the retired trace exporter can still be active in that state when the release that removed them deploys, so loading drops exactly those retired names instead of failing the monitor.
+The alert monitor rejects unknown runtime alert names in its persisted state. Alerts for the retired trace exporters (Trackio and Langfuse emission) can still be active in that state when the release that removed them deploys, so loading drops exactly those retired names instead of failing the monitor.
 
 Code: `backend/scripts/monitor_chat_operational_alerts.py::RETIRED_RUNTIME_ALERT_NAMES`
 
