@@ -93,16 +93,17 @@ def _payload() -> dict:
                     "Models",
                     "Size(B)",
                     "Date",
-                    "Overall",
-                    "Overall-V3🆕",
-                    "Text-Overall",
-                    "Audio-Overall",
-                    "Agent-Overall",
-                    "Image-Overall",
-                    "Video-Overall",
-                    "Visdoc-Overall",
+                    "V3 (190)",
+                    "V2 (78)",
+                    "V1 (36)",
+                    "Text (53)",
+                    "Audio (11)",
+                    "Agent (47)",
+                    "Image (37)",
+                    "Video (18)",
+                    "Visdoc (24)",
                 ],
-                "Overall",
+                "V3 (190)",
             ),
             _component(
                 26,
@@ -111,12 +112,17 @@ def _payload() -> dict:
                     "Models",
                     "Size(B)",
                     "Date",
-                    "Overall-V2",
-                    "Image-Overall(V2)",
-                    "Video-Overall",
-                    "Visdoc-Overall",
+                    "V2 (78)",
+                    "Image-V2 (36)",
+                    "Video (18)",
+                    "Visdoc (24)",
                 ],
-                "Overall-V2",
+                "V2 (78)",
+            ),
+            _component(
+                27,
+                ["Rank", "Models", "Size(B)", "Date", "Image (37)", "Image-V2 (36)"],
+                "Image (37)",
             ),
         ],
     }
@@ -279,6 +285,22 @@ def test_parser_fails_closed_when_an_official_table_is_truncated():
     ]["value"]["data"][:5]
 
     with pytest.raises(ValueError, match="expected at least 50"):
+        parse_mmeb_leaderboard(payload, version="v2")
+
+
+def test_parser_fails_closed_when_the_overall_column_is_renamed():
+    payload = _payload()
+    payload["components"][1]["props"]["value"]["headers"][4] = "V2 (80)"
+
+    with pytest.raises(ValueError, match="headers not found"):
+        parse_mmeb_leaderboard(payload, version="v2")
+
+
+def test_v3_table_is_not_mistaken_for_the_v2_table():
+    payload = _payload()
+    del payload["components"][1]
+
+    with pytest.raises(ValueError, match="headers not found"):
         parse_mmeb_leaderboard(payload, version="v2")
 
 
