@@ -856,8 +856,9 @@ def test_chat_provider_policy_accepts_one_reviewed_staging_candidate(
         (1_000, 1_200, True),
         (2_500, 3_000, True),
         (5_000, 6_000, True),
-        (6_000, 6_000, True),
-        (5_000, 6_001, False),
+        (8_000, 10_000, True),
+        (10_000, 10_000, True),
+        (8_000, 10_001, False),
         (1_300, 1_200, False),
     ],
 )
