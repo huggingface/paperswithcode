@@ -77,10 +77,17 @@ class DecisionIndexLeaderboard:
     entries: list[DecisionIndexEntry]
 
 
+_INDEX_NAME = re.compile(
+    r'"name"\s*:\s*"Artificial Analysis Decision Index (v\d+(?:\.\d+)*)"'
+)
+_INDEX_HEADING = re.compile(
+    r'"h1"\s*,\s*null\s*,\s*\{[^{}]*?"children"\s*:\s*'
+    r'"Artificial Analysis Decision Index (v\d+(?:\.\d+)*)"'
+)
+
+
 def _index_version(payload: str) -> str:
-    versions = set(
-        re.findall(r"Artificial Analysis Decision Index (v\d+(?:\.\d+)*)\b", payload)
-    )
+    versions = set(_INDEX_NAME.findall(payload)) | set(_INDEX_HEADING.findall(payload))
     if not versions:
         raise ValueError("Artificial Analysis Decision Index version is missing")
     if len(versions) > 1:
