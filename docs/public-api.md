@@ -20,7 +20,7 @@ schema. Discovery links advertise the public schema.
    `frontend/src/views/ApiDocsView.test.tsx`. Verify actual responses and identifiers too: contract tests cannot establish
    that an example record still exists.
 5. Record planned breaking changes in the `/docs/api#changelog` section
-   (`frontend/src/views/ApiDocsView.tsx`) with announcement and effective dates at least 14 days apart. Urgent security or restoration fixes
+   (`frontend/src/components/api-docs/ApiChangelog.tsx`) with announcement and effective dates at least 14 days apart. Urgent security or restoration fixes
    are exempt. Do not silently change documented behavior.
 
 ## Traffic controls
@@ -39,7 +39,7 @@ breaking changes add the affected route to `DEPRECATIONS` in
 `backend/services/public_api_schema.py`, which sends `Deprecation` and `Sunset`
 headers and marks the operation deprecated; the `/docs/api/changelog.atom` feed
 is generated from the dated entries in `backend/docs/public_api_guide.md`, so
-keep its changelog in step with `ApiDocsView.tsx`. The identity is nginx's `$binary_remote_addr`, never an
+keep its changelog in step with `ApiChangelog.tsx`. The identity is nginx's `$binary_remote_addr`, never an
 untrusted forwarding header. Production sits behind Cloudflare and the templates
 do not set `real_ip`, so that address is currently a Cloudflare edge IP, not the
 visitor. OPTIONS and mutations do not enter these zones.
