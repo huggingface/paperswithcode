@@ -103,7 +103,7 @@ _PUBLISHER_ORGANIZATIONS = {
     "ant": ("antgroup", "inclusionai"),
     "sber": ("aisage",),
     "volcanoengine": ("volcengine",),
-    "zhipu": ("zai", "thudm"),
+    "zhipu": ("zai", "zaiorg", "thudm"),
 }
 
 
@@ -300,36 +300,42 @@ def _identity_tokens(*values: str | None) -> set[str]:
         joined = "".join(words)
         if len(joined) >= 3:
             tokens.add(joined)
-        compact = re.sub(r"[^a-z0-9]+", "", value.casefold())
-        if len(compact) >= 3 and compact not in _GENERIC_TOKENS:
-            tokens.add(compact)
+        tokens.update(_compact_tokens(value))
     return tokens
 
 
-def _publisher_tokens(publisher_names: list[str]) -> set[str]:
-    tokens = _identity_tokens(*publisher_names)
-    stems = {token.rstrip("0123456789") for token in tokens}
-    tokens.update(
-        stem for stem in stems if len(stem) >= 4 and stem not in _GENERIC_TOKENS
-    )
-    for token in list(tokens):
-        tokens.update(_PUBLISHER_ORGANIZATIONS.get(token, ()))
-    return tokens
+def _compact_tokens(*values: str | None) -> set[str]:
+    compacts = {re.sub(r"[^a-z0-9]+", "", (value or "").casefold()) for value in values}
+    return {
+        compact
+        for compact in compacts
+        if len(compact) >= 3 and compact not in _GENERIC_TOKENS
+    }
 
 
-def _host_tokens(url: str) -> tuple[set[str], bool]:
-    """Name tokens of the host, and whether they name a Hub/GitHub account."""
+def _derived_publisher_tokens(names: set[str]) -> set[str]:
+    stems = {name.rstrip("0123456789") for name in names}
+    derived = {stem for stem in stems if len(stem) >= 4 and stem not in _GENERIC_TOKENS}
+    for name in names:
+        derived.update(_PUBLISHER_ORGANIZATIONS.get(name, ()))
+    return derived - names
+
+
+def _host_tokens(url: str) -> tuple[set[str], set[str], bool]:
+    """Word and whole-name tokens of the host, and whether it is a Hub/GitHub account."""
     parts = urlsplit(url)
     host = (parts.hostname or "").casefold().removeprefix("www.")
     if host in _ORGANIZATION_HOSTS:
         segments = [segment for segment in parts.path.split("/") if segment]
         if segments and segments[0] in _ORGANIZATION_PATH_PREFIXES:
             segments = segments[1:]
-        return _identity_tokens(segments[0] if segments else None), True
+        account = segments[0] if segments else None
+        return _identity_tokens(account), _compact_tokens(account), True
     labels = host.split(".")
     names = labels[:-1] + [label for label in labels[-1:] if label in _BRAND_TLDS]
     pairs = ["".join(labels[index : index + 2]) for index in range(len(labels) - 1)]
-    return _identity_tokens(*names, *pairs), False
+    whole = _compact_tokens(*names, *pairs)
+    return whole, whole, False
 
 
 def _names_match(token: str, name: str, *, account: bool) -> bool:
@@ -374,12 +380,13 @@ def is_first_party_source(
         lead_host = (urlsplit(lead_url).hostname or "").casefold().removeprefix("www.")
         if host == lead_host:
             return False
-    host_tokens, account = _host_tokens(url)
-    names = _publisher_tokens(publisher_names)
+    words, whole, account = _host_tokens(url)
+    names = _identity_tokens(*publisher_names)
+    derived = _derived_publisher_tokens(names)
     return any(
-        _names_match(token, name, account=account)
-        for token in host_tokens
-        for name in names
+        _names_match(token, name, account=account) for token in words for name in names
+    ) or any(
+        _names_match(token, name, account=False) for token in whole for name in derived
     )
 
 
