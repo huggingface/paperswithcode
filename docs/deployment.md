@@ -314,8 +314,9 @@ sudo python deploy/configure_host_env.py \
 
 The application records content-free attempt, success/failure, latency, result
 count, provider-reported cost, and opaque-owner concentration telemetry. The
-admin dashboard warns at 5,000 provider attempts and the application circuit
-opens at 6,000 per UTC month (runtime validation caps it at 6,000); configure
+admin dashboard warns at 8,000 provider attempts and the application circuit
+opens at 10,000 per UTC month (runtime validation caps it at 10,000, about
+$70 at Exa's $7 per 1,000 searches); configure
 Exa account-level paid-tier spend alerts
 as the outer backstop. For emergency abuse response, set
 `PWC_CHAT_WEB_SEARCH_DOMAIN_DENYLIST` to a comma-separated hostname list and
