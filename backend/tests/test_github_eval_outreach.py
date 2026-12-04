@@ -572,6 +572,26 @@ def test_forbidden_post_is_a_definitive_rejection_with_cooldown(state):
     assert len(github.posts) == 1
 
 
+def test_unavailable_post_clears_its_checkpoint_and_retries_later(state):
+    github = Github()
+    github.post_error = GithubApiError("Not Found", 404)
+    assert runner(state, github).run()["counts"]["unavailable"] == 1
+    assert not state.get("repo:42").get("pending")
+    github.post_error = None
+    assert "needs_review" not in runner(state, github).run()["counts"]
+    assert len(github.posts) == 1
+    later = OutreachRunner(
+        state,
+        github,
+        lambda: {"lab/code": {1: OutreachPaper(1, "2601.00001v2", True)}},
+        draft,
+        sleep=lambda _: None,
+        now=lambda: 1_000_000 + 2 * 86400,
+    )
+    assert later.run()["counts"]["verified"] == 1
+    assert len(github.posts) == 2
+
+
 def multi_repository_github(count):
     repositories = {}
     for n in range(1, count + 1):

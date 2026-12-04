@@ -416,6 +416,9 @@ class OutreachRunner:
                 self.state.put(key, record)
                 self.record("rejected", repository, reason=str(error))
                 return
+            if error.repository_unavailable:
+                record.pop("pending")
+                self.state.put(key, record)
             raise
         finally:
             self.sleep(10)
