@@ -2,11 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import {
-  HealthcareMedicalAiHub,
-  RecommendedFrameworkLinks,
-  TaskBreadcrumb,
-} from "@/views/TagBrowseView";
+import { HealthcareMedicalAiHub } from "@/components/task/HealthcareMedicalAiHub";
+import { RecommendedFrameworkLinks, TaskBreadcrumb } from "@/components/task/TaskHeader";
 
 describe("HealthcareMedicalAiHub", () => {
   it("makes the four medical AI destinations directly discoverable", () => {
