@@ -124,6 +124,31 @@ def test_parse_refuses_conflicting_versions():
         decision.parse_decision_index_leaderboard(page)
 
 
+def test_parse_ignores_versions_named_in_related_article_titles():
+    page = _page(_contestants()).replace(
+        "</body>",
+        "<script>self.__next_f.push("
+        + json.dumps(
+            [
+                1,
+                "2:"
+                + json.dumps(
+                    [
+                        {"title": "Artificial Analysis Decision Index v1.0"},
+                        {
+                            "title": "Introducing the Artificial Analysis Decision Index v2"
+                        },
+                    ]
+                )
+                + "\n",
+            ]
+        )
+        + ")</script></body>",
+    )
+
+    assert decision.parse_decision_index_leaderboard(page).version == "v2.1"
+
+
 def test_parse_refuses_missing_reviewed_model():
     contestants = [c for c in _contestants() if c["contestantSlug"] != "lab_model-a"]
     contestants.append(_contestant("lab_spare", "Spare", 50.0))
