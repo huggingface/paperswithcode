@@ -14,6 +14,15 @@ uv run --env-file backend/keys.env python handoffs/export_sheet.py \
   1Lq1d0UqsdW7Yz5zolK9QHQAJ49pgmDPR7W7lJ-IH42w "$RUN_DIR/book.xlsx" > "$RUN_DIR/export.log" 2>&1 ||
   { cat "$RUN_DIR/export.log" >&2; exit 1; }
 
+status=0
+uv run --env-file backend/keys.env python handoffs/x-trending-routine/apply.py \
+  "$RUN_DIR/book.xlsx" "$RUN_DIR" --check > "$RUN_DIR/check.log" 2>&1 || status=$?
+case $status in
+  0) echo "sheet unchanged" > "$RUN_DIR/report.md"; exit 0 ;;
+  3) ;;
+  *) cat "$RUN_DIR/check.log" >&2; exit 1 ;;
+esac
+
 { cat "$HERE/prompt.md"; printf '\nRUN_DIR=%s\nNow (UTC): %s\n' "$RUN_DIR" "$(date -u +%Y-%m-%dT%HZ)"; } |
   timeout 30m claude -p \
     --model sonnet \

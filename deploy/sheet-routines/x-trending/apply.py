@@ -2,7 +2,7 @@
 
 Usage:
   uv run --env-file backend/keys.env python handoffs/x-trending-routine/apply.py \
-      <workbook.xlsx> <run_dir> [--days 14] [--dry-run]
+      <workbook.xlsx> <run_dir> [--days 14] [--dry-run | --check]
 
 Reads every tab of the Drive xlsx export, groups rows by "Date shared" (else
 the tab's latest date, else the tab name when it is a date), and replaces each day within --days of today via
@@ -11,6 +11,8 @@ days and aliases.json match the last clean run of the same UTC day
 (last-applied.sha256), it writes {"unchanged": true} and sends nothing. A run
 with an unresolved arXiv row or a failed thread link is not recorded, so the
 next hour retries it; other unresolved rows are retried once a day.
+--check only does the unchanged test: it records an unchanged sheet like a
+normal run and exits 0, or exits 3 without sending anything when it changed.
 
 Each row's top post is then appended to the paper's X threads (PUT
 /api/v1/papers/{id}/x-threads) unless the paper already lists it or is full.
@@ -270,7 +272,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("workbook", type=Path)
 parser.add_argument("run_dir", type=Path)
 parser.add_argument("--days", type=int, default=14)
-parser.add_argument("--dry-run", action="store_true")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--dry-run", action="store_true")
+mode.add_argument("--check", action="store_true")
 args = parser.parse_args()
 
 days, skipped = sheet_days(args.workbook)
@@ -289,6 +293,9 @@ if APPLIED_PATH.exists() and APPLIED_PATH.read_text().strip() == fingerprint:
     )
     print(json.dumps(summary, indent=2))
     raise SystemExit(0)
+if args.check:
+    print(json.dumps({"unchanged": False, "skipped": skipped}, indent=2))
+    raise SystemExit(3)
 results = {}
 for day in sorted(day for day in days if day >= since):
     papers = days[day]
