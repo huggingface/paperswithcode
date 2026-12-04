@@ -721,33 +721,26 @@ def test_runtime_alerts_cool_down_while_ongoing_and_recover_once():
     active: dict = {}
 
     alerts, recovered = runtime_alert_decisions(
-        active, {"langfuse_client_failure": 5, "turn_cleanup_failure": 1}, now
+        active, {"turn_cleanup_failure": 5, "latency_phase_failure": 1}, now
     )
-    assert alerts == {
-        "critical": {"turn_cleanup_failure": 1},
-        "warning": {"langfuse_client_failure": 5},
-    }
+    assert alerts == {"latency_phase_failure": 1, "turn_cleanup_failure": 5}
     assert recovered == []
 
     for minute in range(1, 60):
         alerts, recovered = runtime_alert_decisions(
             active,
-            {"langfuse_client_failure": 10},
+            {"turn_cleanup_failure": 10},
             now + timedelta(minutes=minute),
         )
-        assert alerts == {"critical": {}, "warning": {}}
+        assert alerts == {}
         assert recovered == []
-    assert set(active) == {"langfuse_client_failure"}
+    assert set(active) == {"turn_cleanup_failure"}
 
-    reminder_at = now + timedelta(hours=6)
+    reminder_at = now + timedelta(hours=1)
     alerts, _ = runtime_alert_decisions(
-        active, {"langfuse_client_failure": 10}, reminder_at - timedelta(minutes=1)
+        active, {"turn_cleanup_failure": 10}, reminder_at
     )
-    assert alerts["warning"] == {}
-    alerts, _ = runtime_alert_decisions(
-        active, {"langfuse_client_failure": 10}, reminder_at
-    )
-    assert alerts["warning"]["langfuse_client_failure"] > 10
+    assert alerts["turn_cleanup_failure"] > 10
 
     alerts, recovered = runtime_alert_decisions(
         active, {}, reminder_at + timedelta(minutes=29)
@@ -756,14 +749,14 @@ def test_runtime_alerts_cool_down_while_ongoing_and_recover_once():
     alerts, recovered = runtime_alert_decisions(
         active, {}, reminder_at + timedelta(minutes=30)
     )
-    assert alerts == {"critical": {}, "warning": {}}
-    assert recovered == ["langfuse_client_failure"]
+    assert alerts == {}
+    assert recovered == ["turn_cleanup_failure"]
     assert active == {}
 
 
-def test_monitor_sends_one_telemetry_warning_per_ongoing_failure(monkeypatch):
+def test_monitor_sends_one_runtime_alert_per_ongoing_failure(monkeypatch):
     now = datetime(2026, 10, 17, 13, tzinfo=UTC)
-    journal = ["chat Langfuse client initialization failed"] * 5
+    journal = ["chat cleanup failed"] * 5
     monkeypatch.setattr(
         monitor, "read_journal", lambda _cursor, _now: (journal, "cursor", False)
     )
@@ -785,20 +778,20 @@ def test_monitor_sends_one_telemetry_warning_per_ongoing_failure(monkeypatch):
 
     events, _ = monitor.collect_events(state, settings, now)
     assert [(event["signal"], event["severity"]) for event in events] == [
-        ("chat_telemetry_degraded", "warning")
+        ("chat_runtime_critical", "critical")
     ]
-    assert events[0]["classifications"] == {"langfuse_client_failure": 5}
+    assert events[0]["classifications"] == {"turn_cleanup_failure": 5}
     for minute in range(1, 30):
         events, _ = monitor.collect_events(
             state, settings, now + timedelta(minutes=minute)
         )
         assert events == []
-        assert state["operational_counts"] == {"langfuse_client_failure": 5}
+        assert state["operational_counts"] == {"turn_cleanup_failure": 5}
 
     journal = []
     events, _ = monitor.collect_events(state, settings, now + timedelta(minutes=59))
     assert [(event["signal"], event["severity"]) for event in events] == [
-        ("chat_telemetry_recovered", "recovery")
+        ("chat_runtime_recovered", "recovery")
     ]
 
 
@@ -820,7 +813,7 @@ def test_state_rejects_unknown_runtime_classifications(tmp_path):
         monitor.load_state(path)
 
 
-def test_state_drops_retired_trackio_runtime_alerts(tmp_path):
+def test_state_drops_retired_export_runtime_alerts(tmp_path):
     path = tmp_path / "state.json"
     state = monitor.empty_state()
     stamp = datetime(2026, 10, 17, tzinfo=UTC).isoformat()
@@ -832,6 +825,7 @@ def test_state_drops_retired_trackio_runtime_alerts(tmp_path):
     }
     state["runtime_active"] = {
         "trackio_export_failure": entry,
+        "langfuse_client_failure": entry,
         "turn_cleanup_failure": entry,
     }
     path.write_text(json.dumps(state), encoding="utf-8")

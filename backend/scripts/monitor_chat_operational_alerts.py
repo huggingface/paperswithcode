@@ -29,7 +29,6 @@ from backend.services.chat_operational_alert_service import (
     provider_transition,
     reliability_alert_classifications,
     RUNTIME_ALERT_NAMES,
-    TELEMETRY_ALERT_NAMES,
     runtime_alert_decisions,
     runtime_failure_counts,
     settle_executor_transport_alert,
@@ -55,6 +54,10 @@ RETIRED_RUNTIME_ALERT_NAMES = frozenset(
         "trackio_export_failure",
         "trackio_trace_dropped",
         "trackio_export_rejected",
+        "langfuse_initialization_failure",
+        "langfuse_finalization_failure",
+        "langfuse_client_failure",
+        "durable_lifecycle_telemetry_failure",
     }
 )
 HISTORY_LIMIT = 100
@@ -636,39 +639,25 @@ def collect_events(
         alerts, recovered_runtime = runtime_alert_decisions(
             state["runtime_active"], failures, now
         )
-        for signal, severity in (
-            ("chat_runtime_critical", "critical"),
-            ("chat_telemetry_degraded", "warning"),
-        ):
-            if alerts[severity]:
-                events.append(
-                    new_event(
-                        signal,
-                        now=now,
-                        count=sum(alerts[severity].values()),
-                        classifications=alerts[severity],
-                        severity=severity,
-                    )
+        if alerts:
+            events.append(
+                new_event(
+                    "chat_runtime_critical",
+                    now=now,
+                    count=sum(alerts.values()),
+                    classifications=alerts,
+                    severity="critical",
                 )
-        for signal, names in (
-            (
-                "chat_runtime_recovered",
-                [n for n in recovered_runtime if n not in TELEMETRY_ALERT_NAMES],
-            ),
-            (
-                "chat_telemetry_recovered",
-                [n for n in recovered_runtime if n in TELEMETRY_ALERT_NAMES],
-            ),
-        ):
-            if names:
-                events.append(
-                    new_event(
-                        signal,
-                        now=now,
-                        count=len(names),
-                        classifications={name: 1 for name in names},
-                    )
+            )
+        if recovered_runtime:
+            events.append(
+                new_event(
+                    "chat_runtime_recovered",
+                    now=now,
+                    count=len(recovered_runtime),
+                    classifications={name: 1 for name in recovered_runtime},
                 )
+            )
         lifecycle_alerts = lifecycle_window_alerts(lifecycle_messages, settings)
         state["operational_counts"] = {**failures, **lifecycle_alerts}
         active = set(state["lifecycle_active"])
