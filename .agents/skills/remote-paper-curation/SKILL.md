@@ -461,8 +461,9 @@ processing after the bounded wait, report it as pending; the runner will prevent
 the curation job from being labeled completed. A failed handoff also fails the
 job, so check before applying that the URL answers with a PDF or an image.
 
-Jobs with `job.policy_version = "thumbnail-artwork-v1"` come from the daily
-artwork queue for external papers left without a thumbnail. Their main goal is
+Jobs with `job.policy_version = "thumbnail-artwork-v1"` come from the hourly
+artwork queue for external papers left without a thumbnail (top-trending
+papers first). Their main goal is
 the `thumbnail_source` handoff; still preserve and complete the other
 relations as for any enrichment.
 
