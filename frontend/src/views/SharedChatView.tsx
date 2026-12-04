@@ -4,7 +4,8 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import Composer from "@/components/chat/Composer";
 import { ArtifactWorkspace } from "@/components/chat/ArtifactWorkspace";
-import { AssistantMessage, UserMessage } from "@/components/chat/ChatMessage";
+import { AssistantMessage } from "@/components/chat/ChatMessage";
+import { UserMessage } from "@/components/chat/ChatUserMessage";
 import { Spinner } from "@/components/chat/icons";
 import { ArtifactPanelProvider } from "@/components/chat/useArtifactPanel";
 import { isStagingEnvironment } from "@/lib/apiUrl";

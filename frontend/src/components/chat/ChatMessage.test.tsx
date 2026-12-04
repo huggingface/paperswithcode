@@ -5,7 +5,8 @@ import type { ComponentProps, ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AssistantMessage, UserMessage } from "@/components/chat/ChatMessage";
+import { AssistantMessage } from "@/components/chat/ChatMessage";
+import { UserMessage } from "@/components/chat/ChatUserMessage";
 import { chatApi } from "@/lib/api/chat";
 import type { ChatMessage as ChatMessageType } from "@/lib/chat";
 

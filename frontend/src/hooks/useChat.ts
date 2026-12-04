@@ -5,7 +5,6 @@ import {
   type ChatDraft,
   type ChatEvent,
   type ChatMessage,
-  type ChatStreamRequest,
   type ReasoningEffort,
   ChatStreamError,
   DEFAULT_REASONING_EFFORT,
@@ -19,10 +18,7 @@ import {
 } from "@/lib/chat";
 import { emptyChatDraft } from "@/lib/paperSelection";
 import { buildChatRequest, draftRequestFields, primaryPaperField } from "@/lib/chatRequest";
-import {
-  ChatLatencyTracker,
-  type ChatTerminalClassification,
-} from "@/lib/chatLatency";
+import { ChatRunLatency } from "@/lib/chatLatency";
 import {
   EVENT_TRAITS,
   carryReasoningTiming,
@@ -30,15 +26,16 @@ import {
   findLastMatchingIndex,
   toggleChatBlock,
 } from "@/lib/chatLifecycle";
+import { ChatPresentationFrames } from "@/lib/chatPresentationFrames";
 import {
   createSmoothedChatStream,
   type SmoothedChatStream,
 } from "@/lib/chatStreamSmoother";
 import { reconnectChatStream } from "@/lib/chatReconnect";
-import { ChatTurn, type EditRequest, type PendingGeneration, type ChatTurnConfiguration } from "@/lib/chatTurn";
+import { ChatTurn, type PendingGeneration, type ChatTurnConfiguration } from "@/lib/chatTurn";
+import { ChatWorkspaceStatus } from "@/lib/chatWorkspaceStatus";
 import { toUiMessages, type ChatSessionDetail } from "@/lib/chatSessions";
 
-const WORKSPACE_STATUS_DELAY_MS = 750;
 const MAX_QUESTION_LENGTH = 8_000;
 const STREAM_FAILED = "The assistant stream failed.";
 const RESEND_FAILED = "Couldn’t resend this message. Your original conversation was restored.";
@@ -54,6 +51,17 @@ function useStableCallback<Args extends unknown[], Result>(
 }
 
 const streamingAssistant = (id: string): ChatMessage => ({ id, role: "assistant", streaming: true, blocks: [] });
+
+/** What a run sends and the transcripts it shows and falls back to. */
+type Generation = Pick<PendingGeneration, "draft" | "request" | "optimistic" | "original" | "edit">;
+
+/** One run of the stream loop for a generation. */
+interface ActiveRun extends Generation {
+  controller: AbortController;
+  epoch: number;
+  /** Reattaches to this session's running turn instead of sending. */
+  resumeSessionId?: string;
+}
 
 interface UseChatOptions {
   sessionId: string | null;
@@ -78,22 +86,22 @@ interface UseChatOptions {
  * loaded transcript, and which run of the stream loop may write into it.
  */
 export function useChat(options: UseChatOptions) {
-  const [turn] = useState(() => new ChatTurn());
+  const [{ turn, frames, workspaceStatus, latency }] = useState(() => {
+    const turn = new ChatTurn();
+    return {
+      turn,
+      frames: new ChatPresentationFrames(turn),
+      workspaceStatus: new ChatWorkspaceStatus(),
+      latency: new ChatRunLatency(),
+    };
+  });
   const snapshot = useSyncExternalStore(turn.subscribe, turn.getSnapshot);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
   const selectedSessionRef = useRef(options.sessionId);
 
-  /* Presentation of the active stream. */
   const smoothedStreamRef = useRef<{ controller: AbortController; stream: SmoothedChatStream } | null>(null);
-  const presentationFrameRef = useRef<{ cancel: () => void } | null>(null);
-  const presentationDirtyRef = useRef(false);
-  const workspaceStatusRef = useRef<{ state: "armed" | "shown" | "cleared"; timer: number | null }>({
-    state: "cleared",
-    timer: null,
-  });
-  const latencyRef = useRef<{ controller: AbortController; tracker: ChatLatencyTracker } | null>(null);
   const stoppedProjectionRef = useRef<{ sessionId: string; messages: ChatMessage[] } | null>(null);
   const promptRef = useRef<ChatDraft>(emptyChatDraft());
   const idRef = useRef(0);
@@ -104,24 +112,12 @@ export function useChat(options: UseChatOptions) {
   const messages = (switchingSession ? turn.projectSession(options.sessionId) : null) ?? snapshot.messages;
   const busy = snapshot.busy;
 
-  const cancelPresentationFrame = () => {
-    presentationFrameRef.current?.cancel();
-    presentationFrameRef.current = null;
-  };
-
-  const disarmWorkspaceStatus = () => {
-    const status = workspaceStatusRef.current;
-    if (status.timer !== null) window.clearTimeout(status.timer);
-    workspaceStatusRef.current = { state: "cleared", timer: null };
-  };
-
   /** Stop all stream timers; used when the hook unmounts. */
   const teardownStream = useStableCallback(() => {
-    const { timer } = workspaceStatusRef.current;
-    if (timer !== null) window.clearTimeout(timer);
+    workspaceStatus.clear();
     turn.controller?.abort();
     smoothedStreamRef.current = null;
-    cancelPresentationFrame();
+    frames.cancel();
     turn.cancelCapacity();
   });
   useEffect(() => teardownStream, [teardownStream]);
@@ -131,13 +127,13 @@ export function useChat(options: UseChatOptions) {
       selectedSessionRef.current = options.sessionId;
       if (turn.sessionId !== options.sessionId) {
         turn.detachView();
-        latencyRef.current = null;
+        latency.clear();
       }
     }
     const projection = turn.projectSession(options.sessionId);
     turn.projecting = projection !== null;
     if (projection) turn.present({ messages: projection });
-  }, [options.sessionId, turn]);
+  }, [latency, options.sessionId, turn]);
   useEffect(() => {
     if (!turn.busy) turn.restore(turn.messages, { sessionId: options.sessionId });
   }, [options.sessionId, turn]);
@@ -180,103 +176,28 @@ export function useChat(options: UseChatOptions) {
     turn.restore(restored, { show: owned, view: { ...view, ...(owned ? { sessionError } : {}) } });
   };
 
-  const commitPresentation = () => {
-    cancelPresentationFrame();
-    if (document.visibilityState === "hidden") return;
-    if (!turn.projecting) return;
-    presentationDirtyRef.current = false;
-    turn.present({ messages: turn.messages });
-  };
-
-  const schedulePresentation = () => {
-    if (!turn.projecting || document.visibilityState === "hidden") return;
-    if (presentationFrameRef.current !== null) return;
-    const callback = () => {
-      presentationFrameRef.current = null;
-      commitPresentation();
-    };
-    if (typeof requestAnimationFrame === "function") {
-      const frame = requestAnimationFrame(callback);
-      presentationFrameRef.current = { cancel: () => cancelAnimationFrame(frame) };
-    } else {
-      const timer = window.setTimeout(callback, 0);
-      presentationFrameRef.current = { cancel: () => window.clearTimeout(timer) };
-    }
-  };
-
   useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible" && presentationDirtyRef.current) {
-        schedulePresentation();
-      }
-    };
+    const onVisibilityChange = () => frames.onVisible();
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  });
+  }, [frames]);
 
   const clearWorkspaceStatus = (controller: AbortController) => {
     if (!turn.isCurrent(controller)) return;
-    const { state } = workspaceStatusRef.current;
-    disarmWorkspaceStatus();
-    if (state !== "shown") return;
-    transitionLifecycle({ type: "clear_workspace_status" }, turn.projectsActive);
+    if (workspaceStatus.clear()) transitionLifecycle({ type: "clear_workspace_status" }, turn.projectsActive);
   };
 
   const armWorkspaceStatus = (controller: AbortController, epoch: number) => {
-    const { timer: previous } = workspaceStatusRef.current;
-    if (previous !== null) window.clearTimeout(previous);
-    const timer = window.setTimeout(() => {
-      workspaceStatusRef.current = { ...workspaceStatusRef.current, timer: null };
-      if (
-        workspaceStatusRef.current.state !== "armed"
-        || !turn.isCurrent(controller)
-        || controller.signal.aborted
-        || !turn.ownsView(epoch)
-      ) return;
-      workspaceStatusRef.current = { state: "shown", timer: null };
+    workspaceStatus.arm(() => {
+      if (!turn.isCurrent(controller) || controller.signal.aborted || !turn.ownsView(epoch)) return false;
       transitionLifecycle({ type: "workspace_status" }, turn.projectsActive);
-    }, WORKSPACE_STATUS_DELAY_MS);
-    workspaceStatusRef.current = { state: "armed", timer };
-  };
-
-  const recordStreamStart = (controller: AbortController, requestId: string) => {
-    const latency = latencyRef.current;
-    if (!latency || latency.controller !== controller) return;
-    latency.tracker.recordStreamStart(requestId, performance.now());
-  };
-
-  const recordTerminal = (
-    controller: AbortController,
-    classification: ChatTerminalClassification,
-  ) => {
-    const latency = latencyRef.current;
-    if (!latency || latency.controller !== controller) return;
-    latency.tracker.recordTerminal(classification);
+      return true;
+    });
   };
 
   useLayoutEffect(() => {
-    const latency = latencyRef.current;
-    if (!latency) return;
-    const assistant = messages.at(-1);
-    if (assistant?.role !== "assistant") return;
-    const visible = (assistant.blocks ?? []).some((block) => (
-      block.kind === "tool"
-      || (block.kind === "reasoning" && Boolean(block.text.trim()))
-      || (block.kind === "answer" && Boolean(block.text.trim()))
-    ));
-    if (!visible) return;
-    const renderedAt = performance.now();
-    latency.tracker.recordFirstVisible(renderedAt);
-    for (const block of assistant.blocks ?? []) {
-      if (block.kind === "reasoning" && block.text.trim()) {
-        latency.tracker.recordSemantic("reasoning", renderedAt);
-      } else if (block.kind === "tool") {
-        latency.tracker.recordSemantic("tool", renderedAt);
-      } else if (block.kind === "answer" && block.text.trim()) {
-        latency.tracker.recordSemantic("answer", renderedAt);
-      }
-    }
-  }, [messages]);
+    latency.recordRendered(messages);
+  }, [latency, messages]);
 
   const reloadCanonical = async (sessionId: string, epoch: number) => {
     const loadSession = optionsRef.current.loadSession ?? ((id: string) => chatApi.getSession(id));
@@ -305,183 +226,188 @@ export function useChat(options: UseChatOptions) {
     return draft;
   };
 
+  /** Stream the run's events into the turn. */
+  const streamRun = async ({ controller, epoch, draft, request, resumeSessionId }: ActiveRun) => {
+    let latestSequence = 0;
+    const trackSequence = (sequence: number) => {
+      if (sequence > latestSequence) latestSequence = sequence;
+    };
+    const initialSource = resumeSessionId
+      ? resumeChat(resumeSessionId, {
+          signal: controller.signal,
+          onSequence: trackSequence,
+        })
+      : streamChat(request, {
+          signal: controller.signal,
+          onSequence: trackSequence,
+        });
+    const source = reconnectChatStream(initialSource, {
+      signal: controller.signal,
+      getSessionId: () => turn.sessionId,
+      onDisconnect: () => {
+        if (!controller.signal.aborted && turn.isCurrent(controller)) {
+          applyEvent({ type: "compaction_status", state: "finished" }, turn.projectsActive);
+        }
+      },
+      getAfterSequence: () => latestSequence,
+      onSequence: trackSequence,
+    });
+    // Replayed deltas should catch the UI up immediately. Newly arriving
+    // deltas continue to render as they reach the reconnecting browser.
+    const smooth = !resumeSessionId && isChatLive() && isChatSmoothStreamingEnabled();
+    const smoothed = smooth
+      ? createSmoothedChatStream(source, {
+          signal: controller.signal,
+          isHidden: () => document.visibilityState === "hidden",
+        })
+      : null;
+    if (smoothed) smoothedStreamRef.current = { controller, stream: smoothed };
+    for await (const event of smoothed?.events ?? source) {
+      if (controller.signal.aborted || !turn.isCurrent(controller)) break;
+      const traits = EVENT_TRAITS[event.type];
+      if (event.type === "stream_start") latency.recordStreamStart(controller, event.request_id);
+      if (traits.workspaceStatus === "arm") armWorkspaceStatus(controller, epoch);
+      if (traits.workspaceStatus === "clear") clearWorkspaceStatus(controller);
+      if (turn.observe(event) && turn.projectsActive) optionsRef.current.onInterrupted(draft);
+      if (traits.terminal) latency.recordTerminal(controller, traits.terminal);
+      const projectsToVisibleConversation = turn.projectsActive;
+      const presentationProjects = projectsToVisibleConversation
+        && !(smooth && document.visibilityState === "hidden");
+      if (smooth && traits.presentation === "structural") frames.commit();
+      if (smooth && traits.presentation === "delta") {
+        applyEvent(event, false);
+        frames.dirty ||= projectsToVisibleConversation;
+        frames.schedule();
+      } else {
+        applyEvent(event, presentationProjects);
+        if (smooth && projectsToVisibleConversation && !presentationProjects) {
+          frames.dirty = true;
+        }
+      }
+    }
+  };
+
+  /** Handle a run whose request or stream failed while it was current. */
+  const failRun = (active: ActiveRun, error: unknown) => {
+    const { controller, epoch, draft, original } = active;
+    const outcome = turn.reject(error, Boolean(active.resumeSessionId));
+    clearWorkspaceStatus(controller);
+    const message = error instanceof Error ? error.message : STREAM_FAILED;
+    switch (outcome.kind) {
+      case "already_complete":
+        // The turn settled after the session load but before this reconnect.
+        // The canonical reload in `settleRun` replaces the active placeholder.
+        break;
+      case "admission_rejected":
+        if (outcome.reason === "disabled") {
+          restoreTranscript(original, epoch, "", { disabledRequest: { question: draft.text, draft } });
+        } else if (outcome.reason === "capacity") {
+          const retryAfterSeconds = error instanceof ChatStreamError ? error.retryAfterSeconds ?? 5 : 5;
+          turn.queueCapacity({
+            question: draft.text,
+            draft,
+            request: active.request,
+            optimistic: active.optimistic,
+            original,
+            edit: active.edit,
+            retryAfterSeconds,
+            retryAt: Date.now() + retryAfterSeconds * 1_000,
+          });
+          restoreTranscript(original, epoch, "");
+        } else {
+          latency.recordTerminal(controller, "network_error");
+          if (turn.projectsActive) optionsRef.current.onInterrupted(draft);
+          restoreTranscript(original, epoch, message);
+        }
+        break;
+      case "transport_error":
+        latency.recordTerminal(controller, "network_error");
+        if (outcome.provider && turn.projectsActive) optionsRef.current.onInterrupted(draft);
+        if (turn.ownsView(epoch)) {
+          applyEvent({
+            type: "error",
+            message,
+            code: error instanceof ChatStreamError ? error.code : undefined,
+          });
+        }
+        break;
+    }
+  };
+
+  /** Finish a run that is still current: settle the turn and reload the
+   * canonical transcript. */
+  const settleRun = async ({ controller, epoch, request, edit }: ActiveRun) => {
+    if (smoothedStreamRef.current?.controller === controller) {
+      frames.commit();
+      smoothedStreamRef.current = null;
+    }
+    clearWorkspaceStatus(controller);
+    if (!turn.sawTerminalEvent && !controller.signal.aborted) {
+      latency.recordTerminal(controller, "network_error");
+    }
+    turn.finish();
+    if (turn.admissionRejected) {
+      optionsRef.current.onSettled(request.session_id);
+    } else if (!controller.signal.aborted) {
+      if (turn.shouldRefreshProvider) {
+        optionsRef.current.onProviderTerminal?.();
+      }
+      const canonicalId = turn.sessionId;
+      const owned = turn.ownsView(epoch);
+      if (edit && !turn.sawStreamStart) {
+        restoreTranscript(edit.snapshot, epoch, RESEND_FAILED);
+      } else if (canonicalId) {
+        if (owned && edit && (turn.streamFailed || !turn.sawTerminalEvent)) {
+          turn.restore(edit.snapshot, { show: true });
+        }
+        try {
+          const canonical = await reloadCanonical(canonicalId, epoch);
+          if (
+            canonical && edit
+            && canonical.some((message) => message.id === edit.targetId)
+          ) {
+            turn.present({ sessionError: RESEND_FAILED });
+          }
+        } catch {
+          if (turn.ownsView(epoch)) {
+            transitionLifecycle({ type: "settle" });
+          }
+        }
+      } else if (owned) {
+        transitionLifecycle({ type: "settle" });
+      }
+      // Navigation can detach a finished turn while its reload is pending.
+      // Notify its completion unless another turn has taken ownership.
+      if (!turn.running || turn.isCurrent(controller)) {
+        optionsRef.current.onSettled(canonicalId);
+      }
+    }
+    latency.clear(controller);
+  };
+
   const run = (
-    draft: ChatDraft,
-    request: ChatStreamRequest,
-    optimistic: ChatMessage[],
-    original: ChatMessage[],
-    edit?: EditRequest,
-    resumeSessionId?: string,
-    configuration?: ChatTurnConfiguration,
+    generation: Generation,
+    { resumeSessionId, configuration }: { resumeSessionId?: string; configuration?: ChatTurnConfiguration } = {},
   ) => {
     const { controller, epoch } = turn.beginRun();
-    const question = draft.text;
+    const { draft, request } = generation;
     promptRef.current = draft;
-    turn.start(optimistic, request.session_id, configuration ?? {
+    turn.start(generation.optimistic, request.session_id, configuration ?? {
       model: optionsRef.current.initialModel,
       webSearchEnabled: Boolean(request.web_search_enabled),
       reasoningEffort: request.reasoning_effort ?? DEFAULT_REASONING_EFFORT,
     });
-    latencyRef.current = resumeSessionId ? null : {
-      controller,
-      tracker: new ChatLatencyTracker(performance.now()),
-    };
-    workspaceStatusRef.current = { ...workspaceStatusRef.current, state: "cleared" };
+    if (resumeSessionId) latency.clear();
+    else latency.begin(controller);
+    workspaceStatus.clear();
+    const active: ActiveRun = { ...generation, controller, epoch, resumeSessionId };
     void (async () => {
-      let latestSequence = 0;
-      const trackSequence = (sequence: number) => {
-        if (sequence > latestSequence) latestSequence = sequence;
-      };
       try {
-        const initialSource = resumeSessionId
-          ? resumeChat(resumeSessionId, {
-              signal: controller.signal,
-              onSequence: trackSequence,
-            })
-          : streamChat(request, {
-              signal: controller.signal,
-              onSequence: trackSequence,
-            });
-        const source = reconnectChatStream(initialSource, {
-          signal: controller.signal,
-          getSessionId: () => turn.sessionId,
-          onDisconnect: () => {
-            if (!controller.signal.aborted && turn.isCurrent(controller)) {
-              applyEvent({ type: "compaction_status", state: "finished" }, turn.projectsActive);
-            }
-          },
-          getAfterSequence: () => latestSequence,
-          onSequence: trackSequence,
-        });
-        // Replayed deltas should catch the UI up immediately. Newly arriving
-        // deltas continue to render as they reach the reconnecting browser.
-        const smooth = !resumeSessionId && isChatLive() && isChatSmoothStreamingEnabled();
-        const smoothed = smooth
-          ? createSmoothedChatStream(source, {
-              signal: controller.signal,
-              isHidden: () => document.visibilityState === "hidden",
-            })
-          : null;
-        if (smoothed) smoothedStreamRef.current = { controller, stream: smoothed };
-        for await (const event of smoothed?.events ?? source) {
-          if (controller.signal.aborted || !turn.isCurrent(controller)) break;
-          const traits = EVENT_TRAITS[event.type];
-          if (event.type === "stream_start") recordStreamStart(controller, event.request_id);
-          if (traits.workspaceStatus === "arm") armWorkspaceStatus(controller, epoch);
-          if (traits.workspaceStatus === "clear") clearWorkspaceStatus(controller);
-          if (turn.observe(event) && turn.projectsActive) optionsRef.current.onInterrupted(draft);
-          if (traits.terminal) recordTerminal(controller, traits.terminal);
-          const projectsToVisibleConversation = turn.projectsActive;
-          const presentationProjects = projectsToVisibleConversation
-            && !(smooth && document.visibilityState === "hidden");
-          if (smooth && traits.presentation === "structural") commitPresentation();
-          if (smooth && traits.presentation === "delta") {
-            applyEvent(event, false);
-            presentationDirtyRef.current ||= projectsToVisibleConversation;
-            schedulePresentation();
-          } else {
-            applyEvent(event, presentationProjects);
-            if (smooth && projectsToVisibleConversation && !presentationProjects) {
-              presentationDirtyRef.current = true;
-            }
-          }
-        }
+        await streamRun(active);
       } catch (error) {
-        if (!controller.signal.aborted && turn.isCurrent(controller)) {
-          const outcome = turn.reject(error, Boolean(resumeSessionId));
-          clearWorkspaceStatus(controller);
-          const message = error instanceof Error ? error.message : STREAM_FAILED;
-          switch (outcome.kind) {
-            case "already_complete":
-              // The turn settled after the session load but before this reconnect.
-              // The canonical reload in `finally` replaces the active placeholder.
-              break;
-            case "admission_rejected":
-              if (outcome.reason === "disabled") {
-                restoreTranscript(original, epoch, "", { disabledRequest: { question, draft } });
-              } else if (outcome.reason === "capacity") {
-                const retryAfterSeconds = error instanceof ChatStreamError ? error.retryAfterSeconds ?? 5 : 5;
-                turn.queueCapacity({
-                  question,
-                  draft,
-                  request,
-                  optimistic,
-                  original,
-                  edit,
-                  retryAfterSeconds,
-                  retryAt: Date.now() + retryAfterSeconds * 1_000,
-                });
-                restoreTranscript(original, epoch, "");
-              } else {
-                recordTerminal(controller, "network_error");
-                if (turn.projectsActive) optionsRef.current.onInterrupted(draft);
-                restoreTranscript(original, epoch, message);
-              }
-              break;
-            case "transport_error":
-              recordTerminal(controller, "network_error");
-              if (outcome.provider && turn.projectsActive) optionsRef.current.onInterrupted(draft);
-              if (turn.ownsView(epoch)) {
-                applyEvent({
-                  type: "error",
-                  message,
-                  code: error instanceof ChatStreamError ? error.code : undefined,
-                });
-              }
-              break;
-          }
-        }
+        if (!controller.signal.aborted && turn.isCurrent(controller)) failRun(active, error);
       } finally {
-        if (turn.isCurrent(controller)) {
-          if (smoothedStreamRef.current?.controller === controller) {
-            commitPresentation();
-            smoothedStreamRef.current = null;
-          }
-          clearWorkspaceStatus(controller);
-          if (!turn.sawTerminalEvent && !controller.signal.aborted) {
-            recordTerminal(controller, "network_error");
-          }
-          turn.finish();
-          if (turn.admissionRejected) {
-            optionsRef.current.onSettled(request.session_id);
-          } else if (!controller.signal.aborted) {
-            if (turn.shouldRefreshProvider) {
-              optionsRef.current.onProviderTerminal?.();
-            }
-            const canonicalId = turn.sessionId;
-            const owned = turn.ownsView(epoch);
-            if (edit && !turn.sawStreamStart) {
-              restoreTranscript(edit.snapshot, epoch, RESEND_FAILED);
-            } else if (canonicalId) {
-              if (owned && edit && (turn.streamFailed || !turn.sawTerminalEvent)) {
-                turn.restore(edit.snapshot, { show: true });
-              }
-              try {
-                const canonical = await reloadCanonical(canonicalId, epoch);
-                if (
-                  canonical && edit
-                  && canonical.some((message) => message.id === edit.targetId)
-                ) {
-                  turn.present({ sessionError: RESEND_FAILED });
-                }
-              } catch {
-                if (turn.ownsView(epoch)) {
-                  transitionLifecycle({ type: "settle" });
-                }
-              }
-            } else if (owned) {
-              transitionLifecycle({ type: "settle" });
-            }
-            // Navigation can detach a finished turn while its reload is pending.
-            // Notify its completion unless another turn has taken ownership.
-            if (!turn.running || turn.isCurrent(controller)) {
-              optionsRef.current.onSettled(canonicalId);
-            }
-          }
-          if (latencyRef.current?.controller === controller) {
-            latencyRef.current = null;
-          }
-        }
+        if (turn.isCurrent(controller)) await settleRun(active);
       }
     })();
     return true;
@@ -515,13 +441,18 @@ export function useChat(options: UseChatOptions) {
     // A new chat that already holds uploads was created for them first.
     const sessionId = optionsRef.current.sessionId ?? draft.fileSessionId ?? null;
     const { initialModel } = optionsRef.current;
-    return run(draft, buildRequest(draft.text, {
-      session_id: sessionId,
-      client_message_id: crypto.randomUUID(),
-      ...draftRequestFields(optionsRef.current, draft),
-      ...(!sessionId && initialModel ? { initial_model: initialModel } : {}),
-      ...(replacement ?? {}),
-    }), optimistic, current);
+    return run({
+      draft,
+      request: buildRequest(draft.text, {
+        session_id: sessionId,
+        client_message_id: crypto.randomUUID(),
+        ...draftRequestFields(optionsRef.current, draft),
+        ...(!sessionId && initialModel ? { initial_model: initialModel } : {}),
+        ...(replacement ?? {}),
+      }),
+      optimistic,
+      original: current,
+    });
   });
 
   const editAndResend = useStableCallback((messageId: string, input: ChatDraft | string) => {
@@ -550,15 +481,18 @@ export function useChat(options: UseChatOptions) {
       status: "generating",
     };
     const optimistic = [...snapshot.slice(0, targetIndex), nextUser, streamingAssistant(nextId())];
-    return run(draft, buildRequest(draft.text, {
-      session_id: sessionId,
-      client_message_id: crypto.randomUUID(),
-      ...draftRequestFields(optionsRef.current, draft),
-      replace_message_id: target.id,
-      prior_revision: target.revision,
-    }), optimistic, snapshot, {
-      targetId: target.id,
-      snapshot,
+    return run({
+      draft,
+      request: buildRequest(draft.text, {
+        session_id: sessionId,
+        client_message_id: crypto.randomUUID(),
+        ...draftRequestFields(optionsRef.current, draft),
+        replace_message_id: target.id,
+        prior_revision: target.revision,
+      }),
+      optimistic,
+      original: snapshot,
+      edit: { targetId: target.id, snapshot },
     });
   });
 
@@ -572,12 +506,17 @@ export function useChat(options: UseChatOptions) {
       { id: nextId(), role: "user", text: draft.text, paperMentions: [] },
       streamingAssistant(nextId()),
     ];
-    return run(draft, buildRequest(draft.text, {
-      session_id: sessionId,
-      client_message_id: crypto.randomUUID(),
-      retry_message_id: latestUser.id,
-      ...primaryPaperField(optionsRef.current),
-    }), optimistic, snapshot);
+    return run({
+      draft,
+      request: buildRequest(draft.text, {
+        session_id: sessionId,
+        client_message_id: crypto.randomUUID(),
+        retry_message_id: latestUser.id,
+        ...primaryPaperField(optionsRef.current),
+      }),
+      optimistic,
+      original: snapshot,
+    });
   });
 
   const retryLatest = useStableCallback(() => {
@@ -594,31 +533,24 @@ export function useChat(options: UseChatOptions) {
     const pending = turn.pendingCapacity;
     if (!pending || Date.now() < pending.retryAt || turn.busy) return false;
     turn.cancelCapacity();
-    return run(
-      pending.draft,
-      pending.request,
-      pending.optimistic,
-      pending.original,
-      pending.edit,
-    );
+    const { draft, request, optimistic, original, edit } = pending;
+    return run({ draft, request, optimistic, original, edit });
   });
 
   const stop = useStableCallback(() => {
     const controller = turn.controller;
     if (!controller) return;
     clearWorkspaceStatus(controller);
-    recordTerminal(controller, "stopped");
+    latency.recordTerminal(controller, "stopped");
     controller.abort();
     const accepted = smoothedStreamRef.current?.controller === controller
       ? smoothedStreamRef.current.stream.takeAcceptedForStop()
       : [];
     smoothedStreamRef.current = null;
     for (const event of accepted) applyEvent(event, false);
-    commitPresentation();
+    frames.commit();
     turn.releaseRun();
-    if (latencyRef.current?.controller === controller) {
-      latencyRef.current = null;
-    }
+    latency.clear(controller);
     turn.finish();
     const visible = turn.projectsActive;
     const stopped = transitionLifecycle({ type: "stop" }, visible).messages;
@@ -651,10 +583,9 @@ export function useChat(options: UseChatOptions) {
   /** The selected conversation is about to show another transcript. */
   const detachView = () => {
     turn.detachView();
-    disarmWorkspaceStatus();
-    cancelPresentationFrame();
-    presentationDirtyRef.current = false;
-    latencyRef.current = null;
+    workspaceStatus.clear();
+    frames.discard();
+    latency.clear();
   };
 
   const reset = useStableCallback(() => {
@@ -693,10 +624,12 @@ export function useChat(options: UseChatOptions) {
       if (lastUser) {
         const draft = draftFromMessage(lastUser);
         const optimistic = [...restored, streamingAssistant(`${lastUser.id}-active`)];
-        run(draft, buildRequest(draft.text, {
-          session_id: sessionId,
-          client_message_id: "reconnect",
-        }), optimistic, restored, undefined, sessionId, configuration);
+        run({
+          draft,
+          request: buildRequest(draft.text, { session_id: sessionId, client_message_id: "reconnect" }),
+          optimistic,
+          original: restored,
+        }, { resumeSessionId: sessionId, configuration });
         return;
       }
     }

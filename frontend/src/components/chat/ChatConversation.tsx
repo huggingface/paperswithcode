@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { AssistantMessage, UserMessage } from "./ChatMessage";
+import { AssistantMessage } from "./ChatMessage";
+import { UserMessage } from "./ChatUserMessage";
 import type { ChatDraft, ChatMessage, ChatPaperHit } from "@/lib/chat";
 
 interface ChatConversationProps {
