@@ -285,13 +285,13 @@ describe("BenchmarkDetailView metric columns", () => {
     renderView("/datasets/test-benchmark?task=test-task");
 
     const table = await screen.findByRole("table");
-    const headers = () => within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
+    const headers = () => within(table).getAllByRole("columnheader").map((cell) => cell.getAttribute("aria-label") ?? cell.textContent);
     expect(headers()).toEqual(["Rank", "Model", "Parameters", `${metrics[0]} ↑`, "Paper", "Year"]);
     fireEvent.click(screen.getByRole("button", { name: "Show more metrics (6)" }));
     expect(headers()).toHaveLength(12);
-    expect(screen.getByRole("button", { name: "Show selected metric only" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Show fewer metrics" })).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(within(table).getByRole("button", { name: metrics[6] }));
-    fireEvent.click(screen.getByRole("button", { name: "Show selected metric only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer metrics" }));
     expect(headers()).toEqual(["Rank", "Model", "Parameters", `${metrics[6]} ↑`, "Paper", "Year"]);
     expect(screen.getByRole("region", { name: "Test benchmark leaderboard" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("table", { name: "Test benchmark leaderboard" })).toBe(table);

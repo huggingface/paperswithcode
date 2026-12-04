@@ -135,7 +135,7 @@ export default function BenchmarkTable({
           <tr>
             <th className="col-rank">Rank</th>
             <th className="col-model">Model</th>
-            <th className="col-parameters">
+            <th className="col-parameters" aria-label="Parameters">
               <span className="bm-label-full">Parameters</span>
               <span className="bm-label-short">Params</span>
             </th>
