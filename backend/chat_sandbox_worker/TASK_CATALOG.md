@@ -52,8 +52,8 @@ The goal is to split up those tasks in the future.
 - `named-entity-recognition` — Named Entity Recognition
 - `text-to-sql` — Text-to-SQL
 - `natural-language-inference` — Natural Language Inference
+- `hallucination-detection` — Hallucination Detection
 - `relation-extraction` — Relation Extraction
-- `ai-generated-text-detection` — AI-Generated Text Detection
 
 ### Other
 
@@ -181,8 +181,10 @@ This compact index contains every current task and subtask. Treat names and slug
 - `document-retrieval` — Document Retrieval
 - `document-understanding` — Document Understanding
 - `domain-generalization` — Domain Generalization
+- `drug-repurposing` — Drug Repurposing
 - `earth-observation` — Earth Observation
 - `ecg-classification` — ECG Classification
+- `edge-detection` — Edge Detection
 - `egocentric-vision` — Egocentric Vision
 - `embedding-models` — Embedding models
 - `emotion-recognition` — Emotion Recognition
@@ -205,6 +207,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `few-shot-segmentation` — Few-Shot Segmentation
 - `finance` — Finance
 - `fine-grained-image-classification` — Fine-Grained Image Classification
+- `fire-detection` — Fire Detection
 - `formal-verification` — Formal Verification
 - `full-duplex-spoken-dialogue` — Full-Duplex Spoken Dialogue
 - `gaze-estimation` — Gaze Estimation
@@ -214,6 +217,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `graph-classification` — Graph Classification
 - `graph-machine-learning` — Graph Machine Learning
 - `graph-regression` — Graph Regression
+- `hallucination-detection` — Hallucination Detection
 - `hand-detection` — Hand Detection
 - `handwritten-text-recognition` — Handwritten Text Recognition
 - `harness-engineering` — Harness Engineering
@@ -312,9 +316,11 @@ This compact index contains every current task and subtask. Treat names and slug
 - `person-re-identification` — Person Re-Identification
 - `pii-detection` — PII Detection
 - `pitch-estimation` — Pitch Estimation
+- `plant-disease-detection` — Plant Disease Detection
 - `point-cloud-registration` — Point Cloud Registration
 - `pose-estimation` — Pose Estimation
 - `procedural-generalization` — Procedural Generalization
+- `protein-protein-docking` — Protein-Protein Docking
 - `pseudo-labelling` — Pseudo Labelling
 - `quantum-machine-learning` — Quantum Machine Learning
 - `question-answering` — Question Answering
@@ -375,6 +381,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `time-series-anomaly-detection` — Time Series Anomaly Detection
 - `time-series-classification` — Time-series classification
 - `time-series-forecasting` — Time-series forecasting
+- `tool-calling` — Tool Calling
 - `topic-modeling` — Topic Modeling
 - `traffic-forecasting` — Traffic Forecasting
 - `traffic-sign-recognition` — Traffic Sign Recognition
@@ -401,6 +408,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `video-understanding` — Video Understanding
 - `video-text-retrieval` — Video-Text Retrieval
 - `virtual-try-on` — Virtual Try-On
+- `vision-and-language-navigation` — Vision-and-Language Navigation
 - `visual-geo-localization` — Visual Geo-Localization
 - `visual-grounding` — Visual Grounding
 - `visual-place-recognition` — Visual Place Recognition
