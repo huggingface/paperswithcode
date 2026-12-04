@@ -205,8 +205,9 @@ def _enqueue_artwork_jobs(
     settings: Settings | None,
     jobs: CodexPaperJobService,
 ) -> None:
-    for paper in papers:
-        jobs.enqueue(
+    queued_at = datetime.now(UTC)
+    for position, paper in enumerate(papers):
+        job = jobs.enqueue(
             db,
             kind="enrich-paper",
             paper_id=paper.id,
@@ -221,6 +222,9 @@ def _enqueue_artwork_jobs(
             priority=priority,
             dispatch=False,
             commit=False,
+        )
+        db.get(PaperCurationJob, job.id).created_at = queued_at + timedelta(
+            microseconds=position
         )
     db.commit()
 

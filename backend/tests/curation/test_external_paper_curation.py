@@ -667,6 +667,7 @@ def test_trending_artwork_skips_age_and_cap_and_runs_first_in_trending_order(db)
         for job in db.query(PaperCurationJob).filter(PaperCurationJob.priority == 10)
     }
     assert set(trending) == {5, 1}
+    assert trending[5].created_at < trending[1].created_at
     assert {job.policy_version for job in trending.values()} == {
         THUMBNAIL_ARTWORK_POLICY_VERSION
     }
