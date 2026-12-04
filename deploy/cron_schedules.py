@@ -138,13 +138,13 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Enqueue Hugging Face daily paper curation hourly",
         after=("pwc-cron-import-hf-daily-papers",),
     ),
-    # Runs after the 04:45 external-missing preload lane has tried every
-    # paper automatically; the service caps jobs per 24 hours.
+    # Runs after the :50 trending preload lane; trending papers go first, the
+    # backlog is capped per 24 hours.
     TimerSpec(
         job="enqueue_hf_daily_paper_curation",
         unit_name="pwc-cron-queue-thumbnail-artwork",
-        on_calendar=("*-*-* 07:05:00",),
-        description="Queue external papers without a thumbnail to an artwork agent daily",
+        on_calendar=("*-*-* *:55:00",),
+        description="Queue external papers without a thumbnail to an artwork agent hourly",
         args=("--queue-thumbnail-artwork",),
     ),
     TimerSpec(

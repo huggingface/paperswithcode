@@ -1,5 +1,5 @@
 [Unit]
-Description=Queue external papers without a thumbnail to an artwork agent daily
+Description=Queue external papers without a thumbnail to an artwork agent hourly
 After=network-online.target postgresql@16-main.service
 Wants=network-online.target
 

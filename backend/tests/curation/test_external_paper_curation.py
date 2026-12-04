@@ -24,6 +24,7 @@ from backend.services.external_paper_curation_service import (
     EXTERNAL_PAPER_POLICY_VERSION,
     enqueue_external_paper_curation,
     enqueue_missing_thumbnail_artwork,
+    enqueue_trending_thumbnail_artwork,
     has_live_thumbnail_artwork_job,
     retry_failed_thumbnail_handoffs,
 )
@@ -645,6 +646,49 @@ def test_dispatch_runs_one_artwork_job_at_a_time(db, monkeypatch):
 
     statuses = sorted(job.status for job in db.query(PaperCurationJob).all())
     assert statuses == ["queued", "queued", "running"]
+
+
+def test_trending_artwork_skips_age_and_cap_and_runs_first_in_trending_order(db):
+    for number in range(1, 5):
+        _missing_thumbnail_paper(db, number)
+    _missing_thumbnail_paper(db, 5, age_days=0)
+    _missing_thumbnail_paper(db, 6, age_days=0, thumbnail_url="/api/x.jpg")
+    _paper(db, number=7, source="arxiv")
+    db.commit()
+    _queue_artwork(db, daily_cap=2)
+
+    result = enqueue_trending_thumbnail_artwork(
+        db, [6, 5, 7, 4, 1], settings=SETTINGS, jobs=CodexPaperJobService()
+    )
+
+    assert result["trending_queued_paper_ids"] == [5, 1]
+    trending = {
+        job.paper_id: job
+        for job in db.query(PaperCurationJob).filter(PaperCurationJob.priority == 10)
+    }
+    assert set(trending) == {5, 1}
+    assert trending[5].created_at < trending[1].created_at
+    assert {job.policy_version for job in trending.values()} == {
+        THUMBNAIL_ARTWORK_POLICY_VERSION
+    }
+    assert _queue_artwork(db, daily_cap=2)["queued_last_24h"] == 2
+    again = enqueue_trending_thumbnail_artwork(
+        db, [5, 1], settings=SETTINGS, jobs=CodexPaperJobService()
+    )
+    assert again["trending_queued"] == 0
+
+
+def test_trending_artwork_leaves_papers_with_live_curation_to_it(db):
+    paper = _missing_thumbnail_paper(db, 1, age_days=0)
+    db.commit()
+    _enqueue(db, paper)
+    db.commit()
+
+    result = enqueue_trending_thumbnail_artwork(
+        db, [1], settings=SETTINGS, jobs=CodexPaperJobService()
+    )
+
+    assert result["trending_queued"] == 0
 
 
 def _failed_handoff(db, number, *, source=True, attempts=1, hours_ago=13):

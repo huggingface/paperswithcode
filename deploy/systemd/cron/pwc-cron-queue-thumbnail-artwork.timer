@@ -1,8 +1,8 @@
 [Unit]
-Description=Timer: Queue external papers without a thumbnail to an artwork agent daily
+Description=Timer: Queue external papers without a thumbnail to an artwork agent hourly
 
 [Timer]
-OnCalendar=*-*-* 07:05:00
+OnCalendar=*-*-* *:55:00
 RandomizedDelaySec=90
 AccuracySec=1m
 Persistent=true

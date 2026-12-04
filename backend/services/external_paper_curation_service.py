@@ -33,6 +33,8 @@ EXTERNAL_PAPER_PRIORITY = 50
 _LIVE_JOB_STATUSES = {"queued", "dispatching", "running", "awaiting_markdown"}
 THUMBNAIL_ARTWORK_REQUESTED_BY = "thumbnail-artwork-queue"
 THUMBNAIL_ARTWORK_PRIORITY = 80
+THUMBNAIL_ARTWORK_TRENDING_REQUESTED_BY = "thumbnail-artwork-trending"
+THUMBNAIL_ARTWORK_TRENDING_PRIORITY = 10
 THUMBNAIL_ARTWORK_DAILY_CAP = 20
 THUMBNAIL_ARTWORK_COOLDOWN_DAYS = 30
 THUMBNAIL_ARTWORK_MIN_AGE_DAYS = 2
@@ -173,6 +175,101 @@ def has_live_thumbnail_artwork_job(db: Session, paper_id: int) -> bool:
     )
 
 
+def _papers_missing_artwork(db: Session, now: datetime, cooldown_days: int):
+    recent_or_live_job = (
+        db.query(PaperCurationJob.id)
+        .filter(
+            PaperCurationJob.paper_id == Paper.id,
+            or_(
+                (PaperCurationJob.policy_version == THUMBNAIL_ARTWORK_POLICY_VERSION)
+                & (PaperCurationJob.created_at >= now - timedelta(days=cooldown_days)),
+                PaperCurationJob.status.in_(_LIVE_JOB_STATUSES),
+            ),
+        )
+        .exists()
+    )
+    return db.query(Paper).filter(
+        Paper.source == "external",
+        Paper.is_latest_version,
+        or_(Paper.thumbnail_url.is_(None), Paper.thumbnail_url == ""),
+        ~recent_or_live_job,
+    )
+
+
+def _enqueue_artwork_jobs(
+    db: Session,
+    papers: list[Paper],
+    *,
+    requested_by: str,
+    priority: int,
+    settings: Settings | None,
+    jobs: CodexPaperJobService,
+) -> None:
+    queued_at = datetime.now(UTC)
+    for position, paper in enumerate(papers):
+        job = jobs.enqueue(
+            db,
+            kind="enrich-paper",
+            paper_id=paper.id,
+            paper_route=get_paper_route_identifier(
+                paper.source, paper.arxiv_id, paper.id
+            ),
+            paper_title=paper.title,
+            requested_by=requested_by,
+            settings=settings or get_settings(),
+            trigger="admin",
+            policy_version=THUMBNAIL_ARTWORK_POLICY_VERSION,
+            priority=priority,
+            dispatch=False,
+            commit=False,
+        )
+        db.get(PaperCurationJob, job.id).created_at = queued_at + timedelta(
+            microseconds=position
+        )
+    db.commit()
+
+
+def enqueue_trending_thumbnail_artwork(
+    db: Session,
+    trending_paper_ids: list[int],
+    *,
+    cooldown_days: int = THUMBNAIL_ARTWORK_COOLDOWN_DAYS,
+    dry_run: bool = False,
+    settings: Settings | None = None,
+    jobs: CodexPaperJobService = codex_paper_job_service,
+) -> dict:
+    """Queue trending external papers without a thumbnail ahead of all else.
+
+    The homepage shows these papers now, so they skip the backlog's minimum
+    age and daily cap and run before other admin work. The cooldown and the
+    live-job check still apply, so a paper whose own curation is running is
+    left to it, and one the agent already tried is not retried for
+    `cooldown_days`. Papers are queued in trending order.
+    """
+    found = {
+        paper.id: paper
+        for paper in _papers_missing_artwork(db, datetime.now(UTC), cooldown_days)
+        .filter(Paper.id.in_(trending_paper_ids))
+        .all()
+    }
+    candidates = [
+        found[paper_id] for paper_id in trending_paper_ids if paper_id in found
+    ]
+    if not dry_run:
+        _enqueue_artwork_jobs(
+            db,
+            candidates,
+            requested_by=THUMBNAIL_ARTWORK_TRENDING_REQUESTED_BY,
+            priority=THUMBNAIL_ARTWORK_TRENDING_PRIORITY,
+            settings=settings,
+            jobs=jobs,
+        )
+    return {
+        "trending_queued": len(candidates),
+        "trending_queued_paper_ids": [paper.id for paper in candidates],
+    }
+
+
 def enqueue_missing_thumbnail_artwork(
     db: Session,
     *,
@@ -188,40 +285,24 @@ def enqueue_missing_thumbnail_artwork(
     Each queued paper gets one admin-lane enrich-paper job that looks for an
     official PDF or artwork and hands it to the VPS. Papers must be at least
     `min_age_days` old so the daily automatic preload has tried them first.
-    At most `daily_cap` jobs are created per rolling 24 hours, and a paper
-    is not queued again within `cooldown_days`. Newest papers go first.
+    At most `daily_cap` backlog jobs are created per rolling 24 hours
+    (trending jobs do not count), and a paper is not queued again within
+    `cooldown_days`. Newest papers go first.
     """
     now = datetime.now(UTC)
     queued_today = (
         db.query(PaperCurationJob.id)
         .filter(
             PaperCurationJob.policy_version == THUMBNAIL_ARTWORK_POLICY_VERSION,
+            PaperCurationJob.requested_by == THUMBNAIL_ARTWORK_REQUESTED_BY,
             PaperCurationJob.created_at >= now - timedelta(days=1),
         )
         .count()
     )
     budget = max(0, daily_cap - queued_today)
-    recent_or_live_job = (
-        db.query(PaperCurationJob.id)
-        .filter(
-            PaperCurationJob.paper_id == Paper.id,
-            or_(
-                (PaperCurationJob.policy_version == THUMBNAIL_ARTWORK_POLICY_VERSION)
-                & (PaperCurationJob.created_at >= now - timedelta(days=cooldown_days)),
-                PaperCurationJob.status.in_(_LIVE_JOB_STATUSES),
-            ),
-        )
-        .exists()
-    )
     candidates = (
-        db.query(Paper)
-        .filter(
-            Paper.source == "external",
-            Paper.is_latest_version,
-            or_(Paper.thumbnail_url.is_(None), Paper.thumbnail_url == ""),
-            Paper.created_at < now - timedelta(days=min_age_days),
-            ~recent_or_live_job,
-        )
+        _papers_missing_artwork(db, now, cooldown_days)
+        .filter(Paper.created_at < now - timedelta(days=min_age_days))
         .order_by(Paper.date_published.desc().nullslast(), Paper.id.desc())
         .limit(budget)
         .all()
@@ -229,24 +310,14 @@ def enqueue_missing_thumbnail_artwork(
         else []
     )
     if not dry_run:
-        for paper in candidates:
-            jobs.enqueue(
-                db,
-                kind="enrich-paper",
-                paper_id=paper.id,
-                paper_route=get_paper_route_identifier(
-                    paper.source, paper.arxiv_id, paper.id
-                ),
-                paper_title=paper.title,
-                requested_by=THUMBNAIL_ARTWORK_REQUESTED_BY,
-                settings=settings or get_settings(),
-                trigger="admin",
-                policy_version=THUMBNAIL_ARTWORK_POLICY_VERSION,
-                priority=THUMBNAIL_ARTWORK_PRIORITY,
-                dispatch=False,
-                commit=False,
-            )
-        db.commit()
+        _enqueue_artwork_jobs(
+            db,
+            candidates,
+            requested_by=THUMBNAIL_ARTWORK_REQUESTED_BY,
+            priority=THUMBNAIL_ARTWORK_PRIORITY,
+            settings=settings,
+            jobs=jobs,
+        )
     return {
         "dry_run": dry_run,
         "daily_cap": daily_cap,
