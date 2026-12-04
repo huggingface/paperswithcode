@@ -1,25 +1,25 @@
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { taskPath } from "@/lib/routes";
 import ResearchFollowButton from "@/components/ResearchFollowButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { catalogQueries, evaluationQueries } from "@/lib/api/queries";
 import { usePreferences } from "@/lib/preferences";
-import { formatMetricValue } from "@/lib/utils";
 import { deriveLeaderboardPresentation, resolveLeaderboardTask } from "@/lib/leaderboardPresentation";
-import BenchmarkTable from "@/components/benchmark/BenchmarkTable";
 import BenchmarkProgression from "@/components/benchmark/BenchmarkProgression";
+import {
+  BenchmarkBreadcrumb,
+  BenchmarkSubtitle,
+  BenchmarkTitle,
+  HiddenClosedNotice,
+} from "@/components/benchmark/BenchmarkHeader";
+import { BenchmarkLeaderboardCard } from "@/components/benchmark/BenchmarkLeaderboardCard";
+import { BenchmarkSource } from "@/components/benchmark/BenchmarkSource";
+import { HighlightedEvalBanner } from "@/components/benchmark/HighlightedEvalBanner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import LatexTitle from "@/components/LatexTitle";
-import BenchmarkTrendSparkline from "@/components/BenchmarkTrendSparkline";
-import CopyScreenshotButton from "@/components/benchmark/CopyScreenshotButton";
 import { parseParameterFilter } from "@/lib/benchmarkLeaderboard";
 import "@/styles/benchmark-detail.css";
-import { safeExternalHref } from "@/lib/safeExternalHref";
-import { slugify } from "@/lib/slug";
 import NotFound from "@/pages/NotFound";
 import { loadFailurePage } from "@/components/LoadFailurePage";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -27,29 +27,6 @@ import { benchmarkPageTitle } from "@/lib/pageTitles";
 
 const OPEN_SOURCE_FILTER_PARAM = "filter";
 const OPEN_SOURCE_FILTER_VALUE = "open-source";
-
-function extractSourcePaperRouteId(paperUrl?: string | null): string | null {
-  if (!paperUrl) return null;
-
-  const url = paperUrl.trim();
-  const arxivMatch = url.match(/^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/([^/?#]+)/i);
-  if (arxivMatch?.[1]) {
-    return arxivMatch[1].replace(/\.pdf$/i, "");
-  }
-
-  const localMatch = url.match(/^(?:https?:\/\/(?:www\.)?paperswithcode\.co)?\/paper\/([^/?#]+)/i);
-  return localMatch?.[1] ?? null;
-}
-
-function renderBenchmarkPaperTitle(
-  paperTitle: string | undefined,
-  paperLabel: string | null,
-): React.ReactNode {
-  if (paperTitle) {
-    return <LatexTitle title={paperTitle} />;
-  }
-  return paperLabel || "—";
-}
 
 const BenchmarkDetailView: React.FC = () => {
   const { datasetSlug } = useParams<{ datasetSlug: string }>();
@@ -74,7 +51,6 @@ const BenchmarkDetailView: React.FC = () => {
     preferences.hide_closed_source_evals;
   const highlightRowRef = useRef<HTMLTableRowElement | null>(null);
   const didScrollToHighlight = useRef(false);
-  const leaderboardCardRef = useRef<HTMLDivElement | null>(null);
   const [expandedMetricScope, setExpandedMetricScope] = useState<string | null>(null);
   const metricScope = `${datasetSlug}:${taskSlugFromQuery || ""}`;
   const showMoreMetrics = expandedMetricScope === metricScope;
@@ -149,12 +125,7 @@ const BenchmarkDetailView: React.FC = () => {
       metrics: leaderboardMetricsQ.isSuccess,
     },
   });
-  const {
-    primaryTask, hiddenClosedEvals, hiddenClosedTopEval,
-    isSummaryLoading, displayedMetric, displayedSota, displayedSotaModel,
-    isInitialFilteredViewLoading, highlightedEval,
-    hasParameterMetadata, parameterCoverage, orderedMetrics,
-  } = model;
+  const { primaryTask, highlightedEval } = model;
 
   // Bring the highlighted leaderboard row into view once the evaluations
   // query resolves. Guarded by a ref so subsequent metric switches don't
@@ -196,336 +167,52 @@ const BenchmarkDetailView: React.FC = () => {
   const setMetric = (metric: string) => {
     updateSearchParams({ metric });
   };
-  const introducingPaper = dataset.introducing_paper ?? undefined;
-  const sourcePaperRouteId =
-    introducingPaper?.arxiv_id ||
-    introducingPaper?.id ||
-    extractSourcePaperRouteId(dataset.paper_url);
-  const sourcePaperTitle =
-    introducingPaper?.title || dataset.introducing_paper_title || null;
-  const sourcePaperYear = introducingPaper?.published?.slice(0, 4) || dataset.introduced_year || null;
-  const hasSource = !!sourcePaperRouteId || !!dataset.paper_url || !!sourcePaperTitle;
-  const sourcePaperFallbackLabel =
-    introducingPaper?.arxiv_id || dataset.paper_url?.match(/^https?:\/\/(?:www\.)?arxiv\.org\//i)
-      ? `arXiv:${sourcePaperRouteId}`
-      : `Paper ${sourcePaperRouteId}`;
 
   return (
     <div className="page">
       <div className="bm-page">
-        <div className="breadcrumb">
-          <Link to="/tasks">Tasks</Link>
-          {areaQ.data && (
-            <>
-              <span className="sep">/</span>
-              <Link to={`/tasks#area-${slugify(areaQ.data.name)}`}>
-                {areaQ.data.name}
-              </Link>
-            </>
-          )}
-          {primaryTask && (
-            <>
-              <span className="sep">/</span>
-              <Link to={taskPath(primaryTask)}>
-                {primaryTask.name}
-              </Link>
-            </>
-          )}
-          <span className="sep">/</span>
-          <span style={{ color: "var(--accent-text)" }}>{dataset.name}</span>
-        </div>
+        <BenchmarkBreadcrumb area={areaQ.data} primaryTask={primaryTask} datasetName={dataset.name} />
 
-        <div className="bm-title-row">
-          <h1 className="bm-title">{dataset.name}</h1>
-          {benchmarkTrend && (
-            <div className="bm-title-trend" aria-label={`${dataset.name} reporting trend`}>
-              <BenchmarkTrendSparkline
-                history={benchmarkTrend.history}
-                benchmarkName={benchmarkTrend.name}
-              />
-              <span className="bm-title-trend-summary">
-                <strong>{benchmarkTrend.recent_paper_count}</strong>{" "}
-                {benchmarkTrend.recent_paper_count === 1 ? "paper" : "papers"}
-                {benchmarkTrend.rate_change == null ? (
-                  benchmarkTrend.recent_paper_count > 0 && (
-                    <span className="benchmark-trend-change is-new">new</span>
-                  )
-                ) : (
-                  <span
-                    className={`benchmark-trend-change ${
-                      benchmarkTrend.rate_change >= 1 ? "is-up" : "is-down"
-                    }`}
-                  >
-                    {benchmarkTrend.rate_change >= 1 ? "↑" : "↓"}{" "}
-                    {benchmarkTrend.rate_change.toFixed(1)}×
-                  </span>
-                )}
-              </span>
-            </div>
-          )}
-        </div>
+        <BenchmarkTitle name={dataset.name} trend={benchmarkTrend} />
 
         <ResearchFollowButton kind="benchmark" entityId={dataset.id} showFollowers />
 
-        <div className="bm-subtitle">
-          {isSummaryLoading ? (
-            <Skeleton
-              className="h-5 w-64 bm-summary-skeleton"
-              aria-label="Loading benchmark summary"
-            />
-          ) : (
-            <span>
-              {displayedMetric && (
-                <>
-                  <span className="metric-tag">{displayedMetric}</span>
-                  <span style={{ color: "var(--hairline-strong)", margin: "0 8px" }}>·</span>
-                </>
-              )}
-              {displayedSotaModel ? (
-                <span>
-                  Best: <span className="best-name">{formatMetricValue(displayedSota)}</span> by <span className="best-name" style={{ fontStyle: "normal" }}>{displayedSotaModel}</span>
-                </span>
-              ) : (
-                <span>{model.rows.length} evaluations</span>
-              )}
-            </span>
-          )}
-          {dataset.hf_url && (
-            <a
-              className="bm-action-btn"
-              href={dataset.hf_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span aria-hidden="true">🤗</span> View on Hugging Face
-            </a>
-          )}
-        </div>
+        <BenchmarkSubtitle model={model} hfUrl={dataset.hf_url} />
 
         {dataset.description && (
           <p className="bm-description">{dataset.description}</p>
         )}
 
-        {hideClosed && hiddenClosedEvals.length > 0 && (
-          <div className="bm-hidden-closed-notice">
-            <span>
-              {hiddenClosedEvals.length} closed-source {hiddenClosedEvals.length === 1 ? "row is" : "rows are"} hidden
-              {hiddenClosedTopEval?.model_name ? (
-                <>
-                  , including <strong>{hiddenClosedTopEval.model_name}</strong>
-                </>
-              ) : null}
-              .
-            </span>
-            <button
-              type="button"
-              className="bm-hidden-closed-action"
-              onClick={() => setOpenSourceOnly(false)}
-            >
-              Show closed-source
-            </button>
-          </div>
+        {hideClosed && (
+          <HiddenClosedNotice model={model} onShowClosed={() => setOpenSourceOnly(false)} />
         )}
 
-        {hasSource && (
-          <div className="method-source" style={{ marginTop: 0, marginBottom: 18 }}>
-            <span className="method-source-label">Source</span>
-            {sourcePaperRouteId ? (
-              <Link
-                to={`/paper/${sourcePaperRouteId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="method-source-link"
-              >
-                <span className="method-source-title">
-                  {sourcePaperTitle ? (
-                    <LatexTitle title={sourcePaperTitle} />
-                  ) : (
-                    sourcePaperFallbackLabel
-                  )}
-                </span>
-                {sourcePaperYear && (
-                  <span className="method-source-meta">{sourcePaperYear}</span>
-                )}
-              </Link>
-            ) : dataset.paper_url ? (
-              <a
-                href={safeExternalHref(dataset.paper_url) ?? undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="method-source-link"
-              >
-                <span className="method-source-title">
-                  {sourcePaperTitle ? (
-                    <LatexTitle title={sourcePaperTitle} />
-                  ) : (
-                    dataset.paper_url
-                  )}
-                </span>
-                {sourcePaperYear && (
-                  <span className="method-source-meta">{sourcePaperYear}</span>
-                )}
-              </a>
-            ) : (
-              <div className="method-source-link is-static">
-                <span className="method-source-title">
-                  {sourcePaperTitle ? <LatexTitle title={sourcePaperTitle} /> : null}
-                </span>
-                {sourcePaperYear && (
-                  <span className="method-source-meta">{sourcePaperYear}</span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        <BenchmarkSource dataset={dataset} />
 
         <BenchmarkProgression model={model} datasetName={dataset.name} hideClosed={hideClosed}
           setHideClosed={setOpenSourceOnly} setMetric={setMetric} />
 
-        {highlightedEval && (() => {
-          const paperRouteId = highlightedEval.paper_arxiv_id || highlightedEval.paper_id;
-          const paperLabel =
-            highlightedEval.paper_title ||
-            (highlightedEval.paper_arxiv_id
-              ? `arXiv:${highlightedEval.paper_arxiv_id}`
-              : null);
-          const metricForRow =
-            highlightedEval.best_metric && highlightedEval.metrics?.[highlightedEval.best_metric] !== undefined
-              ? highlightedEval.best_metric
-              : model.activeMetric;
-          const metricValue = highlightedEval.metrics?.[metricForRow];
-          return (
-            <div className="bm-highlight-banner" role="status">
-              <span className="bm-highlight-dot" aria-hidden="true" />
-              <div className="bm-highlight-text">
-                <span className="bm-highlight-label">Comparing result</span>
-                <span className="bm-highlight-paper">
-                  {highlightedEval.model_name || paperLabel || "—"}
-                  {highlightedEval.harness ? ` · ${highlightedEval.harness}` : ""}
-                </span>
-                <span className="bm-highlight-meta">
-                  {metricValue !== undefined && metricForRow ? (
-                    <>
-                      {metricForRow}: {formatMetricValue(metricValue)}
-                      {paperLabel ? " · " : ""}
-                    </>
-                  ) : null}
-                  {paperRouteId ? (
-                    <Link to={`/paper/${paperRouteId}`}>
-                      {renderBenchmarkPaperTitle(highlightedEval.paper_title, paperLabel)}
-                    </Link>
-                  ) : (
-                    renderBenchmarkPaperTitle(highlightedEval.paper_title, paperLabel)
-                  )}
-                </span>
-              </div>
-            </div>
-          );
-        })()}
+        {highlightedEval && (
+          <HighlightedEvalBanner highlightedEval={highlightedEval} activeMetric={model.activeMetric} />
+        )}
 
-        <div className="bm-card" ref={leaderboardCardRef}>
-          <div className="bm-card-screenshot-header" aria-hidden="true">
-            <div className="bm-card-screenshot-title">
-              <span className="bm-card-screenshot-eyebrow">Benchmark</span>
-              <span className="bm-card-screenshot-name">{dataset.name}</span>
-            </div>
-            <div className="bm-card-screenshot-brand">
-              <span className="brand">
-                <span className="brand-mark"></span>
-                <span className="brand-name">Papers <em>With Code</em></span>
-              </span>
-              <span className="bm-card-screenshot-url">paperswithcode.co</span>
-            </div>
-          </div>
-          <div className="bm-card-head">
-            <h2 className="bm-card-title">Leaderboard</h2>
-            <div className="bm-card-actions">
-              {model.allowedMetrics.length > 1 && (
-                <label className="bm-view-select">
-                  <span className="bm-view-select-label">View</span>
-                  <select
-                    value={model.activeMetric}
-                    onChange={(e) => setMetric(e.target.value)}
-                  >
-                    {orderedMetrics.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="bm-closed-toggle" title="Show or hide evaluations of closed-source models">
-                <Switch
-                  className="bm-closed-toggle-switch"
-                  checked={!hideClosed}
-                  onCheckedChange={(checked) => setOpenSourceOnly(!checked)}
-                  aria-label="Show closed-source models"
-                />
-                <span className="bm-closed-toggle-label">Closed-source</span>
-              </label>
-              {!isInitialFilteredViewLoading && !hasParameterMetadata && evalsQ.isSuccess ? (
-                <span className="bm-parameter-unavailable">Parameter metadata unavailable</span>
-              ) : null}
-              <CopyScreenshotButton targetRef={leaderboardCardRef} label="leaderboard" />
-            </div>
-          </div>
-          {!isInitialFilteredViewLoading && hasParameterMetadata && (
-            <div className="bm-parameter-filter-bar">
-              <span className="bm-parameter-filter-label">Parameters Size</span>
-              <div className="bm-parameter-filter-options" role="group" aria-label="Filter leaderboard by parameter size">
-                {model.parameterFilters.map((filter) => {
-                  const { selected, disabled } = filter;
-                  return (
-                    <button
-                      key={filter.label}
-                      type="button"
-                      className={`bm-parameter-filter-option${selected ? " is-active" : ""}`}
-                      aria-pressed={selected}
-                      disabled={disabled}
-                      onClick={() => setParameterFilter(filter.maxParametersExclusive)}
-                    >
-                      {filter.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="bm-parameter-coverage">
-                Parameters known for {parameterCoverage.parameter_coverage_known} of {parameterCoverage.parameter_coverage_total} entries
-              </span>
-            </div>
-          )}
-          {evalsQ.isLoading || isInitialFilteredViewLoading ? (
-            <div style={{ padding: 16 }}>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full mb-2" />
-              ))}
-            </div>
-          ) : model.rows.length === 0 ? (
-            parameterBound ? (
-              <div className="no-results">
-                No known parameter counts match this filter. {" "}
-                <button type="button" className="bm-empty-filter-action" onClick={() => setParameterFilter(undefined)}>Show all</button>
-              </div>
-            ) : <div className="no-results">No evaluations submitted yet.</div>
-          ) : (
-            <>
-            {orderedMetrics.length > fittingMetricCount && (
-              <div className="bm-metric-columns-control">
-                <button
-                  type="button"
-                  className="bm-metric-columns-toggle"
-                  aria-expanded={showMoreMetrics}
-                  aria-controls="benchmark-leaderboard"
-                  onClick={() => setExpandedMetricScope(showMoreMetrics ? null : metricScope)}
-                >
-                  {showMoreMetrics ? "Show fewer metrics" : `Show more metrics (${orderedMetrics.length - fittingMetricCount})`}
-                </button>
-                {showMoreMetrics && <span>Scroll metrics horizontally; model and paper details stay visible.</span>}
-              </div>
-            )}
-            <BenchmarkTable datasetName={dataset.name} model={model} showHarness={showHarness} setMetric={setMetric} highlightRowRef={highlightRowRef} onFittingMetricCountChange={setFittingMetricCount} />
-            </>
-          )}
-        </div>
+        <BenchmarkLeaderboardCard
+          datasetName={dataset.name}
+          showHarness={showHarness}
+          model={model}
+          hideClosed={hideClosed}
+          parameterBound={parameterBound}
+          evaluationsLoading={evalsQ.isLoading}
+          evaluationsLoaded={evalsQ.isSuccess}
+          showMoreMetrics={showMoreMetrics}
+          fittingMetricCount={fittingMetricCount}
+          highlightRowRef={highlightRowRef}
+          setMetric={setMetric}
+          setOpenSourceOnly={setOpenSourceOnly}
+          setParameterFilter={setParameterFilter}
+          onToggleMoreMetrics={() => setExpandedMetricScope(showMoreMetrics ? null : metricScope)}
+          onFittingMetricCountChange={setFittingMetricCount}
+        />
       </div>
     </div>
   );
