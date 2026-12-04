@@ -208,3 +208,5 @@ export function buildPaperDetailPresentation(
     successorPapers: paper.successor_papers ?? [],
   };
 }
+
+export type PaperDetailPresentation = ReturnType<typeof buildPaperDetailPresentation>;
