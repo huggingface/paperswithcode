@@ -1,5 +1,6 @@
 import {
   type ChatBrowserLatencyUpdate,
+  type ChatMessage,
   reportChatLatency,
 } from "./chat";
 
@@ -76,5 +77,57 @@ export class ChatLatencyTracker {
 
   private send(update: ChatBrowserLatencyUpdate): void {
     if (this.requestId) this.report(this.requestId, update);
+  }
+}
+
+/** The latency record of the run that is streaming; other runs are ignored. */
+export class ChatRunLatency {
+  private current: { controller: AbortController; tracker: ChatLatencyTracker } | null = null;
+
+  begin(controller: AbortController) {
+    this.current = { controller, tracker: new ChatLatencyTracker(performance.now()) };
+  }
+
+  /** Stop recording, or only if `controller`'s run is the one being recorded. */
+  clear(controller?: AbortController) {
+    if (!controller || this.current?.controller === controller) this.current = null;
+  }
+
+  recordStreamStart(controller: AbortController, requestId: string) {
+    this.trackerOf(controller)?.recordStreamStart(requestId, performance.now());
+  }
+
+  recordTerminal(controller: AbortController, classification: ChatTerminalClassification) {
+    this.trackerOf(controller)?.recordTerminal(classification);
+  }
+
+  /** Record what the latest rendered reply shows. */
+  recordRendered(messages: ChatMessage[]) {
+    const tracker = this.current?.tracker;
+    if (!tracker) return;
+    const assistant = messages.at(-1);
+    if (assistant?.role !== "assistant") return;
+    const blocks = assistant.blocks ?? [];
+    const visible = blocks.some((block) => (
+      block.kind === "tool"
+      || (block.kind === "reasoning" && Boolean(block.text.trim()))
+      || (block.kind === "answer" && Boolean(block.text.trim()))
+    ));
+    if (!visible) return;
+    const renderedAt = performance.now();
+    tracker.recordFirstVisible(renderedAt);
+    for (const block of blocks) {
+      if (block.kind === "reasoning" && block.text.trim()) {
+        tracker.recordSemantic("reasoning", renderedAt);
+      } else if (block.kind === "tool") {
+        tracker.recordSemantic("tool", renderedAt);
+      } else if (block.kind === "answer" && block.text.trim()) {
+        tracker.recordSemantic("answer", renderedAt);
+      }
+    }
+  }
+
+  private trackerOf(controller: AbortController) {
+    return this.current?.controller === controller ? this.current.tracker : null;
   }
 }

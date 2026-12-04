@@ -3,13 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@/lib/chat";
 import { ChatConversation } from "./ChatConversation";
 
-vi.mock("./ChatMessage", () => ({
+vi.mock("./ChatUserMessage", () => ({
   UserMessage: ({ id, onResendDraft }: {
     id: string;
     onResendDraft: (draft: { text: string; paperMentions: [] }) => boolean;
   }) => <div data-message-id={id}>
     <button onClick={() => onResendDraft({ text: "Edited question", paperMentions: [] })}>Edit {id}</button>
   </div>,
+}));
+
+vi.mock("./ChatMessage", () => ({
   AssistantMessage: ({ onToggleBlock, onRetryCompaction, msg }: {
     onToggleBlock: (id: string, index: number) => void;
     msg: ChatMessage;

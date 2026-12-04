@@ -151,6 +151,236 @@ export function carryReasoningTiming(local: ChatMessage[], reloaded: ChatMessage
   return changed ? result : reloaded;
 }
 
+function appendBlock(messages: ChatMessage[], block: ChatBlock): ChatMessage[] {
+  return patchLast(messages, (message) => {
+    const visible = withoutWorkspaceStatus(message);
+    return { ...visible, blocks: [...(visible.blocks ?? []), block] };
+  });
+}
+
+const endActiveReasoning = (block: ChatBlock): ChatBlock => (
+  block.kind === "reasoning" && block.active ? endReasoning(block) : block
+);
+
+const failRunningTool = (block: ChatBlock): ChatBlock => (
+  block.kind === "tool" && block.status === "running" ? { ...block, status: "error", open: true } : block
+);
+
+const finishAnswer = (block: ChatBlock): ChatBlock => (
+  block.kind === "answer" ? { ...block, done: true } : block
+);
+
+/** End the reply's stream, settling each of its blocks with `settle`. */
+function endStream(
+  message: ChatMessage,
+  settle: (block: ChatBlock) => ChatBlock,
+  fields: Partial<ChatMessage>,
+): ChatMessage {
+  return {
+    ...message,
+    streaming: false,
+    compacting: false,
+    ...fields,
+    blocks: (message.blocks ?? []).map(settle),
+  };
+}
+
+/** How an event changes the transcript; stream and title events leave it alone. */
+function reduceEventMessages(messages: ChatMessage[], event: ChatEvent): ChatMessage[] {
+  switch (event.type) {
+    case "lifecycle":
+      return patchLast(messages, (message) => (
+        message.role === "assistant"
+        && message.streaming
+        && (message.blocks?.length ?? 0) === 0
+          ? { ...message, progress: event.phase }
+          : message
+      ));
+    case "compaction_status":
+      return patchLast(messages, (message) => ({
+        ...message, compacting: Boolean(message.streaming && event.state === "started"),
+      }));
+    case "reasoning_start":
+      return appendBlock(
+        patchLast(messages, (message) => ({ ...message, blocks: message.blocks?.map(endActiveReasoning) })),
+        { kind: "reasoning", text: "", active: true, open: true, startedAt: Date.now() },
+      );
+    case "reasoning_delta":
+      return patchBlock(
+        messages,
+        (block, index, blocks) => block.kind === "reasoning"
+          && findLastMatchingIndex(blocks, (candidate) => candidate.kind === "reasoning") === index,
+        (block) => block.kind === "reasoning"
+          ? { ...block, text: block.text + event.text }
+          : block,
+      );
+    case "reasoning_end":
+      return patchLast(messages, (message) => {
+        const blocks = message.blocks ?? [];
+        const currentIndex = findLastMatchingIndex(
+          blocks,
+          (block) => block.kind === "reasoning" && block.active,
+        );
+        if (currentIndex < 0) return message;
+        const current = blocks[currentIndex];
+        if (current.kind !== "reasoning") return message;
+        const previous = blocks[currentIndex - 1];
+        if (previous?.kind === "reasoning" && previous.text === current.text) {
+          return { ...message, blocks: blocks.filter((_block, index) => index !== currentIndex) };
+        }
+        return {
+          ...message,
+          blocks: blocks.map((block, index) => index === currentIndex
+            ? endReasoning(current)
+            : block),
+        };
+      });
+    case "tool_call":
+      return appendBlock(messages, {
+        kind: "tool",
+        id: event.id,
+        name: event.name,
+        args: event.args,
+        status: "running",
+        open: false,
+      });
+    case "tool_call_start":
+      return appendBlock(messages, {
+        kind: "tool",
+        schema_version: 2,
+        id: event.id,
+        name: event.name,
+        args: {},
+        argumentText: "",
+        argumentState: "streaming",
+        arguments_redacted: event.redacted,
+        status: "running",
+        open: false,
+      });
+    case "tool_call_arguments_delta":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "tool" && block.id === event.id,
+        (block) => block.kind === "tool" ? {
+          ...block,
+          args: event.partial_args,
+          argumentText: event.snapshot
+            ? event.delta
+            : `${block.argumentText ?? ""}${event.delta}`,
+          arguments_redacted: block.arguments_redacted || event.redacted,
+        } : block,
+      );
+    case "tool_call_arguments_done":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "tool" && block.id === event.id,
+        (block) => block.kind === "tool" ? {
+          ...block,
+          args: event.args,
+          argumentText: JSON.stringify(event.args),
+          argumentState: "done",
+          arguments_redacted: block.arguments_redacted || event.redacted,
+        } : block,
+      );
+    case "app_start":
+      return appendBlock(messages, {
+        kind: "app", schema_version: 1, instance_id: event.instance_id,
+        provider: event.provider, server: event.server, tool: event.tool,
+        resource_uri: event.resource_uri, status: "loading", input: event.input,
+        result: { content: [], structuredContent: {}, isError: false },
+        csp: {}, permissions: { clipboardWrite: true }, height: 525,
+      });
+    case "app_result":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "app" && block.instance_id === event.id,
+        (block) => block.kind === "app" ? { ...block, status: event.status, result: event.result } : block,
+      );
+    case "tool_result":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "tool" && block.id === event.id,
+        (block) => block.kind !== "tool"
+          ? block
+          : event.status
+            ? {
+                ...block,
+                schema_version: 2,
+                status: event.status,
+                took_ms: event.took_ms,
+                content: event.content,
+                metadata: event.metadata,
+                open: event.status !== "success",
+              }
+            : {
+                ...block,
+                status: "done",
+                hits: event.hits,
+                took_ms: event.took_ms,
+                results: event.results,
+              },
+      );
+    case "artifact_start":
+      return appendBlock(messages, {
+        kind: "artifact", schema_version: 1, scope: "owner",
+        publication_id: event.publication_id, identifier: event.identifier,
+        artifact_kind: "posterly", title: event.title, status: "generating",
+        phase: "publishing_poster",
+      });
+    case "artifact_ready":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "artifact" && block.publication_id === event.publication_id,
+        (block) => block.kind === "artifact" ? {
+          ...block, artifact_id: event.artifact_id, version_id: event.version_id,
+          identifier: event.identifier, version: event.version, title: event.title,
+          status: "ready", preview_mime: event.preview_mime,
+          source_language: event.source_language, gate_status: event.gate_status,
+          total_bytes: event.total_bytes, phase: undefined,
+        } : block,
+      );
+    case "artifact_error":
+      return patchBlock(
+        messages,
+        (block) => block.kind === "artifact" && block.publication_id === event.publication_id,
+        (block) => block.kind === "artifact" ? {
+          ...block, status: "error", phase: undefined,
+          error_code: event.code, error_message: event.message,
+        } : block,
+      );
+    case "answer_delta":
+      return patchLast(messages, (message) => {
+        const visible = withoutWorkspaceStatus(message);
+        const blocks = visible.blocks ?? [];
+        const last = blocks.at(-1);
+        if (last?.kind === "answer" && !last.done) {
+          return {
+            ...visible,
+            blocks: [...blocks.slice(0, -1), { ...last, text: last.text + event.text }],
+          };
+        }
+        return {
+          ...visible,
+          blocks: [...blocks, { kind: "answer", text: event.text, done: false }],
+        };
+      });
+    case "done":
+      return patchLast(messages, (message) => endStream(
+        message,
+        (block) => finishAnswer(endActiveReasoning(block)),
+        { followups: event.followups, finishReason: event.finish_reason, citations: event.citations },
+      ));
+    case "error":
+      return patchLast(messages, (message) => endStream(
+        message,
+        (block) => failRunningTool(endActiveReasoning(block)),
+        { error: event.message, errorCode: event.code },
+      ));
+    default:
+      return messages;
+  }
+}
+
 function reduceEvent(
   state: ChatLifecycleState,
   event: ChatEvent,
@@ -158,21 +388,6 @@ function reduceEvent(
   switch (event.type) {
     case "stream_start":
       return event.session_id ? { ...state, sessionId: event.session_id } : state;
-    case "sandbox_start":
-    case "sandbox_ready":
-    case "workspace_ready":
-      return state;
-    case "lifecycle":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => (
-          message.role === "assistant"
-          && message.streaming
-          && (message.blocks?.length ?? 0) === 0
-            ? { ...message, progress: event.phase }
-            : message
-        )),
-      };
     case "session_title_start":
       return { ...state, title: "" };
     case "session_title_delta":
@@ -182,299 +397,19 @@ function reduceEvent(
       };
     case "session_title_done":
       return { ...state, title: event.title };
-    case "compaction_status":
-      return { ...state, messages: patchLast(state.messages, (message) => ({
-        ...message, compacting: Boolean(message.streaming && event.state === "started"),
-      })) };
-    case "reasoning_start":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          return {
-            ...visible,
-            blocks: [
-              ...(visible.blocks ?? []).map((block) => (
-                block.kind === "reasoning" && block.active
-                  ? endReasoning(block)
-                  : block
-              )),
-              { kind: "reasoning", text: "", active: true, open: true, startedAt: Date.now() },
-            ],
-          };
-        }),
-      };
-    case "reasoning_delta":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block, index, blocks) => block.kind === "reasoning"
-            && findLastMatchingIndex(blocks, (candidate) => candidate.kind === "reasoning") === index,
-          (block) => block.kind === "reasoning"
-            ? { ...block, text: block.text + event.text }
-            : block,
-        ),
-      };
-    case "reasoning_end":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const blocks = message.blocks ?? [];
-          const currentIndex = findLastMatchingIndex(
-            blocks,
-            (block) => block.kind === "reasoning" && block.active,
-          );
-          if (currentIndex < 0) return message;
-          const current = blocks[currentIndex];
-          if (current.kind !== "reasoning") return message;
-          const previous = blocks[currentIndex - 1];
-          if (previous?.kind === "reasoning" && previous.text === current.text) {
-            return { ...message, blocks: blocks.filter((_block, index) => index !== currentIndex) };
-          }
-          return {
-            ...message,
-            blocks: blocks.map((block, index) => index === currentIndex
-              ? endReasoning(current)
-              : block),
-          };
-        }),
-      };
-    case "tool_call":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          return {
-            ...visible,
-            blocks: [...(visible.blocks ?? []), {
-              kind: "tool",
-              id: event.id,
-              name: event.name,
-              args: event.args,
-              status: "running",
-              open: false,
-            }],
-          };
-        }),
-      };
-    case "tool_call_start":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          return {
-            ...visible,
-            blocks: [...(visible.blocks ?? []), {
-              kind: "tool",
-              schema_version: 2,
-              id: event.id,
-              name: event.name,
-              args: {},
-              argumentText: "",
-              argumentState: "streaming",
-              arguments_redacted: event.redacted,
-              status: "running",
-              open: false,
-            }],
-          };
-        }),
-      };
-    case "tool_call_arguments_delta":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "tool" && block.id === event.id,
-          (block) => block.kind === "tool" ? {
-            ...block,
-            args: event.partial_args,
-            argumentText: event.snapshot
-              ? event.delta
-              : `${block.argumentText ?? ""}${event.delta}`,
-            arguments_redacted: block.arguments_redacted || event.redacted,
-          } : block,
-        ),
-      };
-    case "tool_call_arguments_done":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "tool" && block.id === event.id,
-          (block) => block.kind === "tool" ? {
-            ...block,
-            args: event.args,
-            argumentText: JSON.stringify(event.args),
-            argumentState: "done",
-            arguments_redacted: block.arguments_redacted || event.redacted,
-          } : block,
-        ),
-      };
-    case "app_start":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          return { ...visible, blocks: [...(visible.blocks ?? []), {
-            kind: "app", schema_version: 1, instance_id: event.instance_id,
-            provider: event.provider, server: event.server, tool: event.tool,
-            resource_uri: event.resource_uri, status: "loading", input: event.input,
-            result: { content: [], structuredContent: {}, isError: false },
-            csp: {}, permissions: { clipboardWrite: true }, height: 525,
-          }] };
-        }),
-      };
-    case "app_result":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "app" && block.instance_id === event.id,
-          (block) => block.kind === "app" ? { ...block, status: event.status, result: event.result } : block,
-        ),
-      };
-    case "tool_result":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "tool" && block.id === event.id,
-          (block) => block.kind !== "tool"
-            ? block
-            : event.status
-              ? {
-                  ...block,
-                  schema_version: 2,
-                  status: event.status,
-                  took_ms: event.took_ms,
-                  content: event.content,
-                  metadata: event.metadata,
-                  open: event.status !== "success",
-                }
-              : {
-                  ...block,
-                  status: "done",
-                  hits: event.hits,
-                  took_ms: event.took_ms,
-                  results: event.results,
-                },
-        ),
-      };
-    case "artifact_start":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          return { ...visible, blocks: [...(visible.blocks ?? []), {
-            kind: "artifact", schema_version: 1, scope: "owner",
-            publication_id: event.publication_id, identifier: event.identifier,
-            artifact_kind: "posterly", title: event.title, status: "generating",
-            phase: "publishing_poster",
-          }] };
-        }),
-      };
-    case "artifact_ready":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "artifact" && block.publication_id === event.publication_id,
-          (block) => block.kind === "artifact" ? {
-            ...block, artifact_id: event.artifact_id, version_id: event.version_id,
-            identifier: event.identifier, version: event.version, title: event.title,
-            status: "ready", preview_mime: event.preview_mime,
-            source_language: event.source_language, gate_status: event.gate_status,
-            total_bytes: event.total_bytes, phase: undefined,
-          } : block,
-        ),
-      };
-    case "artifact_error":
-      return {
-        ...state,
-        messages: patchBlock(
-          state.messages,
-          (block) => block.kind === "artifact" && block.publication_id === event.publication_id,
-          (block) => block.kind === "artifact" ? {
-            ...block, status: "error", phase: undefined,
-            error_code: event.code, error_message: event.message,
-          } : block,
-        ),
-      };
-    case "answer_delta":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => {
-          const visible = withoutWorkspaceStatus(message);
-          const blocks = visible.blocks ?? [];
-          const last = blocks.at(-1);
-          if (last?.kind === "answer" && !last.done) {
-            return {
-              ...visible,
-              blocks: [...blocks.slice(0, -1), { ...last, text: last.text + event.text }],
-            };
-          }
-          return {
-            ...visible,
-            blocks: [...blocks, { kind: "answer", text: event.text, done: false }],
-          };
-        }),
-      };
-    case "done":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => ({
-          ...message,
-          streaming: false,
-          compacting: false,
-          followups: event.followups,
-          finishReason: event.finish_reason,
-          citations: event.citations,
-          blocks: (message.blocks ?? []).map((block) => (
-            block.kind === "answer"
-              ? { ...block, done: true }
-              : block.kind === "reasoning" && block.active
-                ? endReasoning(block)
-                : block
-          )),
-        })),
-      };
-    case "error":
-      return {
-        ...state,
-        messages: patchLast(state.messages, (message) => ({
-          ...message,
-          streaming: false,
-          compacting: false,
-          error: event.message,
-          errorCode: event.code,
-          blocks: (message.blocks ?? []).map((block) => (
-            block.kind === "reasoning" && block.active
-              ? endReasoning(block)
-              : block.kind === "tool" && block.status === "running"
-                ? { ...block, status: "error", open: true }
-              : block
-          )),
-        })),
-      };
-    default:
-      return state;
+    default: {
+      const messages = reduceEventMessages(state.messages, event);
+      return messages === state.messages ? state : { ...state, messages };
+    }
   }
 }
 
 function stopMessages(messages: ChatMessage[]): ChatMessage[] {
-  return patchLast(messages, (message) => {
-    if (message.role !== "assistant") return message;
-    const blocks = (message.blocks ?? []).flatMap((block): ChatBlock[] => {
-      if (block.kind === "tool" && block.status === "running") {
-        return [{ ...block, status: "error", open: true }];
-      }
-      if (block.kind === "reasoning" && block.active) return [endReasoning(block)];
-      if (block.kind === "answer") return [{ ...block, done: true }];
-      return [block];
-    });
-    return { ...message, blocks, streaming: false, compacting: false, finishReason: "stopped" };
-  });
+  return patchLast(messages, (message) => message.role !== "assistant" ? message : endStream(
+    message,
+    (block) => finishAnswer(failRunningTool(endActiveReasoning(block))),
+    { finishReason: "stopped" },
+  ));
 }
 
 export function chatLifecycleReducer(
