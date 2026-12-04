@@ -98,6 +98,13 @@ _GENERIC_TOKENS = frozenset(
 
 
 _CORPORATE_SUFFIXES = frozenset({"ai", "labs", "lab", "hq", "inc", "lm", "research"})
+_PUBLISHER_ORGANIZATIONS = {
+    "ai2": ("allenai",),
+    "ant": ("antgroup", "inclusionai"),
+    "sber": ("aisage",),
+    "volcanoengine": ("volcengine",),
+    "zhipu": ("zai", "thudm"),
+}
 
 
 def signal_key(lab: str, model_name: str) -> str:
@@ -293,6 +300,20 @@ def _identity_tokens(*values: str | None) -> set[str]:
         joined = "".join(words)
         if len(joined) >= 3:
             tokens.add(joined)
+        compact = re.sub(r"[^a-z0-9]+", "", value.casefold())
+        if len(compact) >= 3 and compact not in _GENERIC_TOKENS:
+            tokens.add(compact)
+    return tokens
+
+
+def _publisher_tokens(publisher_names: list[str]) -> set[str]:
+    tokens = _identity_tokens(*publisher_names)
+    stems = {token.rstrip("0123456789") for token in tokens}
+    tokens.update(
+        stem for stem in stems if len(stem) >= 4 and stem not in _GENERIC_TOKENS
+    )
+    for token in list(tokens):
+        tokens.update(_PUBLISHER_ORGANIZATIONS.get(token, ()))
     return tokens
 
 
@@ -341,8 +362,9 @@ def is_first_party_source(
     """Whether ``url`` is hosted by the publisher, not a news or mirror site.
 
     The host (or the Hub/GitHub organization) must carry the publisher's or
-    model's name, and it must not be the host of the news page that surfaced
-    the release.
+    model's name, the model family without its version suffix ("Qwen" for
+    "Qwen4"), or a known organization of the publisher ("allenai" for Ai2), and
+    it must not be the host of the news page that surfaced the release.
     """
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
@@ -353,7 +375,7 @@ def is_first_party_source(
         if host == lead_host:
             return False
     host_tokens, account = _host_tokens(url)
-    names = _identity_tokens(*publisher_names)
+    names = _publisher_tokens(publisher_names)
     return any(
         _names_match(token, name, account=account)
         for token in host_tokens
