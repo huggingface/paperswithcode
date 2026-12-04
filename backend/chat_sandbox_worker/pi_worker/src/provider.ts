@@ -187,6 +187,15 @@ export async function createProvider(
   return { runtime, model };
 }
 
+// Recovery retries one level lower: a retry at the same effort tends to spend
+// the whole output budget thinking again and outlive the recovery deadline.
+export function recoveryThinkingLevel(effort: string): "low" | "medium" | "high" | undefined {
+  if (effort === "max") return "high";
+  if (effort === "high") return "medium";
+  if (effort === "medium") return "low";
+  return undefined;
+}
+
 export function thinkingLevel(effort: string): "low" | "medium" | "high" | "max" {
   if (effort === "low") return "low";
   if (effort === "medium") return "medium";
