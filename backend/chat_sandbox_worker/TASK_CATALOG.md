@@ -411,6 +411,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `voice-activity-detection` — Voice Activity Detection
 - `voice-cloning` — Voice cloning
 - `watermark-removal` — Watermark Removal
+- `web-search-agents` — Web Search Agents
 - `world-knowledge` — World Knowledge
 - `world-models` — World Models
 - `zero-shot-segmentation` — Zero-shot segmentation
