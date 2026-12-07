@@ -227,6 +227,51 @@ def test_parser_rejects_truncation_wrong_dataset_and_invalid_scores():
         parse_arc_prize_leaderboard(payload, config)
 
 
+def test_parser_skips_kaggle_competition_rows_and_rejects_other_result_urls():
+    config = VersionConfig(
+        "test",
+        "https://example.test",
+        "expected",
+        "ARC-Test",
+        "arc-test",
+        "Accuracy",
+        1,
+        3,
+    )
+    model = {
+        "modelId": "model",
+        "modelGroup": "group",
+        "modelDisplayName": "Model",
+        "modelType": "CoT",
+        "datasetId": "expected",
+        "datasetDisplayName": "ARC-Test",
+        "score": 0.5,
+        "resultsUrl": "/results/model",
+        "display": True,
+    }
+    winner = {
+        **model,
+        "modelId": "fields-model-2026",
+        "modelGroup": "Kaggle",
+        "modelDisplayName": "Yi-Chia Chen @ Fields Model",
+        "modelType": "Custom",
+        "score": 0.9125,
+        "resultsUrl": "/competitions/2026#arc-agi-2-winners",
+    }
+    payload = {
+        "version": "test",
+        "generatedAt": "2026-12-04T23:23:47.831Z",
+        "evaluations": [winner, model],
+    }
+
+    snapshot = parse_arc_prize_leaderboard(payload, config)
+
+    assert [entry.model_id for entry in snapshot.entries] == ["model"]
+    winner["resultsUrl"] = "/leaderboard/fields-model-2026"
+    with pytest.raises(ValueError, match="resultsUrl is invalid"):
+        parse_arc_prize_leaderboard(payload, config)
+
+
 def test_v3_parser_accepts_leaderboard_growth_past_one_hundred_rows():
     config = VERSION_CONFIGS["v3"]
     payload = {
