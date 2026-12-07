@@ -258,15 +258,29 @@ def test_parser_skips_kaggle_competition_rows_and_rejects_other_result_urls():
         "score": 0.9125,
         "resultsUrl": "/competitions/2026#arc-agi-2-winners",
     }
+    writeup = {
+        **winner,
+        "modelId": "tufa-labs-2026",
+        "modelDisplayName": "Tufa Labs",
+        "score": 0.7256,
+        "resultsUrl": (
+            "https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/"
+            "writeups/general-approaches-now-beat-domain-specific-tricks"
+        ),
+    }
     payload = {
         "version": "test",
         "generatedAt": "2026-12-04T23:23:47.831Z",
-        "evaluations": [winner, model],
+        "evaluations": [winner, writeup, model],
     }
 
     snapshot = parse_arc_prize_leaderboard(payload, config)
 
     assert [entry.model_id for entry in snapshot.entries] == ["model"]
+    writeup["resultsUrl"] = "https://www.kaggle.com/models/tufa-labs"
+    with pytest.raises(ValueError, match="resultsUrl is invalid"):
+        parse_arc_prize_leaderboard(payload, config)
+    writeup["resultsUrl"] = "/competitions/2026#arc-agi-3-winners"
     winner["resultsUrl"] = "/leaderboard/fields-model-2026"
     with pytest.raises(ValueError, match="resultsUrl is invalid"):
         parse_arc_prize_leaderboard(payload, config)

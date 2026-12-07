@@ -24,7 +24,10 @@ TASK_SLUG = "reasoning"
 MIN_REVIEWED = {"v1": 10, "v2": 10, "v3": 3}
 LEGACY_METHODOLOGY_PREFIX = "Strongest verified configuration for this paper/release"
 MODEL_TYPES = frozenset({"CoT", "Base LLM"})
-COMPETITION_RESULTS_PREFIX = "/competitions/"
+COMPETITION_RESULTS_PREFIXES = (
+    "/competitions/",
+    "https://www.kaggle.com/competitions/",
+)
 _CONFIG_SUFFIX = re.compile(
     r"\s*\((?=[^)])(?:thinking|reasoning)?,?\s*"
     r"(?:\d+k|none|minimal|low|medium|high|xhigh|max)?\)$",
@@ -384,7 +387,7 @@ def parse_arc_prize_leaderboard(
         results_url = raw.get("resultsUrl") or None
         if results_url is not None and (
             not isinstance(results_url, str)
-            or not results_url.startswith(("/results/", COMPETITION_RESULTS_PREFIX))
+            or not results_url.startswith(("/results/", *COMPETITION_RESULTS_PREFIXES))
         ):
             raise ValueError(f"ARC Prize resultsUrl is invalid for {model_id}")
         signature = (group, model_name, score, results_url, raw["display"])
@@ -398,7 +401,7 @@ def parse_arc_prize_leaderboard(
         model_ids[model_id] = signature
         if not raw["display"] or (
             results_url is not None
-            and results_url.startswith(COMPETITION_RESULTS_PREFIX)
+            and results_url.startswith(COMPETITION_RESULTS_PREFIXES)
         ):
             continue
         entries.append(
