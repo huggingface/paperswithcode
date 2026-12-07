@@ -404,6 +404,37 @@ def test_engine_revises_legacy_rows_and_retires_gone_providers():
     assert (second.created, second.changed, second.deleted) == (0, 0, [])
 
 
+def test_trailing_zero_scores_revise_values_stored_at_higher_precision():
+    session = _session()
+    board = _board(_identities())
+    others = "".join(
+        _row(f"model-{index}", 50 + index / 10, hf=f"org/model-{index}")
+        for index in range(1, 40)
+    )
+    _sync(
+        session,
+        board,
+        parse_parsebench_leaderboard(
+            HEADER + others + "model-0,VLM - Open Weight,70.27,71.23,69.27,"
+            "70.27,70.27,70.27,,,,,,org/model-0\n"
+        ),
+    )
+
+    revised = _sync(
+        session,
+        board,
+        parse_parsebench_leaderboard(
+            HEADER + others + "model-0,VLM - Open Weight,70.30,71.20,69.27,"
+            "70.27,70.27,70.27,,,,,,org/model-0\n"
+        ),
+    )
+
+    assert revised.changed == 1
+    row = _rows(session)["model-0"]
+    assert (row.metrics[PRIMARY_METRIC_NAME], row.metrics["Tables"]) == (70.3, 71.2)
+    assert row.metrics["Charts"] == 69.27
+
+
 def test_unknown_models_match_announcements_or_become_radar_signals():
     session = _session()
     board = _board(_identities())

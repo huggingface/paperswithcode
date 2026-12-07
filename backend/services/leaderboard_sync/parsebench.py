@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from io import StringIO
 from math import isfinite
 
@@ -540,14 +541,14 @@ PARSEBENCH_2 = ParseBenchBoard(
 class ParseBenchEntry:
     provider: str
     category: str
-    overall: float
-    dimensions: dict[str, float]
+    overall: Decimal
+    dimensions: dict[str, Decimal]
     cost_per_page_cents: float | None
     hf_model_id: str | None
     primary_metric: str = PRIMARY_METRIC_NAME
 
     @property
-    def metrics(self) -> dict[str, float]:
+    def metrics(self) -> dict[str, Decimal]:
         return {self.primary_metric: self.overall, **self.dimensions}
 
 
@@ -560,14 +561,14 @@ def _leaderboard_model(entry: ParseBenchEntry) -> LeaderboardModel:
     return vendor_label_model(entry.provider, lab)
 
 
-def _score(value: str, *, field_name: str, provider: str) -> float:
+def _score(value: str, *, field_name: str, provider: str) -> Decimal:
     try:
-        score = float(value.strip())
-    except ValueError as exc:
+        score = Decimal(value.strip())
+    except InvalidOperation as exc:
         raise ValueError(
             f"ParseBench {field_name} is invalid for {provider!r}"
         ) from exc
-    if not isfinite(score) or not 0 <= score <= 100:
+    if not score.is_finite() or not 0 <= score <= 100:
         raise ValueError(f"ParseBench {field_name} is outside 0-100 for {provider!r}")
     return score
 
@@ -695,7 +696,7 @@ def leaderboard_entries(
             LeaderboardEntry(
                 name=entry.provider,
                 value=entry.overall,
-                detail=f"overall {entry.overall:g}, category {entry.category}, {cost}",
+                detail=f"overall {float(entry.overall):g}, category {entry.category}, {cost}",
                 lab=model.lab,
                 match_name=model.name,
                 extra_metrics=entry.dimensions,
