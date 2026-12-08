@@ -10,7 +10,7 @@ contract.
 # Backend (PWC_PORT defaults to 8000, which is production; pick a free port)
 PWC_PORT=18000 uv run --env-file backend/keys.env backend/run_server.py
 
-# Frontend
+# Frontend (proxies /api to the backend on PWC_PORT, default 18000)
 cd frontend && npm run dev
 
 # Checks
