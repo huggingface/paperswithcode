@@ -72,7 +72,11 @@ class ArenaEntry:
 
 
 def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
-    """Validate the public Space response before it can affect persisted rows."""
+    """Validate the public Space response before it can affect persisted rows.
+
+    Rows the Space lists without a rank are not yet on the leaderboard and are
+    skipped; every ranked row must still be valid.
+    """
     if not isinstance(payload, list):
         raise TypeError("3D Arena response must be a JSON list")
     if not MIN_EXPECTED_ENTRIES <= len(payload) <= MAX_EXPECTED_ENTRIES:
@@ -94,6 +98,8 @@ def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
         open_source = raw.get("open_source")
         if not isinstance(name, str) or not name.strip() or len(name) > 255:
             raise ValueError("3D Arena row has an invalid model name")
+        if rank is None:
+            continue
         try:
             parsed_rank = int(rank)
         except (TypeError, ValueError) as exc:

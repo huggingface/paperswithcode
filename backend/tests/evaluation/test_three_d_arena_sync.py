@@ -172,6 +172,31 @@ def test_parser_rejects_truncated_or_noncontiguous_data():
         parse_arena_leaderboard(payload)
 
 
+def test_parser_skips_unranked_rows():
+    payload = _public_payload()
+    payload.append(
+        {
+            "name": "BLIP-3D",
+            "rank": None,
+            "score": 1500,
+            "votes": 3,
+            "open_source": True,
+        }
+    )
+
+    entries = parse_arena_leaderboard(payload)
+
+    assert [entry.rank for entry in entries] == list(range(1, 16))
+    assert "BLIP-3D" not in {entry.name for entry in entries}
+
+
+def test_parser_still_rejects_malformed_ranks():
+    payload = _public_payload()
+    payload[0]["rank"] = "first"
+    with pytest.raises(ValueError, match="rank is invalid for Model-1"):
+        parse_arena_leaderboard(payload)
+
+
 def _session():
     return board_session(BOARD, {1: "2412.01506", 2: "2404.07191"})
 
