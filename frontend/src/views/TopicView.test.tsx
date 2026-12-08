@@ -72,6 +72,20 @@ describe('TopicView', () => {
     await screen.findAllByRole('heading', { name: 'OCR releases' });
     expect(container.querySelector('.topic-summary')).toBeNull();
   });
+  it('puts Follow and Share above a follower grid capped at 49 faces that expands to every fetched follower', async () => {
+    const people = Array.from({ length: 100 }, (_, i) => ({ username: `user${i}`, avatar_url: `/api/v1/research/avatars/user${i}` }));
+    vi.spyOn(researchApi, 'publicTopic').mockResolvedValue({ ...topic, followers: 130, follower_avatars: people });
+    renderAt('/topics/23');
+    const grid = await screen.findByRole('list', { name: 'Followers' });
+    const follow = screen.getByRole('button', { name: 'Follow' });
+    expect(follow.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /^@user/ })).toHaveLength(49);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 81 more followers' }));
+    expect(screen.getAllByRole('link', { name: /^@user/ })).toHaveLength(100);
+    expect(screen.getByText('+30')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.getAllByRole('link', { name: /^@user/ })).toHaveLength(49);
+  });
   it('keeps thin topics out of search engines', async () => {
     vi.spyOn(researchApi, 'publicTopic').mockResolvedValue({ ...topic, indexable: false });
     renderAt('/topics/23');

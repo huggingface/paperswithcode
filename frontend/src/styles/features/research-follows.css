@@ -461,6 +461,19 @@
   font-size: 13px;
   font-weight: 600;
 }
+button.topic-follower-more {
+  border: 0;
+  font-family: var(--sans);
+  cursor: pointer;
+}
+button.topic-follower-more:hover,
+button.topic-follower-more:focus-visible {
+  color: var(--ink);
+}
+.topic-follower-grid.is-expanded {
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+}
 .topic-actions {
   display: flex;
   flex-direction: column;
