@@ -72,14 +72,13 @@ class ArenaEntry:
 
 
 def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
-    """Validate the public Space response before it can affect persisted rows."""
+    """Validate the public Space response before it can affect persisted rows.
+
+    Rows the Space lists without a rank are not yet on the leaderboard and are
+    skipped; every ranked row must still be valid.
+    """
     if not isinstance(payload, list):
         raise TypeError("3D Arena response must be a JSON list")
-    if not MIN_EXPECTED_ENTRIES <= len(payload) <= MAX_EXPECTED_ENTRIES:
-        raise ValueError(
-            f"3D Arena returned {len(payload)} rows; expected "
-            f"{MIN_EXPECTED_ENTRIES}-{MAX_EXPECTED_ENTRIES}"
-        )
 
     entries: list[ArenaEntry] = []
     names: set[str] = set()
@@ -94,6 +93,8 @@ def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
         open_source = raw.get("open_source")
         if not isinstance(name, str) or not name.strip() or len(name) > 255:
             raise ValueError("3D Arena row has an invalid model name")
+        if rank is None:
+            continue
         try:
             parsed_rank = int(rank)
         except (TypeError, ValueError) as exc:
@@ -120,6 +121,11 @@ def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
             )
         )
 
+    if not MIN_EXPECTED_ENTRIES <= len(entries) <= MAX_EXPECTED_ENTRIES:
+        raise ValueError(
+            f"3D Arena returned {len(entries)} ranked rows; expected "
+            f"{MIN_EXPECTED_ENTRIES}-{MAX_EXPECTED_ENTRIES}"
+        )
     if ranks != set(range(1, len(entries) + 1)):
         raise ValueError("3D Arena ranks must be contiguous and start at one")
     return sorted(entries, key=lambda entry: entry.rank)
