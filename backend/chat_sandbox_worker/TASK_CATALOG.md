@@ -230,6 +230,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `image-anomaly-detection` — Image Anomaly Detection
 - `image-captioning` — Image Captioning
 - `image-classification` — Image Classification
+- `image-clustering` — Image Clustering
 - `image-colorization` — Image Colorization
 - `image-compression` — Image Compression
 - `image-dehazing` — Image Dehazing
@@ -396,6 +397,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `video-frame-interpolation` — Video frame interpolation
 - `video-generation` — Video generation
 - `video-inpainting` — Video Inpainting
+- `video-instance-segmentation` — Video Instance Segmentation
 - `video-matting` — Video Matting
 - `video-object-detection` — Video Object Detection
 - `video-quality-assessment` — Video Quality Assessment
