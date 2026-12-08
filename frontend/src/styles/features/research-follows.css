@@ -470,9 +470,15 @@ button.topic-follower-more:hover,
 button.topic-follower-more:focus-visible {
   color: var(--ink);
 }
-.topic-follower-grid.is-expanded {
-  max-height: min(60vh, 440px);
-  overflow-y: auto;
+@media (min-width: 881px) {
+  .topic-sidebar {
+    max-height: calc(100vh - 124px);
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
 }
 .topic-actions {
   display: flex;

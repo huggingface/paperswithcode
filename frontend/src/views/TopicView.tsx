@@ -137,7 +137,7 @@ function FollowerGrid({ people, total }: { people: TopicPerson[]; total: number 
   const collapsible = people.length > COLLAPSED_AVATARS + 1;
   const shown = collapsible && !expanded ? people.slice(0, COLLAPSED_AVATARS) : people;
   const rest = total - shown.length;
-  return <ul className={expanded ? 'topic-follower-grid is-expanded' : 'topic-follower-grid'} aria-label="Followers">
+  return <ul className="topic-follower-grid" aria-label="Followers">
     {shown.map(p => <li key={p.username}>
       <a href={`https://huggingface.co/${p.username}`} target="_blank" rel="noreferrer" aria-label={`@${p.username}`}>
         <Avatar person={p} size={36} />
