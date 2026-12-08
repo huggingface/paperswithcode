@@ -315,6 +315,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `part-of-speech-tagging` — Part-of-Speech Tagging
 - `path-planning` — Path Planning
 - `person-re-identification` — Person Re-Identification
+- `personalized-segmentation` — Personalized Segmentation
 - `pii-detection` — PII Detection
 - `pitch-estimation` — Pitch Estimation
 - `plant-disease-detection` — Plant Disease Detection
