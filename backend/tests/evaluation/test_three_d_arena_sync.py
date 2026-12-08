@@ -190,6 +190,16 @@ def test_parser_skips_unranked_rows():
     assert "BLIP-3D" not in {entry.name for entry in entries}
 
 
+def test_parser_counts_only_ranked_rows_against_the_size_guard():
+    short = _public_payload()[:14]
+    short.append({**_public_payload()[0], "name": "Unranked", "rank": None})
+    with pytest.raises(ValueError, match="14 ranked rows; expected 15-100"):
+        parse_arena_leaderboard(short)
+    unranked = [{**row, "rank": None} for row in _public_payload()]
+    with pytest.raises(ValueError, match="0 ranked rows; expected 15-100"):
+        parse_arena_leaderboard(unranked)
+
+
 def test_parser_still_rejects_malformed_ranks():
     payload = _public_payload()
     payload[0]["rank"] = "first"

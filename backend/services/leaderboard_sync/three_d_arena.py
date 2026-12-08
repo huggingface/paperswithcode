@@ -79,11 +79,6 @@ def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
     """
     if not isinstance(payload, list):
         raise TypeError("3D Arena response must be a JSON list")
-    if not MIN_EXPECTED_ENTRIES <= len(payload) <= MAX_EXPECTED_ENTRIES:
-        raise ValueError(
-            f"3D Arena returned {len(payload)} rows; expected "
-            f"{MIN_EXPECTED_ENTRIES}-{MAX_EXPECTED_ENTRIES}"
-        )
 
     entries: list[ArenaEntry] = []
     names: set[str] = set()
@@ -126,6 +121,11 @@ def parse_arena_leaderboard(payload: Any) -> list[ArenaEntry]:
             )
         )
 
+    if not MIN_EXPECTED_ENTRIES <= len(entries) <= MAX_EXPECTED_ENTRIES:
+        raise ValueError(
+            f"3D Arena returned {len(entries)} ranked rows; expected "
+            f"{MIN_EXPECTED_ENTRIES}-{MAX_EXPECTED_ENTRIES}"
+        )
     if ranks != set(range(1, len(entries) + 1)):
         raise ValueError("3D Arena ranks must be contiguous and start at one")
     return sorted(entries, key=lambda entry: entry.rank)
