@@ -76,4 +76,18 @@ WHERE t.slug = 'image-segmentation'
   AND m.name = 'mIoU'
 ON CONFLICT DO NOTHING;
 
+UPDATE evaluations e SET dataset_id = target.id, updated_at = CURRENT_TIMESTAMP
+FROM datasets main, datasets target,
+    (VALUES
+        (39780, 'coco-20-i-5-shot'),
+        (39784, 'coco-20-i-5-shot'),
+        (39785, 'coco-20-i-5-shot'),
+        (40351, 'coco-20-i-5-shot'),
+        (51880, 'coco-20-i-training-free')
+    ) AS moved(evaluation_id, target_slug)
+WHERE main.slug = 'coco-20-i'
+  AND target.slug = moved.target_slug
+  AND e.id = moved.evaluation_id
+  AND e.dataset_id = main.id;
+
 COMMIT;
