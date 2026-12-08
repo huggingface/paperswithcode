@@ -91,17 +91,28 @@ WHERE main.slug = 'coco-20-i'
   AND e.dataset_id = main.id;
 
 WITH board AS (
-    SELECT e.id, e.dataset_id, e.task_id, e.metrics -> 'mIoU' AS miou
+    SELECT e.id, e.dataset_id, e.task_id,
+        btrim(split_part(split_part(e.metrics ->> 'mIoU', '±', 1), '+/-', 1)) AS raw
     FROM evaluations e
     JOIN datasets d ON d.id = e.dataset_id
     WHERE d.slug IN ('coco-20-i', 'coco-20-i-5-shot', 'coco-20-i-training-free')
 ),
-ranked AS (
-    SELECT id, CASE WHEN jsonb_typeof(miou) = 'number' THEN RANK() OVER (
-        PARTITION BY dataset_id, task_id, jsonb_typeof(miou) = 'number'
-        ORDER BY (CASE WHEN jsonb_typeof(miou) = 'number' THEN miou::text::numeric END) DESC
-    ) END AS new_rank
+parsed AS (
+    SELECT id, dataset_id, task_id,
+        CASE
+            WHEN raw ~ '^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$'
+                THEN raw::numeric
+            WHEN raw ~ '^[-+]?[0-9]*,[0-9]+$'
+                THEN replace(raw, ',', '.')::numeric
+        END AS score
     FROM board
+),
+ranked AS (
+    SELECT id, CASE WHEN score IS NOT NULL THEN RANK() OVER (
+        PARTITION BY dataset_id, task_id, score IS NOT NULL
+        ORDER BY score DESC
+    ) END AS new_rank
+    FROM parsed
 )
 UPDATE evaluations e SET best_rank = ranked.new_rank
 FROM ranked
