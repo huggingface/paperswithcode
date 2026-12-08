@@ -90,4 +90,19 @@ WHERE main.slug = 'coco-20-i'
   AND e.id = moved.evaluation_id
   AND e.dataset_id = main.id;
 
+WITH ranked AS (
+    SELECT e.id, RANK() OVER (
+        PARTITION BY e.dataset_id, e.task_id
+        ORDER BY (e.metrics ->> 'mIoU')::numeric DESC
+    ) AS new_rank
+    FROM evaluations e
+    JOIN datasets d ON d.id = e.dataset_id
+    WHERE d.slug IN ('coco-20-i', 'coco-20-i-5-shot', 'coco-20-i-training-free')
+      AND e.metrics ? 'mIoU'
+)
+UPDATE evaluations e SET best_rank = ranked.new_rank, best_metric = 'mIoU'
+FROM ranked
+WHERE e.id = ranked.id
+  AND (e.best_rank IS DISTINCT FROM ranked.new_rank OR e.best_metric IS DISTINCT FROM 'mIoU');
+
 COMMIT;
