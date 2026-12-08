@@ -1,6 +1,6 @@
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Link2, Lock, Plus } from 'lucide-react';
@@ -94,16 +94,16 @@ export default function TopicView() {
             <Avatar person={data.creator} size={32} /><span className="topic-creator-name">@{data.creator.username}</span>
           </a>
         </div>}
+        <div className="sidebar-section topic-actions">
+          <FollowTopicButton topic={data} />
+          <ShareButton path={topicPath(data)} />
+        </div>
         <div className="sidebar-section">
           <div className="sidebar-label">Followers</div>
           <div className="topic-followers">
             <span>{data.followers === 1 ? '1 person follows this topic' : `${data.followers.toLocaleString()} people follow this topic`}</span>
             {data.follower_avatars.length > 0 && <FollowerGrid people={data.follower_avatars} total={data.followers} />}
           </div>
-        </div>
-        <div className="sidebar-section topic-actions">
-          <FollowTopicButton topic={data} />
-          <ShareButton path={topicPath(data)} />
         </div>
       </aside>
       <div className="feed-main">
@@ -128,16 +128,29 @@ export default function TopicView() {
   </div>;
 }
 
-/** Follower faces linking to their Hugging Face profiles, then "+N" for the hidden and the overflow. */
+/** Shown before the "+N" button; the button fills the tenth row of five. */
+const COLLAPSED_AVATARS = 49;
+
+/** Follower faces linking to their Hugging Face profiles; "+N" reveals the rest fetched, then counts the overflow. */
 function FollowerGrid({ people, total }: { people: TopicPerson[]; total: number }) {
-  const rest = total - people.length;
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = people.length > COLLAPSED_AVATARS + 1;
+  const shown = collapsible && !expanded ? people.slice(0, COLLAPSED_AVATARS) : people;
+  const rest = total - shown.length;
   return <ul className="topic-follower-grid" aria-label="Followers">
-    {people.map(p => <li key={p.username}>
+    {shown.map(p => <li key={p.username}>
       <a href={`https://huggingface.co/${p.username}`} target="_blank" rel="noreferrer" aria-label={`@${p.username}`}>
         <Avatar person={p} size={36} />
       </a>
     </li>)}
-    {rest > 0 && <li className="topic-follower-more" aria-label={`${rest.toLocaleString()} more`}>+{rest.toLocaleString()}</li>}
+    {collapsible && !expanded ? <li>
+      <button type="button" className="topic-follower-more" aria-label={`Show ${rest.toLocaleString()} more followers`}
+        aria-expanded={false} onClick={() => setExpanded(true)}>+{rest.toLocaleString()}</button>
+    </li> : rest > 0 && <li className="topic-follower-more" aria-label={`${rest.toLocaleString()} more`}>+{rest.toLocaleString()}</li>}
+    {expanded && <li>
+      <button type="button" className="topic-follower-more" aria-expanded={true}
+        onClick={() => setExpanded(false)}>Show less</button>
+    </li>}
   </ul>;
 }
 

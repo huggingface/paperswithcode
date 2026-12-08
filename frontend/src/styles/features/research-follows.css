@@ -461,6 +461,25 @@
   font-size: 13px;
   font-weight: 600;
 }
+button.topic-follower-more {
+  border: 0;
+  font-family: var(--sans);
+  cursor: pointer;
+}
+button.topic-follower-more:hover,
+button.topic-follower-more:focus-visible {
+  color: var(--ink);
+}
+@media (min-width: 881px) {
+  .topic-sidebar {
+    max-height: calc(100vh - 124px);
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
 .topic-actions {
   display: flex;
   flex-direction: column;
