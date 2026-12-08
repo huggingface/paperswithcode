@@ -66,7 +66,8 @@ export default defineConfig(({ mode }) => {
 
   const proxy = {
     "/api": {
-      target: isStaging ? "http://127.0.0.1:8001" : "http://127.0.0.1:8000",
+      // The local backend from docs/development-guide.md; production and staging run on sockets.
+      target: `http://127.0.0.1:${process.env.PWC_PORT ?? "18000"}`,
       changeOrigin: true,
       secure: false,
     },
