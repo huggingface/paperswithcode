@@ -385,6 +385,38 @@ publishing a replacement):
 sudo pwc-cron mirror_thumbnails_to_disk
 ```
 
+## pgvector extension
+
+The `paperswithcode_hf` database runs pgvector **0.8.1**, because paper
+embeddings use the `halfvec` type. Ubuntu 24.04 only packages 0.6.0, so the
+host runs a source build installed over the Ubuntu package's files in
+`/usr/lib/postgresql/16`. Keep `postgresql-16-pgvector` on hold so
+unattended upgrades cannot overwrite it:
+
+```bash
+apt-mark showhold | grep postgresql-16-pgvector
+grep default_version /usr/share/postgresql/16/extension/vector.control
+```
+
+The control file must report `0.8.1`. On 2026-12-09 an unattended upgrade
+reinstalled 0.6.0. Every paper search returned 500: the failed `halfvec`
+query aborted the transaction, which then also broke the keyword
+query in the same session (`InFailedSqlTransaction`). Related papers silently
+fell back. To restore or reinstall the extension, build the tag that matches
+`SELECT extversion FROM pg_extension WHERE extname = 'vector'`:
+
+```bash
+git clone --depth 1 --branch v0.8.1 https://github.com/pgvector/pgvector.git
+cd pgvector && make -j8 && sudo make install
+sudo apt-mark hold postgresql-16-pgvector
+sudo systemctl restart postgresql@16-main
+```
+
+The restart makes pooled connections load the new library. It briefly
+interrupts production and staging. Upgrade the extension only by building a
+newer tag and running `ALTER EXTENSION vector UPDATE`. Never remove the hold
+and let apt install the Ubuntu package.
+
 ## Troubleshooting Checklist
 
 | Issue | Resolution |
@@ -394,6 +426,7 @@ sudo pwc-cron mirror_thumbnails_to_disk
 | AI URL extraction stalls | Inspect production CRON health and the matching immutable-release job logs; do not rerun it from the checkout. |
 | Pending edits not landing in DB | Confirm the submitter is signed in (HF session cookie); the `POST /api/v1/me/paper-edits` endpoint requires `require_user`. Then run `SELECT * FROM pending_paper_edits WHERE status='pending' ORDER BY created_at DESC LIMIT 10;` to inspect recent submissions. |
 | Cron logs filling disk | Verify `systemd-tmpfiles` policy; production CRON logs are bounded to 30 days. Use `pwc-status` to include disk usage in the audit. |
+| Search or related papers fail with `halfvec_typmod_in` or `InFailedSqlTransaction` | The pgvector library was replaced by the Ubuntu 0.6.0 package; see [pgvector extension](#pgvector-extension). |
 | `chat_config_expiring` / `chat_config_expired` alert, or `pwc-deploy` refuses with "chat configuration expires" | A dated chat value (pinned OpenRouter/OpenAI pricing, executor keys) is within 7 days of expiry or past it. Only the affected chat route fails closed; the site keeps serving. Re-check the pinned prices or rotate the key, update the named `PWC_*` value in `/etc/paperswithcode/<env>.env` (back the file up first), and restart the backend slot. `--allow-expiring-chat-config` lets an urgent hotfix deploy through. See `backend/services/chat_config_expiry.py`. |
 
 ## Pending Paper Edits Review
