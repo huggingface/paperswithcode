@@ -38,7 +38,7 @@ The goal is to split up those tasks in the future.
 - `continual-learning` — Continual Learning
 - `pseudo-labelling` — Pseudo Labelling
 - `embedding-models` — Embedding models
-- `explainable-ai` — Explainable AI
+- `coding-agents` — Coding Agents
 
 ### Language
 
