@@ -647,7 +647,8 @@ html { scroll-behavior: smooth; }
   }
   .header-bookmark-btn,
   .header-github-btn,
-  .header-x-btn {
+  .header-x-btn,
+  .header-linkedin-btn {
     display: none;
   }
   .app-header .hf-signin-btn {
