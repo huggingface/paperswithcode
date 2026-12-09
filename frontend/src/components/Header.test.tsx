@@ -194,4 +194,24 @@ describe("Header navigation", () => {
       "https://x.com/paperswithcodee",
     );
   });
+
+  it("links the LinkedIn page from the header and mobile menu", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Header onOpenSearch={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "Follow us on LinkedIn" })).toHaveAttribute(
+      "href",
+      "https://www.linkedin.com/company/paperswithcode",
+    );
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const mobilePanel = document.querySelector(".mobile-nav-panel") as HTMLElement;
+    expect(within(mobilePanel).getByRole("link", { name: "Follow us on LinkedIn" })).toHaveAttribute(
+      "href",
+      "https://www.linkedin.com/company/paperswithcode",
+    );
+  });
 });

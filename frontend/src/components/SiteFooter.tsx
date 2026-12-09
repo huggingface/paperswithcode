@@ -22,6 +22,9 @@ const SiteFooter = () => {
         <a href="https://x.com/paperswithcodee" target="_blank" rel="noreferrer">
           Follow us on X
         </a>
+        <a href="https://www.linkedin.com/company/paperswithcode" target="_blank" rel="noreferrer">
+          Follow us on LinkedIn
+        </a>
       </div>
     </footer>
   );
