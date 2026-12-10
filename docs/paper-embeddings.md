@@ -8,9 +8,16 @@ and confirmation value.
 
 ## Contracts and release gates
 
-- Input is `normalized title + "\n\n" + normalized abstract`; title-only rows
-  remain eligible. The exact `title-abstract-v1` formatter and content hash live
-  in `backend/services/embedding_contracts.py`.
+- Each generation records its document input format and query instruction.
+  `title-abstract-v1` is `normalized title + "\n\n" + normalized abstract`;
+  `labeled-title-abstract-v1` (SPECTER3) is `"Title: " + title + "\n\nAbstract: "
+  + abstract`. Title-only rows remain eligible. Content hashes include the format
+  version, so a generation's hashes only compare with its own format. Query
+  instruction `model-encode-query-v1` relies on the model's `query` prompt;
+  `specter3-paper-search-v1` prefixes the SPECTER3 search instruction. Related
+  papers compare stored document vectors and never use a query instruction.
+  The formatters live in `backend/services/embedding_contracts.py`; pass
+  `--input-format` and `--query-instruction` to `pwc embeddings export`.
 - The required pinned four-model bakeoff is
   `backend/config/embedding_bakeoff.json`. Qwen 256/512/1024 configurations use
   one full-dimensional pass. Jina is not production-eligible without an
@@ -144,6 +151,30 @@ unavailable. The freshness SLO remains 24 hours.
 For a large rebuild or a new generation, continue to use the immutable
 export/Bucket/HF Job/import pipeline. The endpoint CRON is intentionally bounded
 incremental maintenance, not a full-corpus replacement.
+
+The refresh first looks up the configured endpoint through the HF API and
+refuses to run unless it serves the generation's exact model and revision, so a
+model switch can never mix vectors from two models in one generation.
+
+## Switching to a new model
+
+1. Deploy a second query endpoint for the new model (`pwc embeddings
+   endpoint-plan`, with `--tei-image` for models outside the endpoint catalog)
+   and check that its vectors match `SentenceTransformer` output. SPECTER3
+   ships a Sentence Transformers v5 config without `max_seq_length`, which TEI
+   accepts from 1.10.1: use
+   `--tei-image ghcr.io/huggingface/text-embeddings-inference:89-1.10.1
+   --tei-pooling last-token`.
+2. Export with the new format and instruction, run the HF Job, and import. The
+   import creates a `ready` generation with its own partition and HNSW index.
+3. Embed papers added since the export: `pwc embeddings refresh
+   --generation-id NEW --endpoint-url NEW_URL` until nothing is missing.
+4. Point staging at the new generation and endpoint
+   (`PWC_EMBEDDING_GENERATION_ID`, `PWC_HF_QUERY_EMBEDDING_ENDPOINT_URL`) and
+   smoke-test search and related papers.
+5. For production, refresh once more, `pwc embeddings activate NEW`, and change
+   both production variables together so the hourly refresh and query encoding
+   move to the new endpoint at the same time.
 
 `pwc embeddings status` reports active generation, embedded/missing/title-only
 coverage, oldest missing paper, the 24-hour breach state, and recent

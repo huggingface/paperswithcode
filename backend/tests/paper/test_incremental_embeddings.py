@@ -7,7 +7,11 @@ import json
 import httpx
 import pytest
 
-from backend.services.embedding_contracts import content_hash
+from backend.services.embedding_contracts import (
+    INPUT_FORMAT_VERSION,
+    SPECTER3_INPUT_FORMAT_VERSION,
+    content_hash,
+)
 from backend.services.incremental_paper_embeddings import (
     ActiveEmbeddingGeneration,
     EmbeddingCandidate,
@@ -15,6 +19,7 @@ from backend.services.incremental_paper_embeddings import (
     encode_documents,
     find_refresh_candidates,
     upsert_current_embeddings,
+    verify_endpoint_model,
 )
 
 
@@ -60,7 +65,9 @@ def test_refresh_candidates_compare_hash_even_without_timestamp_hint():
             )
 
     database = FakeDatabase()
-    candidates = find_refresh_candidates(database, generation_id=1, limit=10)
+    candidates = find_refresh_candidates(
+        database, generation_id=1, limit=10, input_format_version=INPUT_FORMAT_VERSION
+    )
 
     assert [candidate.paper_id for candidate in candidates] == [7]
     assert database.execution_options[0]["stream_results"] is True
@@ -88,7 +95,9 @@ def test_embedding_backlog_counts_missing_and_hash_mismatches():
         def execute(self, _statement, _params=None):
             return Result()
 
-    assert embedding_backlog_counts(FakeDatabase(), generation_id=7) == (1, 1)
+    assert embedding_backlog_counts(
+        FakeDatabase(), generation_id=7, input_format_version=INPUT_FORMAT_VERSION
+    ) == (1, 1)
 
 
 def test_encode_documents_uses_document_contract():
@@ -183,10 +192,13 @@ def test_upsert_discards_source_that_changed_during_inference():
         title="Original",
         abstract="Old abstract",
         content_hash="0" * 64,
+        input_format_version=INPUT_FORMAT_VERSION,
     )
     embedded, stale = upsert_current_embeddings(
         FakeDatabase(),
-        generation=ActiveEmbeddingGeneration(1, "model", "rev", 2, "input"),
+        generation=ActiveEmbeddingGeneration(
+            1, "model", "rev", 2, INPUT_FORMAT_VERSION
+        ),
         candidates=[candidate],
         vectors=[[1.0, 0.0]],
     )
@@ -323,3 +335,60 @@ def test_capacity_recovery_matches_only_same_hf_endpoint(monkeypatch, configured
     )
     assert module._recover_capacity_failure(configured, "secret") is same
     assert bool(resumed) is same
+
+
+def test_candidate_input_and_hash_follow_generation_format():
+    candidate = EmbeddingCandidate(
+        paper_id=1,
+        title="SPECTER3",
+        abstract="Scientific  embeddings.",
+        content_hash=content_hash(
+            "SPECTER3", "Scientific embeddings.", SPECTER3_INPUT_FORMAT_VERSION
+        ),
+        input_format_version=SPECTER3_INPUT_FORMAT_VERSION,
+    )
+    assert candidate.embedding_input == (
+        "Title: SPECTER3\n\nAbstract: Scientific embeddings."
+    )
+    assert candidate.content_hash != content_hash("SPECTER3", "Scientific embeddings.")
+
+
+class _Endpoint:
+    def __init__(self, url, repository, revision):
+        self.url = url
+        self.raw = {"model": {"repository": repository, "revision": revision}}
+
+
+@pytest.mark.parametrize(
+    ("repository", "revision", "accepted"),
+    [
+        ("allenai/specter3-base", "rev", True),
+        ("Qwen/Qwen3-Embedding-0.6B", "rev", False),
+        ("allenai/specter3-base", "other", False),
+    ],
+)
+def test_refresh_refuses_endpoint_serving_another_model(
+    monkeypatch, repository, revision, accepted
+):
+    url = "https://abc123.us-east-1.aws.endpoints.huggingface.cloud"
+    monkeypatch.setattr(
+        "backend.services.incremental_paper_embeddings.HfApi",
+        lambda token: type(
+            "Api",
+            (),
+            {
+                "list_inference_endpoints": lambda self, namespace: [
+                    _Endpoint(url, repository, revision),
+                    _Endpoint("https://other.endpoints.huggingface.cloud", "x", "y"),
+                ]
+            },
+        )(),
+    )
+    generation = ActiveEmbeddingGeneration(
+        2, "allenai/specter3-base", "rev", 512, SPECTER3_INPUT_FORMAT_VERSION
+    )
+    if accepted:
+        verify_endpoint_model(url + "/embed", "token", generation)
+    else:
+        with pytest.raises(RuntimeError, match="needs"):
+            verify_endpoint_model(url + "/embed", "token", generation)

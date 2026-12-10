@@ -13,6 +13,8 @@ from functools import lru_cache
 
 import httpx
 
+from backend.services.embedding_contracts import build_query_request
+
 
 logger = logging.getLogger("backend.embedding_query")
 logger.setLevel(logging.INFO)
@@ -102,10 +104,9 @@ class QueryEmbeddingClient:
                 self.endpoint_url,
                 headers={"Authorization": f"Bearer {self.token}"},
                 json={
-                    "inputs": [query],
+                    **build_query_request(query, contract.instruction_version),
                     "dimensions": contract.dimensions,
                     "normalize": True,
-                    "prompt_name": "query",
                 },
             )
             response.raise_for_status()

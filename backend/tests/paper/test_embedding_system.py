@@ -14,6 +14,8 @@ from backend.scripts.benchmark_paper_search import metrics as search_metrics
 from backend.scripts.evaluate_embedding_bakeoff import evaluate_related
 from backend.scripts.build_embedding_bakeoff_run import exact_neighbors
 from backend.services.embedding_contracts import (
+    SPECTER3_INPUT_FORMAT_VERSION,
+    SPECTER3_QUERY_INSTRUCTION_VERSION,
     EmbeddingRunManifest,
     ShardManifest,
     build_embedding_input,
@@ -118,8 +120,11 @@ def test_activation_locks_paper_corpus_until_generation_flip():
         def __init__(self, rows=()):
             self.rows = rows
 
-        def scalar_one_or_none(self):
-            return "ready"
+        def mappings(self):
+            return self
+
+        def one_or_none(self):
+            return {"status": "ready", "input_format_version": "title-abstract-v1"}
 
         def yield_per(self, _size):
             return iter(self.rows)
@@ -262,7 +267,7 @@ def test_query_client_validates_caches_and_does_not_log_query(caplog):
         token="secret",
         transport=httpx.MockTransport(handler),
     )
-    contract = QueryEmbeddingContract(7, "model", "rev", 2, "query-v1")
+    contract = QueryEmbeddingContract(7, "model", "rev", 2, "model-encode-query-v1")
     query = "private raw query"
     assert client.encode(query, contract) == [1.0, 0.0]
     assert client.encode(query, contract) == [1.0, 0.0]
@@ -284,7 +289,7 @@ def test_query_client_opens_circuit_after_malformed_responses():
         failure_threshold=2,
         transport=httpx.MockTransport(handler),
     )
-    contract = QueryEmbeddingContract(7, "model", "rev", 2, "query-v1")
+    contract = QueryEmbeddingContract(7, "model", "rev", 2, "model-encode-query-v1")
     with pytest.raises(QueryEmbeddingUnavailable):
         client.encode("q1", contract)
     with pytest.raises(QueryEmbeddingUnavailable):
@@ -311,7 +316,7 @@ def test_query_client_timeout_then_recovers_after_circuit_window():
         recovery_seconds=0,
         transport=httpx.MockTransport(handler),
     )
-    contract = QueryEmbeddingContract(7, "model", "rev", 2, "query-v1")
+    contract = QueryEmbeddingContract(7, "model", "rev", 2, "model-encode-query-v1")
     with pytest.raises(QueryEmbeddingUnavailable):
         client.encode("cold", contract)
     assert client.encode("warm", contract) == [1.0, 0.0]
@@ -386,3 +391,99 @@ def test_retention_protects_active_previous_and_pinned():
     ]
     plan = bucket_retention_plan(runs)
     assert {item["prefix"] for item in plan} == {"old-failed", "old-success"}
+
+
+def test_labeled_input_format_and_unchanged_default_hash():
+    import hashlib
+
+    assert build_embedding_input(
+        " A  Title", "Body ", SPECTER3_INPUT_FORMAT_VERSION
+    ) == ("Title: A Title\n\nAbstract: Body")
+    assert (
+        build_embedding_input("A Title", None, SPECTER3_INPUT_FORMAT_VERSION)
+        == "Title: A Title"
+    )
+    legacy = hashlib.sha256(b"title-abstract-v1\0A Title\n\nBody").hexdigest()
+    assert content_hash("A Title", "Body") == legacy
+    assert content_hash("A Title", "Body", SPECTER3_INPUT_FORMAT_VERSION) != legacy
+    with pytest.raises(ValueError, match="Unknown embedding input format"):
+        build_embedding_input("A Title", "Body", "unknown-v1")
+
+
+def test_manifest_records_generation_specific_contract(tmp_path: Path):
+    manifest = EmbeddingRunManifest.create(
+        run_id="specter3",
+        model_name="allenai/specter3-base",
+        model_revision="rev",
+        dimensions=512,
+        corpus_snapshot="1:2:",
+        row_count=0,
+        shards=[],
+        input_format_version=SPECTER3_INPUT_FORMAT_VERSION,
+        query_instruction_version=SPECTER3_QUERY_INSTRUCTION_VERSION,
+    )
+    path = tmp_path / "manifest.json"
+    manifest.write(path)
+    restored = EmbeddingRunManifest.read(path)
+    assert restored.input_format_version == SPECTER3_INPUT_FORMAT_VERSION
+    assert restored.query_instruction_version == SPECTER3_QUERY_INSTRUCTION_VERSION
+
+
+@pytest.mark.parametrize(
+    ("instruction_version", "expected_prompt", "expected_input"),
+    [
+        ("model-encode-query-v1", "query", "graph neural networks"),
+        (
+            "specter3-paper-search-v1",
+            None,
+            "Instruct: Given a query, find relevant scientific papers using their "
+            "title and abstract.\nQuery: graph neural networks",
+        ),
+    ],
+)
+def test_query_client_applies_generation_instruction(
+    instruction_version, expected_prompt, expected_input
+):
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        assert body["inputs"] == [expected_input]
+        assert body.get("prompt_name") == expected_prompt
+        return httpx.Response(200, json=[[1.0, 0.0]])
+
+    client = QueryEmbeddingClient(
+        endpoint_url="https://endpoint.example",
+        token="secret",
+        transport=httpx.MockTransport(handler),
+    )
+    contract = QueryEmbeddingContract(7, "model", "rev", 2, instruction_version)
+    assert client.encode("graph neural networks", contract) == [1.0, 0.0]
+
+
+def test_endpoint_plan_can_pin_a_tei_image_for_uncatalogued_models(capsys):
+    endpoint = build_parser().parse_args(
+        [
+            "embeddings",
+            "endpoint-plan",
+            "--name",
+            "pwc-specter3",
+            "--namespace",
+            "me",
+            "--model",
+            "allenai/specter3-base",
+            "--revision",
+            "abc",
+            "--tei-image",
+            "ghcr.io/huggingface/text-embeddings-inference:89-1.9.4",
+            "--tei-pooling",
+            "last-token",
+        ]
+    )
+    assert endpoint.handler(endpoint) == 0
+    deploy, pin = json.loads(capsys.readouterr().out)["commands"]
+    assert deploy[1:3] == ["endpoints", "deploy"]
+    assert deploy[deploy.index("--engine") + 1] == "tei"
+    assert deploy[deploy.index("--revision") + 1] == "abc"
+    assert deploy[deploy.index("--container-args") + 1] == (
+        "--auto-truncate --pooling last-token"
+    )
+    assert pin[pin.index("--revision") + 1] == "abc"
