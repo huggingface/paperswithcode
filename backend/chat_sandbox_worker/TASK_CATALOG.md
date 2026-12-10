@@ -333,6 +333,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `referring-video-object-segmentation` — Referring Video Object Segmentation
 - `reinforcement-learning` — Reinforcement Learning
 - `relation-extraction` — Relation Extraction
+- `remote-photoplethysmography` — Remote Photoplethysmography
 - `remote-sensing` — Remote Sensing
 - `retrieval` — Retrieval
 - `retrieval-augmented-generation` — Retrieval-Augmented Generation
