@@ -16,10 +16,11 @@ SPECTER3_INPUT_FORMAT_VERSION = "labeled-title-abstract-v1"
 QUERY_INSTRUCTION_VERSION = "model-encode-query-v1"
 SPECTER3_QUERY_INSTRUCTION_VERSION = "specter3-paper-search-v1"
 QUERY_INSTRUCTIONS = {
-    QUERY_INSTRUCTION_VERSION: "",
+    QUERY_INSTRUCTION_VERSION: ("query", ""),
     SPECTER3_QUERY_INSTRUCTION_VERSION: (
+        None,
         "Instruct: Given a query, find relevant scientific papers using their "
-        "title and abstract.\nQuery: "
+        "title and abstract.\nQuery: ",
     ),
 }
 MANIFEST_SCHEMA_VERSION = "paper-embeddings-v1"
@@ -68,10 +69,14 @@ def build_embedding_input(
     )
 
 
-def build_query_input(query: str, query_instruction_version: str) -> str:
-    return (
-        QUERY_INSTRUCTIONS[require_query_instruction(query_instruction_version)] + query
-    )
+def build_query_request(query: str, query_instruction_version: str) -> dict:
+    prompt_name, prefix = QUERY_INSTRUCTIONS[
+        require_query_instruction(query_instruction_version)
+    ]
+    request: dict = {"inputs": [prefix + query]}
+    if prompt_name:
+        request["prompt_name"] = prompt_name
+    return request
 
 
 def content_hash(

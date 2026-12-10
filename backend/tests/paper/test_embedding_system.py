@@ -430,23 +430,24 @@ def test_manifest_records_generation_specific_contract(tmp_path: Path):
 
 
 @pytest.mark.parametrize(
-    ("instruction_version", "expected_input"),
+    ("instruction_version", "expected_prompt", "expected_input"),
     [
-        ("model-encode-query-v1", "graph neural networks"),
+        ("model-encode-query-v1", "query", "graph neural networks"),
         (
             "specter3-paper-search-v1",
+            None,
             "Instruct: Given a query, find relevant scientific papers using their "
             "title and abstract.\nQuery: graph neural networks",
         ),
     ],
 )
 def test_query_client_applies_generation_instruction(
-    instruction_version, expected_input
+    instruction_version, expected_prompt, expected_input
 ):
     def handler(request: httpx.Request):
         body = json.loads(request.content)
         assert body["inputs"] == [expected_input]
-        assert body["prompt_name"] == "query"
+        assert body.get("prompt_name") == expected_prompt
         return httpx.Response(200, json=[[1.0, 0.0]])
 
     client = QueryEmbeddingClient(
