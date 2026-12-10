@@ -9,18 +9,19 @@ margin_gb=${MARGIN_GB:-1}
 q() { sudo -n -u postgres psql -d paperswithcode_hf -Atc "$1"; }
 log() { echo "$(date -u +%FT%TZ) $*"; }
 size() { q "select pg_size_pretty(pg_total_relation_size('$table'))"; }
-need_gb=$(( $(q "select ceil(pg_total_relation_size('$table') / 1073741824.0)") + margin_gb ))
+need() { echo $(( $(q "select ceil(pg_total_relation_size('$table') / 1073741824.0)") + margin_gb )); }
 
 log "waiting until $2"
 while [ "$(date +%s)" -lt "$start" ]; do sleep 60; done
-log "before: $(size) disk $(df -h / | awk 'NR==2{print $4}') (rewrite needs ${need_gb} GB free)"
+log "before: $(size) disk $(df -h / | awk 'NR==2{print $4}') (rewrite needs $(need) GB free)"
 while [ "$(date +%s)" -lt "$stop" ]; do
   load=$(awk '{print int($1)}' /proc/loadavg)
   mem=$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)
-  disk=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+  disk=$(df --output=avail -BG / | tail -1 | tr -dc '0-9-')
+  need_gb=$(need)
   turns=$(q "select count(*) from public.chat_sessions where active_turn_id is not null and active_turn_expires_at > now()")
   if [ "$load" -lt 4 ] && [ "$mem" -ge 3 ] && [ "$disk" -ge "$need_gb" ] && [ "$turns" = "0" ]; then
-    log "go: load=$load memGB=$mem diskGB=$disk turns=$turns"
+    log "go: load=$load memGB=$mem diskGB=$disk needGB=$need_gb turns=$turns"
     out=$(mktemp)
     sudo -n -u postgres env PGAPPNAME=guarded_vacuum_full psql -d paperswithcode_hf -v ON_ERROR_STOP=1 \
       -c "set lock_timeout='2s'" -c "vacuum (full, analyze) $table" > "$out" 2>&1 &
@@ -40,7 +41,7 @@ while [ "$(date +%s)" -lt "$stop" ]; do
     log "attempt failed: $(cat "$out")"
     rm -f "$out"
   else
-    log "skip: load=$load memGB=$mem diskGB=$disk turns=$turns"
+    log "skip: load=$load memGB=$mem diskGB=$disk needGB=$need_gb turns=$turns"
   fi
   sleep 30
 done
