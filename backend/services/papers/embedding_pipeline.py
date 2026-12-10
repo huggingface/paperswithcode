@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import Paper
 from backend.services.embedding_contracts import (
+    INPUT_FORMAT_VERSION,
+    QUERY_INSTRUCTION_VERSION,
     EmbeddingRunManifest,
     ShardManifest,
     build_embedding_input,
@@ -59,6 +61,8 @@ def export_papers(
     shard_rows: int = 5_000,
     generation_id: int | None = None,
     max_rows: int | None = None,
+    input_format_version: str = INPUT_FORMAT_VERSION,
+    query_instruction_version: str = QUERY_INSTRUCTION_VERSION,
 ) -> ExportResult:
     """Export a consistent latest-paper snapshot into checksummed JSONL shards."""
     if shard_rows < 1:
@@ -80,7 +84,7 @@ def export_papers(
     shard_count = 0
     try:
         for paper in query.yield_per(min(shard_rows, 1_000)):
-            paper_hash = content_hash(paper.title, paper.abstract)
+            paper_hash = content_hash(paper.title, paper.abstract, input_format_version)
             if (
                 generation_id is not None
                 and existing_hashes.get(paper.id) == paper_hash
@@ -105,7 +109,9 @@ def export_papers(
                 "paper_id": paper.id,
                 "title": paper.title,
                 "abstract": paper.abstract,
-                "embedding_input": build_embedding_input(paper.title, paper.abstract),
+                "embedding_input": build_embedding_input(
+                    paper.title, paper.abstract, input_format_version
+                ),
                 "content_hash": paper_hash,
                 "updated_at": paper.updated_at.isoformat()
                 if paper.updated_at
@@ -133,6 +139,8 @@ def export_papers(
         corpus_snapshot=snapshot,
         row_count=row_count,
         shards=shard_manifests,
+        input_format_version=input_format_version,
+        query_instruction_version=query_instruction_version,
     )
     manifest.write(run_dir / "manifest.json")
     return ExportResult(run_dir=run_dir, manifest=manifest)
@@ -236,7 +244,11 @@ def import_embeddings(
             )
             if (
                 current is None
-                or content_hash(current["title"], current["abstract"])
+                or content_hash(
+                    current["title"],
+                    current["abstract"],
+                    generation["input_format_version"],
+                )
                 != row["content_hash"]
             ):
                 stale += 1
@@ -333,10 +345,18 @@ def _flush_embeddings(
 
 
 def activate_generation(db: Session, generation_id: int) -> None:
-    ready = db.execute(
-        text("SELECT status FROM paper_embedding_generations WHERE id=:id FOR UPDATE"),
-        {"id": generation_id},
-    ).scalar_one_or_none()
+    generation = (
+        db.execute(
+            text(
+                """SELECT status, input_format_version
+                   FROM paper_embedding_generations WHERE id=:id FOR UPDATE"""
+            ),
+            {"id": generation_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    ready = generation["status"] if generation else None
     if ready != "ready":
         raise ValueError(f"Generation {generation_id} must be ready, got {ready!r}")
     db.execute(text("LOCK TABLE papers IN SHARE MODE"))
@@ -353,7 +373,9 @@ def activate_generation(db: Session, generation_id: int) -> None:
     for title, abstract, stored_hash in rows:
         if stored_hash is None:
             missing += 1
-        elif stored_hash != content_hash(title, abstract):
+        elif stored_hash != content_hash(
+            title, abstract, generation["input_format_version"]
+        ):
             stale += 1
     if missing or stale:
         raise ValueError(

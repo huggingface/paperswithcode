@@ -37,10 +37,13 @@ class EmbeddingCandidate:
     title: str
     abstract: str | None
     content_hash: str
+    input_format_version: str
 
     @property
     def embedding_input(self) -> str:
-        return build_embedding_input(self.title, self.abstract)
+        return build_embedding_input(
+            self.title, self.abstract, self.input_format_version
+        )
 
 
 @dataclass(frozen=True)
@@ -54,23 +57,35 @@ class IncrementalRefreshResult:
     content_hash_mismatches: int
 
 
-def active_generation(db: Session) -> ActiveEmbeddingGeneration:
+def active_generation(
+    db: Session, generation_id: int | None = None
+) -> ActiveEmbeddingGeneration:
+    condition = (
+        "id = :id AND status IN ('ready', 'active')"
+        if generation_id
+        else "status = 'active'"
+    )
     row = (
         db.execute(
             text(
-                """
+                f"""
                 SELECT id, model_name, model_revision, dimensions,
                        input_format_version
                 FROM paper_embedding_generations
-                WHERE status = 'active'
+                WHERE {condition}
                 """
-            )
+            ),
+            {"id": generation_id} if generation_id else {},
         )
         .mappings()
         .one_or_none()
     )
     if row is None:
-        raise RuntimeError("No active paper-embedding generation")
+        raise RuntimeError(
+            f"No ready paper-embedding generation {generation_id}"
+            if generation_id
+            else "No active paper-embedding generation"
+        )
     return ActiveEmbeddingGeneration(**dict(row))
 
 
@@ -79,6 +94,7 @@ def find_refresh_candidates(
     *,
     generation_id: int,
     limit: int,
+    input_format_version: str,
 ) -> list[EmbeddingCandidate]:
     """Find missing rows first, then stream stored hashes for mismatches."""
     if limit < 1:
@@ -107,7 +123,10 @@ def find_refresh_candidates(
             paper_id=int(row["id"]),
             title=row["title"],
             abstract=row["abstract"],
-            content_hash=content_hash(row["title"], row["abstract"]),
+            content_hash=content_hash(
+                row["title"], row["abstract"], input_format_version
+            ),
+            input_format_version=input_format_version,
         )
         for row in missing_rows
     ]
@@ -127,7 +146,9 @@ def find_refresh_candidates(
     result = db.execute(mismatch_statement, {"generation_id": generation_id})
     try:
         for row in result.mappings().yield_per(1_000):
-            current_hash = content_hash(row["title"], row["abstract"])
+            current_hash = content_hash(
+                row["title"], row["abstract"], input_format_version
+            )
             if row["content_hash"] == current_hash:
                 continue
             candidates.append(
@@ -136,6 +157,7 @@ def find_refresh_candidates(
                     title=row["title"],
                     abstract=row["abstract"],
                     content_hash=current_hash,
+                    input_format_version=input_format_version,
                 )
             )
             if len(candidates) >= limit:
@@ -145,7 +167,9 @@ def find_refresh_candidates(
     return candidates
 
 
-def embedding_backlog_counts(db: Session, *, generation_id: int) -> tuple[int, int]:
+def embedding_backlog_counts(
+    db: Session, *, generation_id: int, input_format_version: str
+) -> tuple[int, int]:
     """Stream durable missing-row and content-hash mismatch counts."""
     statement = text(
         """
@@ -166,7 +190,9 @@ def embedding_backlog_counts(db: Session, *, generation_id: int) -> tuple[int, i
         stored_hash = row["content_hash"]
         if stored_hash is None:
             missing += 1
-        elif stored_hash != content_hash(row["title"], row["abstract"]):
+        elif stored_hash != content_hash(
+            row["title"], row["abstract"], input_format_version
+        ):
             mismatches += 1
     return missing, mismatches
 
@@ -211,13 +237,35 @@ def _endpoint_identity(url: str) -> str:
     return url.rstrip("/")
 
 
+def _configured_endpoints(endpoint_url: str, token: str):
+    return [
+        endpoint
+        for endpoint in HfApi(token=token).list_inference_endpoints(namespace="*")
+        if _endpoint_identity((endpoint.url or "").rstrip("/") + "/embed")
+        == _endpoint_identity(endpoint_url)
+    ]
+
+
+def verify_endpoint_model(
+    endpoint_url: str, token: str, generation: ActiveEmbeddingGeneration
+) -> None:
+    """Refuse to write vectors from an endpoint serving another model."""
+    endpoints = _configured_endpoints(endpoint_url, token)
+    if len(endpoints) != 1:
+        raise RuntimeError("Embedding endpoint is not a visible HF Inference Endpoint")
+    model = endpoints[0].raw.get("model", {})
+    served = (model.get("repository"), model.get("revision"))
+    expected = (generation.model_name, generation.model_revision)
+    if served != expected:
+        raise RuntimeError(
+            f"Embedding endpoint serves {served}, generation {generation.id} "
+            f"needs {expected}"
+        )
+
+
 def _recover_capacity_failure(endpoint_url: str, token: str) -> bool:
     """Retry allocation only for the configured endpoint's failed hardware."""
-    for endpoint in HfApi(token=token).list_inference_endpoints(namespace="*"):
-        if _endpoint_identity(
-            (endpoint.url or "").rstrip("/") + "/embed"
-        ) != _endpoint_identity(endpoint_url):
-            continue
+    for endpoint in _configured_endpoints(endpoint_url, token):
         error = endpoint.raw.get("status", {}).get("errorMessage", "")
         allocation_failed = (
             "out of availability" in error
@@ -314,7 +362,9 @@ def upsert_current_embeddings(
         current = current_rows.get(candidate.paper_id)
         if (
             current is None
-            or content_hash(current["title"], current["abstract"])
+            or content_hash(
+                current["title"], current["abstract"], generation.input_format_version
+            )
             != candidate.content_hash
         ):
             stale += 1
@@ -397,15 +447,24 @@ def refresh_active_embeddings(
     timeout_seconds: float = 120,
     client: httpx.Client | None = None,
     run_id: str | None = None,
+    generation_id: int | None = None,
+    verify_endpoint: bool = True,
 ) -> IncrementalRefreshResult:
-    """Embed a bounded delta directly into the active generation."""
+    """Embed a bounded delta into the active, or an explicitly named ready, generation."""
     if batch_size < 1 or batch_size > 128:
         raise ValueError("batch_size must be between 1 and 128")
-    generation = active_generation(db)
+    generation = active_generation(db, generation_id)
+    if verify_endpoint:
+        verify_endpoint_model(endpoint_url, token, generation)
     run_id = run_id or (
         "cron-incremental-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     )
-    candidates = find_refresh_candidates(db, generation_id=generation.id, limit=limit)
+    candidates = find_refresh_candidates(
+        db,
+        generation_id=generation.id,
+        limit=limit,
+        input_format_version=generation.input_format_version,
+    )
     _record_run(
         db,
         run_id=run_id,
@@ -439,7 +498,9 @@ def refresh_active_embeddings(
             embedded += batch_embedded
             stale += batch_stale
         missing_remaining, content_hash_mismatches = embedding_backlog_counts(
-            db, generation_id=generation.id
+            db,
+            generation_id=generation.id,
+            input_format_version=generation.input_format_version,
         )
     except Exception as error:
         db.rollback()

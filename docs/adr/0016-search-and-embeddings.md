@@ -44,7 +44,7 @@ Code: `backend/services/entity_search.py::prepare_entity_search`
 
 ## Query embedding endpoints deploy from the HF endpoint catalog
 
-Hugging Face Inference Endpoints deployed from the catalog run TEI for compatible embedding models, which supports the Matryoshka `dimensions` parameter. A generic PyTorch endpoint uses the inference toolkit and silently ignores `dimensions`, producing vectors of the wrong size. The query endpoint is therefore always deployed via `hf endpoints catalog deploy` and then pinned to a revision and scaling.
+Hugging Face Inference Endpoints deployed from the catalog run TEI for compatible embedding models, which supports the Matryoshka `dimensions` parameter. A generic PyTorch endpoint uses the inference toolkit and silently ignores `dimensions`, producing vectors of the wrong size. The query endpoint is therefore deployed via `hf endpoints catalog deploy`, or, for a model missing from the catalog such as SPECTER3, as a custom container with an explicitly pinned TEI image and the TEI engine, and then pinned to a revision and scaling.
 
 Code: `backend/cli.py::plan_query_endpoint`
 
