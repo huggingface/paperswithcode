@@ -25,5 +25,32 @@
   },
   "https://www.microsoft.com/en-us/research/publication/lazare-veni-foras-reprogramming-dormant-neurons-to-backdoor-ai-agents/": {
     "source_url": "https://github.com/anadim/anadim.github.io/blob/master/papers/Lazarus.pdf"
+  },
+  "https://www.alphaxiv.org/abs/2611.unconditional-integer-factorization": {
+    "source_url": "https://github.com/google-research/google-research/blob/master/cogentic_research_papers/integer_factorization/paper.pdf"
+  },
+  "https://openreview.net/forum?id=rLMKAJCLc1": {
+    "arxiv_id": "2612.04367"
+  },
+  "https://www.alphaxiv.org/abs/2611.quantum-algorithms-module-lattices": {
+    "source_url": "https://github.com/anthropics/formal-math/blob/main/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf"
+  },
+  "https://www.alphaxiv.org/abs/deepmind-media:gemma/cellgemma-report": {
+    "source_url": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma/"
+  },
+  "https://www.anthropic.com/research/wellbeing-ai-use": {
+    "source_url": "https://assets.claude.com/98080aa210e7f161968ae0e25dc88591353d2c10.pdf"
+  },
+  "https://www.alphaxiv.org/abs/2612.exotic-four-spheres-khovanov-homology": {
+    "source_url": "https://github.com/openai/math/blob/main/preprints/Exotic-four-spheres-detected-by-Khovanov-homology-December-4-2026/paper.pdf"
+  },
+  "https://ghollbeck.github.io/claude-coke-blog/": {
+    "source_url": "https://ghollbeck.github.io/claude-coke-blog/assets/ClaudeCoke_NeurIPS2026.pdf"
+  },
+  "https://www.alphaxiv.org/abs/2612.prh-debates": {
+    "source_url": "https://github.com/sophicle/prh-debates/blob/main/prh-debates.pdf"
+  },
+  "https://pub.sakana.ai/coffeebench/": {
+    "arxiv_id": "2606.16613"
   }
 }
