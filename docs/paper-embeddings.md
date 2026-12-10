@@ -160,7 +160,11 @@ model switch can never mix vectors from two models in one generation.
 
 1. Deploy a second query endpoint for the new model (`pwc embeddings
    endpoint-plan`, with `--tei-image` for models outside the endpoint catalog)
-   and check that its vectors match `SentenceTransformer` output.
+   and check that its vectors match `SentenceTransformer` output. SPECTER3
+   ships a Sentence Transformers v5 config without `max_seq_length`, which TEI
+   accepts from 1.10.1: use
+   `--tei-image ghcr.io/huggingface/text-embeddings-inference:89-1.10.1
+   --tei-pooling last-token`.
 2. Export with the new format and instruction, run the HF Job, and import. The
    import creates a `ready` generation with its own partition and HNSW index.
 3. Embed papers added since the export: `pwc embeddings refresh
