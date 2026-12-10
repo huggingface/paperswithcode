@@ -62,7 +62,7 @@ Deleting rows does not shrink Postgres files. Only a table rewrite does, and it 
 - **Codex** keeps only small logs (`~/.codex/sessions`, `archived_sessions`). Its size is mostly `packages`, `state/plugins`, and `thread_history_1.sqlite`; leave those.
 - **Worktrees** of other tasks: AGENTS.md forbids deleting another task's worktree without the user's explicit OK. With approval, remove one only if all of these hold:
   - it is clean (`git status --porcelain`);
-  - its HEAD is in `origin/main`, or its PR is merged (`gh pr list --head <branch> --state all`);
+  - its HEAD is in `origin/main` (`git merge-base --is-ancestor <head> origin/main`), or its PR is merged (`gh pr list --head <branch> --state merged` returns it; `--state all` also lists open and unmerged PRs);
   - no process has its working directory there (`sudo ls -l /proc/*/cwd`).
 
   Check ignored files (`git status --ignored`) for notes before you `git worktree remove`. A shared virtual environment means a removed worktree frees less space than `du` showed.
@@ -78,7 +78,7 @@ Pattern (it worked for 12.8M rows and for 2.9 GB of JSONB):
 3. **Verify before uploading.** Compare the row count, a `sum()` of a numeric column, and `sum(id)` between Postgres and Parquet. For grouped data, also compare per-group counts and byte sizes, and check that ordinals are contiguous.
 4. **Upload at low priority** with `HF_XET_HIGH_PERFORMANCE=0 nice -n 19 ionice -c3 hf buckets sync <dir> hf://buckets/…/<table>`, plus a README describing the cutoff, columns, and how to restore. Verify that the remote file sizes match local, and that `hf buckets info` reports `private: true`.
 5. **Delete in a single transaction that re-checks the criteria.** Load the exported ID manifest into a temp table. The `postgres` user cannot read the scratchpad, so stream it inline: `\copy m from stdin` followed by the data and `\.`. Lock the parent rows, re-apply every criterion (no new activity, unchanged counts), and delete only rows that still qualify. Batch large deletes by month.
-6. **Reclaim the space** with a guarded `VACUUM FULL`. The repository ships no `pg_repack`, and `VACUUM FULL` takes an exclusive lock, so never run it while chats or CRON jobs write to the table. Use `scripts/guarded_vacuum_full.sh <table> <start UTC> <stop UTC>` in a quiet window. It waits until load, memory, disk, and chat turns are all safe, sets `lock_timeout = '2s'`, and drops the backend to idle I/O priority. On the 2026-12-10 survey, 23:00 UTC was the quietest chat hour; the Postgres backup runs at 03:15.
+6. **Reclaim the space** with a guarded `VACUUM FULL`. The repository ships no `pg_repack`, and `VACUUM FULL` takes an exclusive lock, so never run it while chats or CRON jobs write to the table. Use `scripts/guarded_vacuum_full.sh <table> <start UTC> <stop UTC>` in a quiet window. It waits until load and memory are low, free disk covers the table's current size plus a margin, and no chat turn holds an unexpired lease (`active_turn_expires_at > now()`; expired leases can linger on `active_turn_id`), sets `lock_timeout = '2s'`, and drops the backend to idle I/O priority. On the 2026-12-10 survey, 23:00 UTC was the quietest chat hour; the Postgres backup runs at 03:15.
 7. Delete the local Parquet copies once the bucket copy is verified. Record what was archived in memory.
 
 ### Table-specific decisions already made
