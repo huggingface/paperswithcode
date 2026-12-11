@@ -16,6 +16,12 @@ papers.trending_score combines GitHub star velocity with Hugging Face artifact t
 
 Code: `backend/models/database/papers.py::Paper.trending_score`
 
+## Composite paper scores use 24-hour GitHub star velocity
+
+The GitHub part of papers.trending_score is a percentile of each paper's best official repository's stars per hour since its latest star snapshot at least 24 hours old (or its oldest snapshot older than 30 minutes, for repositories tracked for less time). It used to be the repository EMA (repositories.trending_score), which weights the latest ~30-minute snapshot interval by 0.75. Young repositories gain a few stars a day, so with the Hugging Face part saturated near 1.0 for most top papers, a single star moved a paper between about #5 and #42 on the homepage within hours (observed 2026-12-11). The 24-hour rate keeps a real burst visible within the hour while a lone star barely moves a paper. The repository EMA still drives the GitHub-only rollback ranking and still decides which repositories count as fresh.
+
+Code: `.github/workflows/scripts/hourly/calculate_paper_trending_scores.py::load_population`
+
 ## Explicit flush before the rolling trending average
 
 Repository sessions are created with autoflush disabled, so today's snapshot upserts would not be visible to the rolling 30-day average query in the same transaction. calculate() flushes explicitly before running that query; removing the flush computes averages without today's scores.
