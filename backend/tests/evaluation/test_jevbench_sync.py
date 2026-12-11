@@ -218,6 +218,14 @@ def test_parser_fails_loudly_on_layout_changes(text, message):
         parse_jevbench(text)
 
 
+def test_parser_keeps_ranked_rows_over_the_quality_view_cap():
+    payload = _payload()
+    _system(payload, "drex-max")["listing"] = "ranked_over_cap"
+    entries = {entry.name: entry for entry in parse_jevbench(json.dumps(payload))}
+    assert len(entries) == 48
+    assert entries["Drex Max"].value == Decimal("75.38")
+
+
 def test_vendor_is_stripped_only_as_a_whole_trailing_parenthetical():
     payload = _payload()
     _system(payload, "drex-max")["name"] = "Drex Max (hosted (Nace AI)"

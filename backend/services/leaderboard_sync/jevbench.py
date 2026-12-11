@@ -5,7 +5,9 @@ decision system with its four axes (Intelligence, Calibration, Speed, Cost),
 its Composite Score and its rank on the open-weights and API boards. The PwC
 ``jevbench`` benchmark mirrors the official API board (benchmarkheaven.com/
 jev-models/api): ranked API offerings scored under the current method, by
-Composite Score. Preliminary, unranked, wrapper and listed-only rows carry no
+Composite Score. Ranked rows above the cost or latency cap of Benchmark Heaven's
+separate quality view (``ranked_over_cap``) keep their API-board rank and are
+published. Preliminary, unranked, wrapper and listed-only rows carry no
 API-board rank and are skipped, and the parser fails when the method changes,
 because JevBench scores are not comparable across method versions.
 """
@@ -38,6 +40,7 @@ METHOD = "v1.7"
 MIN_EXPECTED_ENTRIES = 20
 MAX_EXPECTED_ENTRIES = 300
 MIN_SELECTED_ENTRIES = 4
+RANKED_LISTINGS = frozenset({"ranked", "ranked_over_cap"})
 
 _HOST_LABS = {
     "alphanimble.com": "AlphaNimble",
@@ -195,7 +198,7 @@ def parse_jevbench(text: str) -> list[LeaderboardEntry]:
             raise ValueError(f"JevBench API-board rank {rank} has no name")
         if (
             system.get("ranked") is not True
-            or system.get("listing") != "ranked"
+            or system.get("listing") not in RANKED_LISTINGS
             or system.get("method") != METHOD
         ):
             raise ValueError(f"JevBench ranks an unranked or stale row: {name}")
