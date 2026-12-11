@@ -234,7 +234,10 @@ def _grounding(raw: dict[str, str], *, provider: str) -> dict[str, float]:
 
 
 def parse_extractbench_leaderboard(csv_text: str) -> list[ExtractBenchEntry]:
-    """Validate the published leaderboard CSV before it can affect rows."""
+    """Validate the published leaderboard CSV before it can affect rows.
+
+    A provider listed at several reasoning levels keeps its best Overall row.
+    """
     if not isinstance(csv_text, str) or not csv_text.strip():
         raise TypeError("ExtractBench response must be non-empty CSV text")
     reader = csv.DictReader(StringIO(csv_text))
@@ -243,32 +246,27 @@ def parse_extractbench_leaderboard(csv_text: str) -> list[ExtractBenchEntry]:
     if missing:
         raise ValueError(f"ExtractBench CSV is missing columns: {missing!r}")
 
-    entries: list[ExtractBenchEntry] = []
-    providers: set[str] = set()
+    best: dict[str, ExtractBenchEntry] = {}
     for raw in reader:
         provider = (raw.get("Provider") or "").strip()
         if not provider or len(provider) > 255 or ";" in provider:
             raise ValueError(f"ExtractBench provider label is invalid: {provider!r}")
-        if provider in providers:
-            raise ValueError(f"ExtractBench CSV repeats provider {provider!r}")
-        providers.add(provider)
         category = (raw.get("Category") or "").strip()
         if not category:
             raise ValueError(f"ExtractBench category is missing for {provider!r}")
-        entries.append(
-            ExtractBenchEntry(
-                provider=provider,
-                category=category,
-                value_f1=_score(
-                    raw.get("Overall") or "", field_name="overall", provider=provider
-                ),
-                grounding=_grounding(raw, provider=provider),
-                cost_per_page_usd=_cost(
-                    raw.get("Cost_Per_Page") or "", provider=provider
-                ),
-            )
+        entry = ExtractBenchEntry(
+            provider=provider,
+            category=category,
+            value_f1=_score(
+                raw.get("Overall") or "", field_name="overall", provider=provider
+            ),
+            grounding=_grounding(raw, provider=provider),
+            cost_per_page_usd=_cost(raw.get("Cost_Per_Page") or "", provider=provider),
         )
+        if provider not in best or entry.value_f1 > best[provider].value_f1:
+            best[provider] = entry
 
+    entries = list(best.values())
     if not MIN_EXPECTED_ENTRIES <= len(entries) <= MAX_EXPECTED_ENTRIES:
         raise ValueError(
             f"ExtractBench returned {len(entries)} rows; expected "

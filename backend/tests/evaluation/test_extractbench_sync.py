@@ -163,13 +163,25 @@ def test_parser_omits_grounding_only_for_systems_without_evidence():
     assert entries[-1].grounding == {"Word Grounding F1": 0, "Page Grounding F1": 60}
 
 
+def test_parser_keeps_the_best_overall_row_per_provider():
+    entries = parse_extractbench_leaderboard(
+        _csv()
+        + _row("Muse Code (Ember 1.1)", 94.11, category="Coding Agents")
+        + _row("Muse Code (Ember 1.1)", 94.25, category="Coding Agents")
+        + _row("Muse Code (Ember 1.1)", 94.23, category="Coding Agents")
+        + _row("model-0", 10)
+    )
+    by_provider = {entry.provider: entry for entry in entries}
+    assert len(entries) == 31
+    assert by_provider["Muse Code (Ember 1.1)"].value_f1 == 94.25
+    assert by_provider["model-0"].value_f1 == 50
+
+
 def test_parser_rejects_malformed_upstream_data():
     with pytest.raises(ValueError, match="expected 30-400"):
         parse_extractbench_leaderboard(_csv(29))
     with pytest.raises(ValueError, match="missing columns"):
         parse_extractbench_leaderboard("Provider,Overall\nA,1\n")
-    with pytest.raises(ValueError, match="repeats provider"):
-        parse_extractbench_leaderboard(_csv() + _row("model-0", 10))
     with pytest.raises(ValueError, match="outside 0-100"):
         parse_extractbench_leaderboard(_csv() + _row("too-high", 101))
     with pytest.raises(ValueError, match="Word Grounding F1 is invalid"):
