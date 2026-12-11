@@ -233,14 +233,19 @@ def test_parse_critpt_v2_reads_the_agentic_score_not_the_hard_one():
     assert entries["GPT-6 Astra (max)"].value == 83.14
     assert entries["Gemini 4 Carbon (high)"].value == 82.29
     assert "gemini-4-carbon" in entries["Gemini 4 Carbon (high)"].detail
+    source = _fixture("aa_critpt_v2.html")
+    with pytest.raises(ValueError, match="has 2 model lists for 'critpt-v2'"):
+        boards.parse_critpt_v2(source.replace('\\"slug\\":\\"critpt-v2-hard\\",', ""))
 
 
 def test_parse_critpt_fails_when_the_page_layout_changes():
     source = _fixture("aa_critpt.html")
     with pytest.raises(ValueError, match="no Next.js data chunks"):
         boards.parse_critpt(source.replace("self.__next_f.push", "self.__x.push"))
-    with pytest.raises(ValueError, match="has 0 entries"):
+    with pytest.raises(ValueError, match="has 0 model lists for 'critpt'"):
         boards.parse_critpt(source.replace('\\"critpt\\"', '\\"critPt\\"'))
+    with pytest.raises(ValueError, match="has 0 entries"):
+        boards.parse_critpt(source.replace('\\"score\\"', '\\"critpt\\"'))
 
 
 def test_parse_terminal_bench_science_tags_aa_runs_with_mini_swe_agent():
@@ -358,8 +363,8 @@ def test_parse_patcheval_verified_reads_the_readme_results_table():
         (
             boards.parse_critpt_v2,
             "aa_critpt_v2.html",
-            '\\"critptAgentic\\":0.831428571428571',
-            '\\"critptAgentic\\":83.1428571428571',
+            '\\"score\\":0.831428571428571',
+            '\\"score\\":83.1428571428571',
             "outside 0-1",
         ),
         (

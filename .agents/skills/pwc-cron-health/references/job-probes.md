@@ -222,12 +222,12 @@ For every managed leaderboard sync, fetch the current upstream source read-only 
 
 ## `sync_critpt` and `sync_critpt_v2`
 
-- **Contract:** `critpt` and `critpt-v2` on task `scientific-reasoning`; Accuracy (%) 0–100 = the model record's `critpt` (original dataset, no harness) or `critptAgentic` (v2, code-execution sandbox) × 100, read from the Next.js data embedded in https://artificialanalysis.ai/evaluations/critpt and /critpt-v2 (charted models only; not the Data API, so no API quota); typically 15–300 rows (27 and 28 on 2026-11-05). K2 Horizon, Nemotron 3.5 Super VL and Beam are excluded on `critpt` because their self-reported rows stay.
+- **Contract:** `critpt` and `critpt-v2` on task `scientific-reasoning`; Accuracy (%) 0–100 = the model record's `score` in the page's `initialModels` list whose `slug` is `critpt` (original dataset, no harness) or `critpt-v2` (v2, code-execution sandbox; not `critpt-v2-hard`) × 100, read from the Next.js data embedded in https://artificialanalysis.ai/evaluations/critpt and /critpt-v2 (charted models only; not the Data API, so no API quota); typically 15–300 rows (27 and 28 on 2026-11-05). K2 Horizon, Nemotron 3.5 Super VL and Beam are excluded on `critpt` because their self-reported rows stay.
 - **Proof:** Same as `sync_cybergym`; older hand-imported Artificial Analysis rows for models AA no longer charts stay unmanaged.
 
 ## `sync_terminal_bench_science`
 
-- **Contract:** `terminal-bench-science-0-1` on task `scientific-reasoning`; Accuracy (%) 0–100 = the model record's `terminalBenchScience` × 100 from the Next.js data in https://artificialanalysis.ai/evaluations/terminal-bench-science; harness `mini-SWE-agent` (AA runs all 70 tasks with mini-swe-agent, pass@1 over three repeats); typically 15–300 rows (28 on 2026-11-05). `adopt_unmanaged=False`: vendor rows (Claude Code, unnamed harness) are never overwritten, so a model can have one row per harness.
+- **Contract:** `terminal-bench-science-0-1` on task `scientific-reasoning`; Accuracy (%) 0–100 = the model record's `score` in the page's single `initialModels` list × 100 from the Next.js data in https://artificialanalysis.ai/evaluations/terminal-bench-science; harness `mini-SWE-agent` (AA runs all 70 tasks with mini-swe-agent, pass@1 over three repeats); typically 15–300 rows (28 on 2026-11-05). `adopt_unmanaged=False`: vendor rows (Claude Code, unnamed harness) are never overwritten, so a model can have one row per harness.
 - **Proof:** Same as `sync_cybergym`.
 
 ## `sync_physics_iq_verified`
