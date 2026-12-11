@@ -1,9 +1,9 @@
 """
 Calculate Composite Paper Trending Scores
 
-Computes a paper-level trending score that blends the existing GitHub star
-velocity EMA (``repositories.trending_score``, stars/hour) with Hugging Face
-artifact Hub trending scores (``hf_artifacts.trending_score``). When
+Computes a paper-level trending score that blends GitHub star velocity over
+the last 24 hours (stars/hour, from ``repository_star_history``) with Hugging
+Face artifact Hub trending scores (``hf_artifacts.trending_score``). When
 ``PWC_TRENDING_X_WEIGHT`` is above 0, the like velocity of the paper's fastest
 linked X post (``x_post_metrics.like_velocity``) can lift that score. The formula lives in
 ``backend/utils/trending.py`` so it is unit-testable without a DB.
@@ -18,8 +18,11 @@ Pipeline:
      ``papers.trending_score`` (+ debug components). Papers with no live signal
      are cleared to NULL so they drop out of the composite feed.
 
-This does NOT touch ``repositories.trending_score``: the GitHub-only ranking
-remains the instant rollback path (PWC_TRENDING_RANKING_MODE=github).
+The 24-hour window keeps a single star from moving a paper dozens of places;
+the repository EMA (``repositories.trending_score``) reacts within minutes and
+still drives the GitHub-only ranking. This does NOT touch that column, which
+remains the instant rollback path (PWC_TRENDING_RANKING_MODE=github) and still
+gates which repositories count as fresh.
 
 Schedule: Hourly, after update_github_stars and update_hf_artifacts.
 """
@@ -57,6 +60,8 @@ from backend.utils.trending import (
 SCORING_WINDOW_DAYS = 365
 # GitHub repo scores older than this are treated as stale (no live signal).
 GITHUB_FRESHNESS_HOURS = 24
+GITHUB_VELOCITY_WINDOW_HOURS = 24
+GITHUB_VELOCITY_MIN_HOURS = 0.5
 WRITE_CHUNK_SIZE = 500
 PIN_STATE_PATH = (
     Path(
@@ -92,7 +97,9 @@ def _optional_float(value) -> float | None:
 def load_population(session, cutoff):
     """Return ``{paper_id: {"github_raw", "existing", "artifacts", "x_raw", ...}}``.
 
-    - ``github_raw``: best fresh official-repo stars/hour (0.0 if none).
+    - ``github_raw``: best fresh official-repo stars/hour since its latest
+      star snapshot at least ``GITHUB_VELOCITY_WINDOW_HOURS`` old, or since
+      its oldest snapshot for a repository tracked for less time (0.0 if none).
     - ``stars``: total stars of the best official repo that is not shared by
       more than ``MAX_OFFICIAL_REPO_PAPERS`` papers (0 if none).
     - ``hf_likes``: likes of the most-liked non-aggregator HF artifact.
@@ -125,9 +132,38 @@ def load_population(session, cutoff):
                 pop.stars
             FROM papers p
             LEFT JOIN LATERAL (
-                SELECT MAX(r.trending_score) AS github_raw
+                SELECT MAX(
+                    GREATEST(r.num_stars - base.num_stars, 0)::float
+                    / GREATEST(
+                        EXTRACT(EPOCH FROM (NOW() - base.snapshot_at)) / 3600,
+                        :min_velocity_hours
+                    )
+                ) AS github_raw
                 FROM paper_repositories pr
                 JOIN repositories r ON r.id = pr.repository_id
+                JOIN LATERAL (
+                    (
+                        SELECT h.num_stars, h.snapshot_at, 0 AS preference
+                        FROM repository_star_history h
+                        WHERE h.repository_id = r.id
+                          AND h.snapshot_at
+                              <= NOW() - :velocity_hours * INTERVAL '1 hour'
+                        ORDER BY h.snapshot_at DESC
+                        LIMIT 1
+                    )
+                    UNION ALL
+                    (
+                        SELECT h.num_stars, h.snapshot_at, 1 AS preference
+                        FROM repository_star_history h
+                        WHERE h.repository_id = r.id
+                          AND h.snapshot_at
+                              < NOW() - :min_velocity_hours * INTERVAL '1 hour'
+                        ORDER BY h.snapshot_at ASC
+                        LIMIT 1
+                    )
+                    ORDER BY preference
+                    LIMIT 1
+                ) base ON TRUE
                 WHERE pr.paper_id = p.id
                   AND pr.is_official = TRUE
                   AND r.trending_score IS NOT NULL
@@ -148,6 +184,8 @@ def load_population(session, cutoff):
         {
             "cutoff": cutoff,
             "fresh_hours": str(GITHUB_FRESHNESS_HOURS),
+            "velocity_hours": GITHUB_VELOCITY_WINDOW_HOURS,
+            "min_velocity_hours": GITHUB_VELOCITY_MIN_HOURS,
             "max_repo_papers": MAX_OFFICIAL_REPO_PAPERS,
         },
     ).fetchall()
