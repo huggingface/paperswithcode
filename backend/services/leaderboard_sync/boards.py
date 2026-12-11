@@ -541,19 +541,30 @@ def _enclosing_object(text: str, index: int) -> Any:
 
 
 def parse_artificial_analysis_evaluation(
-    html: str, key: str, what: str, harness: str | None = None
+    html: str, eval_slug: str, what: str, harness: str | None = None
 ) -> list[LeaderboardEntry]:
-    """Read each charted model's ``key`` score (0-1) from an AA evaluation page."""
+    """Read each charted model's score (0-1) from the ``eval_slug`` model list
+    of an AA evaluation page; an unslugged list belongs to the page itself."""
     chunks = _RSC_CHUNK.findall(html)
     if not chunks:
         raise ValueError(f"{what} page has no Next.js data chunks")
     text = "".join(json.loads(chunk) for chunk in chunks)
+    model_lists = [
+        container["initialModels"]
+        for match in re.finditer(r'"initialModels":\[', text)
+        if isinstance(container := _enclosing_object(text, match.start()), dict)
+        and isinstance(container.get("initialModels"), list)
+        and container.get("slug", eval_slug) == eval_slug
+    ]
+    if len(model_lists) != 1:
+        raise ValueError(
+            f"{what} page has {len(model_lists)} model lists for {eval_slug!r}"
+        )
     scores: dict[str, tuple[str, float, str]] = {}
-    for match in re.finditer(rf'"{re.escape(key)}":', text):
-        record = _enclosing_object(text, match.start())
-        if not isinstance(record, dict) or "shortName" not in record:
-            continue
-        score = record.get(key)
+    for record in model_lists[0]:
+        if not isinstance(record, dict):
+            raise ValueError(f"{what} model record is malformed: {record!r}")
+        score = record.get("score")
         if score is None:
             continue
         slug, name = record.get("slug"), str(record.get("shortName") or "").strip()
@@ -586,12 +597,12 @@ def parse_critpt(html: str) -> list[LeaderboardEntry]:
 
 
 def parse_critpt_v2(html: str) -> list[LeaderboardEntry]:
-    return parse_artificial_analysis_evaluation(html, "critptAgentic", "CritPt v2")
+    return parse_artificial_analysis_evaluation(html, "critpt-v2", "CritPt v2")
 
 
 def parse_terminal_bench_science(html: str) -> list[LeaderboardEntry]:
     return parse_artificial_analysis_evaluation(
-        html, "terminalBenchScience", "Terminal-Bench-Science", "mini-SWE-agent"
+        html, "terminal-bench-science", "Terminal-Bench-Science", "mini-SWE-agent"
     )
 
 
