@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.database.organizations_setup.merged_organizations import merged_into
 from backend.database.organizations_setup.organizations import (
     BY_PWC_SLUG,
     FeaturedOrganization,
@@ -148,6 +149,11 @@ class OrganizationSyncService:
         requested_slug = slugify(slug or normalized_hf_slug)
         if not requested_slug:
             raise CatalogConflictError("Organization slug must not be empty")
+        merged = merged_into(requested_slug, normalized_hf_slug)
+        if merged is not None:
+            raise CatalogConflictError(
+                f"Organization {normalized_hf_slug!r} was merged into {merged!r}"
+            )
 
         slug_match = (
             self.db.query(Organization)

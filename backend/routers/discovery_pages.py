@@ -111,6 +111,16 @@ KNOWN_CLIENT_TOP_LEVEL_PREFIXES = frozenset(
 METHOD_SLUGS_MOVED_TO_TASKS = {"continual-learning": "continual-learning"}
 
 
+def _organization_redirect(path: str, request: Request) -> RedirectResponse:
+    slug, _, rest = path.partition("/")
+    target = f"/orgs/{ORGANIZATION_SLUG_ALIASES.get(slug, slug)}"
+    if rest:
+        target = f"{target}/{rest}"
+    if request.url.query:
+        target = f"{target}?{request.url.query}"
+    return RedirectResponse(target, status_code=301)
+
+
 def _not_found() -> HTMLResponse:
     return HTMLResponse(
         '<!doctype html><html lang="en"><head><meta name="robots" content="noindex">'
@@ -295,10 +305,7 @@ def author_page(
     "/organizations/{slug}", methods=["GET", "HEAD"], include_in_schema=False
 )
 def organization_alias(slug: str, request: Request) -> RedirectResponse:
-    target = f"/orgs/{slug}"
-    if request.url.query:
-        target = f"{target}?{request.url.query}"
-    return RedirectResponse(target, status_code=301)
+    return _organization_redirect(slug, request)
 
 
 @router.api_route(
@@ -309,22 +316,15 @@ def organization_alias(slug: str, request: Request) -> RedirectResponse:
 def organization_task_alias(
     slug: str, task_slug: str, request: Request
 ) -> RedirectResponse:
-    target = f"/orgs/{slug}/{task_slug}"
-    if request.url.query:
-        target = f"{target}?{request.url.query}"
-    return RedirectResponse(target, status_code=301)
+    return _organization_redirect(f"{slug}/{task_slug}", request)
 
 
 @router.api_route("/orgs/{slug}", methods=["GET", "HEAD"], include_in_schema=False)
 def canonical_organization_page(
     slug: str, request: Request, db: Session = Depends(get_database_session)
 ) -> Response:
-    canonical_slug = ORGANIZATION_SLUG_ALIASES.get(slug)
-    if canonical_slug is not None:
-        target = f"/orgs/{canonical_slug}"
-        if request.url.query:
-            target = f"{target}?{request.url.query}"
-        return RedirectResponse(target, status_code=301)
+    if slug in ORGANIZATION_SLUG_ALIASES:
+        return _organization_redirect(slug, request)
     return _render(DiscoveryPageService(db).organization(slug), request)
 
 
@@ -339,6 +339,8 @@ def canonical_organization_task_page(
     request: Request,
     db: Session = Depends(get_database_session),
 ) -> Response:
+    if slug in ORGANIZATION_SLUG_ALIASES:
+        return _organization_redirect(f"{slug}/{task_slug}", request)
     return _render(DiscoveryPageService(db).organization_task(slug, task_slug), request)
 
 
@@ -369,12 +371,12 @@ def organization_page(
         if slug in KNOWN_CLIENT_TOP_LEVEL_PREFIXES:
             return _spa_document()
         return _not_found()
-    if DiscoveryPageService(db).organization(slug) is None:
+    if (
+        slug not in ORGANIZATION_SLUG_ALIASES
+        and DiscoveryPageService(db).organization(slug) is None
+    ):
         return _not_found()
-    target = f"/orgs/{slug}"
-    if request.url.query:
-        target = f"{target}?{request.url.query}"
-    return RedirectResponse(target, status_code=301)
+    return _organization_redirect(slug, request)
 
 
 @router.api_route(
@@ -390,9 +392,9 @@ def organization_task_page(
         if slug in KNOWN_CLIENT_TOP_LEVEL_PREFIXES:
             return _spa_document()
         return _not_found()
-    if DiscoveryPageService(db).organization_task(slug, task_slug) is None:
+    if (
+        slug not in ORGANIZATION_SLUG_ALIASES
+        and DiscoveryPageService(db).organization_task(slug, task_slug) is None
+    ):
         return _not_found()
-    target = f"/orgs/{slug}/{task_slug}"
-    if request.url.query:
-        target = f"{target}?{request.url.query}"
-    return RedirectResponse(target, status_code=301)
+    return _organization_redirect(f"{slug}/{task_slug}", request)

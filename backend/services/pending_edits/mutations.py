@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.database.organizations_setup.merged_organizations import merged_into
 from backend.models.taxonomy import TaskCreateRequest
 from backend.models.evaluations import DatasetCreateRequest
 from backend.models.database import (
@@ -448,6 +449,11 @@ class PendingEditMutationService:
                 hf_slug = profile.hf_slug
                 if profile.website_url:
                     website_url = None
+            merged = merged_into(slug, hf_slug)
+            if merged is not None:
+                raise PendingEditError(
+                    f"Organization already exists as /organizations/{merged}"
+                )
             duplicate = Organization.slug == slug
             if hf_slug:
                 duplicate = duplicate | (

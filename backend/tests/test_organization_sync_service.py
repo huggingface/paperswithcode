@@ -253,3 +253,17 @@ def test_logo_fetch_bugs_propagate():
 
     with pytest.raises(TypeError):
         asyncio.run(service.sync_hf_slug("some-lab"))
+
+
+@pytest.mark.parametrize(
+    "hf_slug, slug", [("UCBerkeley", None), ("Berkeley2", "kaist")]
+)
+def test_sync_refuses_a_merged_duplicate(hf_slug, slug):
+    class UnusedHFClient:
+        def fetch(self, _hf_slug):
+            raise AssertionError("Hub must not be called for a merged organization")
+
+    service = OrganizationSyncService(_session(), hf_client=UnusedHFClient())
+
+    with pytest.raises(ValueError, match="was merged into"):
+        asyncio.run(service.sync_hf_slug(hf_slug, slug=slug))

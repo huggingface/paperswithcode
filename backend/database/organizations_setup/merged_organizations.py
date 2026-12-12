@@ -48,3 +48,11 @@ ORGANIZATION_SLUG_ALIASES = {
 CANONICAL_SLUG_BY_HF_HANDLE = {
     item.hf_slug.lower(): item.canonical_slug for item in MERGED_ORGANIZATIONS
 }
+
+
+def merged_into(slug: str | None = None, hf_slug: str | None = None) -> str | None:
+    if slug and slug in ORGANIZATION_SLUG_ALIASES:
+        return ORGANIZATION_SLUG_ALIASES[slug]
+    if hf_slug:
+        return CANONICAL_SLUG_BY_HF_HANDLE.get(hf_slug.strip().lower())
+    return None
