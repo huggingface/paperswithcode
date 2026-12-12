@@ -126,3 +126,42 @@ def test_nested_discovery_pages_preload_the_requested_view(shell_dir):
 
     alias = render_discovery_shell(shell, page, "/sota/neurips-2025")
     assert "ConferenceDetailView-C.js" in alias
+
+
+@pytest.mark.parametrize("path", ["/", "/?time=all_time", "/papers"])
+def test_only_default_homepage_preloads_weekly_papers(path, monkeypatch):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from backend.routers import discovery_pages
+
+    app = FastAPI()
+    monkeypatch.setattr(
+        discovery_pages,
+        "load_index_html",
+        lambda: '<html><head><title>x</title></head><body><div id="root"></div></body></html>',
+    )
+
+    @app.get("/{route:path}")
+    def render(request: Request):
+        return discovery_pages._render(
+            DiscoveryPage(
+                kind="Index",
+                canonical_path=request.url.path,
+                title="Home",
+                description="d",
+                heading="Home",
+                breadcrumbs=(),
+                entity_links=(),
+                paper_links=(),
+            ),
+            request,
+        )
+
+    response = TestClient(app).get(path)
+    assert response.status_code == 200
+    assert response.text.count('as="fetch"') == int(path == "/")
+    if path == "/":
+        assert 'crossorigin="use-credentials"' in response.text
+        assert "/api/v1/papers/?start_date=" in response.text
+        assert "page=1&amp;page_size=30&amp;include_resources=true" in response.text

@@ -15,6 +15,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from backend.services.papers.home_feed import HOME_PAGE_SIZE, HOME_WINDOW_DAYS
 from backend.services.papers.list_query import PaperListQuery
 from backend.models.database import Paper as DBPaper
 from backend.models.database import PaperMethod, PaperSuggestedQuestions, PaperTask
@@ -29,8 +30,6 @@ from backend.services.task_service import TaskService
 logger = logging.getLogger(__name__)
 
 HOME_PAGES = 3
-HOME_PAGE_SIZE = 30
-HOME_WINDOW_DAYS = 6
 ENTITY_PAGE_SIZE = 20
 
 

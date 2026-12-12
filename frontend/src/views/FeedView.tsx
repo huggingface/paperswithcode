@@ -5,6 +5,7 @@ import HomePopularTopics from "@/components/HomePopularTopics";
 import TopicDialog from "@/components/TopicDialog";
 import { FeedEmptyMessage } from "@/components/home/FeedEmptyMessage";
 import { HomeFeedSidebar } from "@/components/home/HomeFeedSidebar";
+import { FeedHeader } from "@/components/home/TrendingPreview";
 import { PendingPickAlerts } from "@/components/home/PendingPickAlerts";
 import { clearTopicDialog, readTopicDialog } from "@/lib/topicDialogSnapshot";
 import FollowBubbles, { type FeedFilter } from "@/components/FollowBubbles";
@@ -168,14 +169,7 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
 
   return (
     <div className="page">
-      <div className="feed-header">
-        <div>
-          <h1 className="feed-title">
-            Trending <em>Research</em>
-          </h1>
-          <div className="feed-subtitle">Curated daily from arXiv and Hugging Face</div>
-        </div>
-      </div>
+      <FeedHeader />
 
       <div className="layout-with-sidebar">
         <HomeFeedSidebar />
