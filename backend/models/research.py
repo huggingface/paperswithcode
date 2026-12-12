@@ -107,6 +107,15 @@ class PublicTopicView(BaseModel):
     is_creator: bool = False
 
 
+class PaperTopic(BaseModel):
+    """A followed public topic that a paper belongs to."""
+
+    id: int
+    text: str
+    label: str | None = None
+    followers: int
+
+
 class TopicBubble(BaseModel):
     """A popular public topic offered on the homepage."""
 

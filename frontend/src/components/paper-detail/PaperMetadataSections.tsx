@@ -8,6 +8,7 @@ import { AbstractText } from "./AbstractText";
 
 import { PaperSectionRule } from "./PaperSectionRule";
 import { PaperSuggestedQuestions } from "./PaperSuggestedQuestions";
+import { PaperTopicsLine } from "./PaperTopicsLine";
 
 export function PaperMetadataSections({
   canEdit,
@@ -28,6 +29,7 @@ export function PaperMetadataSections({
 
   return (
     <>
+      <PaperTopicsLine paperId={paper.id} />
       <PaperSectionRule id="abstract" label="Abstract" />
       <p className="abstract-text">
         {paper.abstract_mentions?.length ? (
