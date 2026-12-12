@@ -21,6 +21,9 @@ import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.database.organizations_setup.merged_organizations import (
+    CANONICAL_SLUG_BY_HF_HANDLE,
+)
 from backend.database.organizations_setup.organizations import featured_for_hf_handle
 from backend.models.curation import CurationOrganization
 from backend.models.database import Organization, PaperOrganization
@@ -251,6 +254,13 @@ class CurationOrganizationService:
                 organization.logo_sha256 = hashlib.sha256(logo_data).hexdigest()
 
     def _by_hf_slug(self, hf_slug: str) -> Organization | None:
+        canonical_slug = CANONICAL_SLUG_BY_HF_HANDLE.get(hf_slug.lower())
+        if canonical_slug is not None:
+            return (
+                self.db.query(Organization)
+                .filter(Organization.slug == canonical_slug)
+                .first()
+            )
         featured = featured_for_hf_handle(hf_slug)
         if featured is not None:
             hf_slug = featured.hf_slug

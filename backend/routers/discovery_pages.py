@@ -11,6 +11,9 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
+from backend.database.organizations_setup.merged_organizations import (
+    ORGANIZATION_SLUG_ALIASES,
+)
 from backend.services.author_service import (
     merged_author_id,
     organization_slug_for_author,
@@ -105,10 +108,6 @@ KNOWN_CLIENT_TOP_LEVEL_PREFIXES = frozenset(
         "astra-for-robotics",
     }
 )
-ORGANIZATION_SLUG_ALIASES = {
-    "googledeepmind": "google",
-    "microsoftresearch": "microsoft",
-}
 METHOD_SLUGS_MOVED_TO_TASKS = {"continual-learning": "continual-learning"}
 
 
