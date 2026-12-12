@@ -113,7 +113,8 @@ def test_warm_generates_missing_papers_in_order_up_to_limit(monkeypatch):
 
 def test_feed_defaults_match_the_frontend():
     feed_view = (FRONTEND / "views" / "FeedView.tsx").read_text()
-    assert f"const FEED_PAGE_SIZE = {warm.HOME_PAGE_SIZE};" in feed_view
+    trending = (FRONTEND / "lib" / "api" / "trendingFeed.ts").read_text()
+    assert f"page_size: {warm.HOME_PAGE_SIZE}," in trending
     assert 'mode === "trending" ? "week" : "month"' in feed_view
 
     date_range = (FRONTEND / "lib" / "paperDateRange.ts").read_text()

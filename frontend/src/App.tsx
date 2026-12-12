@@ -20,6 +20,7 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import Header from "@/components/Header";
+import { TrendingPreview } from "@/components/home/TrendingPreview";
 import HfSignInButton from "@/components/HfSignInButton";
 import SiteFooter from "@/components/SiteFooter";
 import { Toaster } from "@/components/ui/toaster";
@@ -259,7 +260,7 @@ const SiteLayout: React.FC<{ reader?: boolean }> = ({ reader = false }) => {
   const header = <Header onOpenSearch={() => setSearchOpen(true)} />;
   const page = (
     <AppErrorBoundary resetKey={pathname}>
-      <React.Suspense fallback={<RouteFallback />}>
+      <React.Suspense fallback={pathname === "/" ? <TrendingPreview /> : <RouteFallback />}>
         <Outlet />
       </React.Suspense>
     </AppErrorBoundary>

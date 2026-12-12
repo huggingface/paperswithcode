@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
@@ -29,8 +30,9 @@ from backend.services.discovery_page_service import (
     DiscoveryPageService,
 )
 from backend.services.legacy_url_service import LegacyUrlService
+from backend.services.papers.home_feed import trending_preload
 from backend.services.public_page_markdown_service import render_discovery_markdown
-from backend.services.spa_shell_service import load_index_html
+from backend.services.spa_shell_service import inject_head, load_index_html
 
 router = APIRouter()
 
@@ -169,6 +171,9 @@ def _render(page: DiscoveryPage | None, request: Request) -> Response:
         )
     try:
         content = render_discovery_shell(shell, page, request.url.path)
+        if request.url.path == "/" and not request.query_params:
+            preload = trending_preload(datetime.now(timezone.utc).date())
+            content = inject_head(content, preload)
     except ValueError:
         return HTMLResponse(
             "<!doctype html><title>Papers with Code</title>"
