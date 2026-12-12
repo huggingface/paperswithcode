@@ -237,6 +237,40 @@ def test_bubbles_rank_eligible_public_topics_by_followers(db, now, monkeypatch):
     assert public.bubbles(db, now) == []
 
 
+def test_paper_topics_list_followed_public_matches_of_any_version(db, now, monkeypatch):
+    monkeypatch.setattr(public, "PAPER_TOPIC_LIMIT", 2)
+    popular = topics.follow_topic(db, "alice", "multi-agent systems", now)
+    niche = topics.follow_topic(db, "bob", "agent swarms", now)
+    private = topics.follow_topic(db, "carol", "swarm robotics", now)
+    building = topics.follow_topic(db, "dave", "agent memory", now)
+    weak = topics.follow_topic(db, "dave", "agent economics", now)
+    topics.follow_existing_topic(db, "carol", popular, now)
+    v1 = paper(db, now, "5", "Swarm v1")
+    v1.is_latest_version = False
+    v2 = paper(db, now, "50", "Swarm")
+    v2.arxiv_id, v2.version = v1.arxiv_id, "v2"
+    db.flush()
+    verdict(db, popular, v1)
+    verdict(db, niche, v2, score=0.99)
+    verdict(db, private, v2)
+    verdict(db, building, v2)
+    verdict(db, weak, v2, score=topics.THRESHOLD - 0.01)
+    for topic_id in (popular, niche, private, weak):
+        done(db, topic_id)
+    topics.set_public(db, "carol", private, False)
+    assert [t.id for t in public.paper_topics(db, v2.id)] == [popular, niche]
+    assert [t.id for t in public.paper_topics(db, v1.id)] == [popular, niche]
+    assert public.paper_topics(db, v2.id)[0].followers == 2
+    public.set_hidden(db, popular, True, now)
+    assert [t.id for t in public.paper_topics(db, v2.id)] == [niche]
+    app = FastAPI()
+    app.include_router(research.router)
+    app.dependency_overrides[get_database_session] = lambda: db
+    response = TestClient(app).get(f"/research/papers/{v2.id}/topics")
+    assert response.headers["cache-control"] == "public, max-age=600"
+    assert [t["text"] for t in response.json()] == ["agent swarms"]
+
+
 def test_public_topic_api(db, monkeypatch, now):
     app = FastAPI()
     app.include_router(research.router)

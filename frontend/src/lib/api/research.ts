@@ -80,6 +80,13 @@ export interface PublicTopic {
   following: boolean;
   is_creator: boolean;
 }
+/** A followed public topic that a paper belongs to. */
+export interface PaperTopic {
+  id: number;
+  text: string;
+  label: string | null;
+  followers: number;
+}
 /** A popular public topic offered on the homepage. */
 export interface TopicBubble {
   id: number;
@@ -184,6 +191,8 @@ export const researchApi = {
     }));
   },
   featuredTopics: () => apiRequest<TopicBubble[]>('/research/topics/featured'),
+  /** Followed public topics a paper belongs to, most followed first. */
+  paperTopics: (paperId: string | number) => apiRequest<PaperTopic[]>(`/research/papers/${paperId}/topics`),
   popularFollows: () => apiRequest<PopularFollow[]>('/research/follows/popular'),
   entityFollowers: (kind: FollowKind, id: string | number) =>
     apiRequest<EntityFollowers>(`/research/follows/${kind}/${id}/followers`),

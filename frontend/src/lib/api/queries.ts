@@ -402,6 +402,11 @@ export const researchQueries = {
     initialData: () => readPopularFollows()?.follows,
     initialDataUpdatedAt: () => readPopularFollows()?.at,
   }),
+  paperTopics: (paperId: string | number) => queryOptions({
+    queryKey: ["research-paper-topics", String(paperId)],
+    queryFn: () => researchApi.paperTopics(paperId),
+    staleTime: TEN_MINUTES,
+  }),
   topicMatches: (text: string) => queryOptions({
     queryKey: ["research-topic-matches", text],
     queryFn: () => researchApi.topicMatches(text),

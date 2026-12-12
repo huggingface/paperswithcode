@@ -206,6 +206,7 @@ from backend.models.research import (
     FeaturedTopicPaper as FeaturedTopicPaper,
     FollowView as FollowView,
     FollowerVisibilityUpdate as FollowerVisibilityUpdate,
+    PaperTopic as PaperTopic,
     PopularFollow as PopularFollow,
     PublicTopicView as PublicTopicView,
     ResearchEntry as ResearchEntry,

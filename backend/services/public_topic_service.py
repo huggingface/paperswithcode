@@ -25,6 +25,7 @@ from backend.models.database.research import (
 from backend.models.papers import Paper
 from backend.models.research import (
     FeaturedTopicPaper,
+    PaperTopic,
     PublicTopicView,
     TopicBubble,
     TopicPerson,
@@ -41,6 +42,7 @@ FEATURED_DAYS = 7
 FEATURED_AVATARS = 3
 INDEX_MIN_FOLLOWERS = 3
 AVATAR_LIMIT = 100
+PAPER_TOPIC_LIMIT = 5
 
 TOPIC_PAPERS_SQL = """
 WITH hits AS (
@@ -54,6 +56,26 @@ WITH hits AS (
 SELECT p.id FROM hits h JOIN papers source ON source.id=h.paper_id
 JOIN papers p ON (source.arxiv_id IS NOT NULL AND p.arxiv_id=source.arxiv_id AND p.is_latest_version)
  OR (source.arxiv_id IS NULL AND p.id=source.id)
+"""
+
+PAPER_TOPICS_SQL = """
+WITH versions AS (
+ SELECT other.id FROM papers target JOIN papers other ON other.arxiv_id=target.arxiv_id
+ WHERE target.id=:paper_id
+ UNION SELECT :paper_id
+)
+SELECT * FROM (
+ SELECT t.id, t.text, t.label, max(v.score) score,
+  (SELECT count(*) FROM research_topic_follows f WHERE f.topic_id=t.id) followers
+ FROM research_topic_verdicts v
+ JOIN research_topics t ON t.id=v.topic_id
+ WHERE v.paper_id IN (SELECT id FROM versions) AND v.score>=:threshold
+  AND t.is_public AND t.hidden_at IS NULL AND t.backfill_status='done'
+ GROUP BY t.id
+) matched
+WHERE followers>0
+ORDER BY followers DESC, score DESC, id
+LIMIT :limit
 """
 
 BUBBLES_SQL = """
@@ -206,6 +228,23 @@ def topic_papers(
         query = service.apply_scoped_trending_order(query)
     rows = query.offset(offset).limit(limit).all()
     return service.presenter.hydrate_cards(rows, include_resources=True)
+
+
+def paper_topics(db: Session, paper_id: int) -> list[PaperTopic]:
+    """Followed public topics that match any version of a paper, most followed first."""
+    rows = db.execute(
+        text(PAPER_TOPICS_SQL),
+        {"paper_id": paper_id, "threshold": THRESHOLD, "limit": PAPER_TOPIC_LIMIT},
+    ).mappings()
+    return [
+        PaperTopic(
+            id=row["id"],
+            text=row["text"],
+            label=row["label"],
+            followers=row["followers"],
+        )
+        for row in rows
+    ]
 
 
 def bubbles(db: Session, now: datetime) -> list[TopicBubble]:

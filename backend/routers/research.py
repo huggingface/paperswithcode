@@ -20,6 +20,7 @@ from backend.models.research import (
     FollowSuggestions,
     FollowView,
     NewPaperCount,
+    PaperTopic,
     PopularFollow,
     PublicTopicView,
     ResearchFeedEntry,
@@ -279,6 +280,14 @@ def follower_avatar(username: str, db: Session = Depends(get_database_session)):
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/research/papers/{paper_id}/topics", response_model=list[PaperTopic])
+def paper_topics(
+    paper_id: int, response: Response, db: Session = Depends(get_database_session)
+):
+    response.headers["Cache-Control"] = "public, max-age=600"
+    return public_topic_service.paper_topics(db, paper_id)
 
 
 @router.get("/research/topics/{topic_id}", response_model=PublicTopicView)

@@ -552,6 +552,38 @@
   display: flex;
   gap: 10px;
 }
+.paper-topics-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+.paper-topics-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+.paper-topics-link {
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.paper-topics-link:hover { text-decoration: underline; }
+.paper-topics-followers {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
 .introduced-banner {
   display: flex;
   flex-wrap: wrap;
