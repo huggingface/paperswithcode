@@ -1,3 +1,4 @@
+import { trendingFeed } from "@/lib/api/trendingFeed";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { BrowserRouter, MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
@@ -939,4 +940,16 @@ it('reopens Edit feed as it was on Back from a page a link in it opened', async 
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(window.history.state.pwcTopicDialog).toBeUndefined();
+});
+
+it('reuses the early trending request with the bookmarked date filters', async () => {
+  const client = new QueryClient();
+  vi.mocked(papersApi.list).mockResolvedValue({ count: 1, results: [paper], next_page: null, previous_page: null });
+  await client.prefetchInfiniteQuery(trendingFeed({ startDate: '2026-10-10' }));
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/?start_date=2026-10-10']}>
+    <FeedView />
+  </MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByText('A paper')).toBeInTheDocument();
+  expect(papersApi.list).toHaveBeenCalledTimes(1);
+  expect(papersApi.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, start_date: '2026-10-10' }));
 });

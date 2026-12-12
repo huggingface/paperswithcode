@@ -25,8 +25,7 @@ import { usePaperFeedQuery } from "@/hooks/usePapers";
 import { useFollowingNewPapers } from "@/hooks/useFollowingNewPapers";
 import { useSavePendingPicks } from "@/hooks/useSavePendingPicks";
 import type { Paper } from "@/lib/api/papers.types";
-import type { PaginatedResponse } from "@/lib/api/shared.types";
-import { papersApi } from "@/lib/api/papers";
+import { trendingFeed } from "@/lib/api/trendingFeed";
 import { paperFeedKeys } from "@/lib/api/queries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,7 +38,6 @@ import { HOME_PAGE_TITLE } from "@/lib/pageTitles";
 
 type FeedMode = "trending" | "following";
 
-const FEED_PAGE_SIZE = 30;
 const FOLLOWING_PAGE_SIZE = 40;
 // The trending feed shows the follow invitation after this many papers.
 const FOLLOW_CARD_AFTER = 6;
@@ -48,11 +46,6 @@ interface FeedPage {
   results: { paper: Paper; reasons?: string[]; added_at?: string | null }[];
   next_page: number | null;
 }
-
-const toFeedPage = async (request: Promise<PaginatedResponse<Paper>>): Promise<FeedPage> => {
-  const page = await request;
-  return { results: page.results.map((paper) => ({ paper })), next_page: page.next_page };
-};
 
 export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
   const following = mode === "following";
@@ -74,21 +67,20 @@ export const HomeFeed: React.FC<{ mode: FeedMode }> = ({ mode }) => {
   const topicOnly = following && searchParams.get("only") === "topic";
   const activeFilter = following ? readFeedFilter(searchParams) : NO_FEED_FILTER;
   const filtering = isFiltering(activeFilter);
-  const dateFilters = { start_date: dateRange.startDate, end_date: dateRange.endDate };
+  const trending = trendingFeed(dateRange);
   const followingFilters = { ...dateRange, topicOnly, ...activeFilter };
   // Following pages by offset; the public feeds by page number.
   const infinite = usePaperFeedQuery<FeedPage>(
     following
       ? paperFeedKeys.following(user?.hf_subject, followingFilters)
-      : paperFeedKeys.trending(dateFilters),
+      : trending.queryKey,
     async (page) => {
       if (following) {
         const entries = await researchApi.following(page, followingFilters);
         const next_page = entries.length === FOLLOWING_PAGE_SIZE ? page + FOLLOWING_PAGE_SIZE : null;
         return { results: entries, next_page };
       }
-      const params = { ...dateFilters, page, page_size: FEED_PAGE_SIZE, include_resources: true };
-      return toFeedPage(papersApi.list({ ...params, order_by: "trending", order_dir: "desc", latest_only: true }));
+      return trending.queryFn({ pageParam: page });
     },
     { enabled: !following || !!user, initialPage: following ? 0 : 1 },
   );
