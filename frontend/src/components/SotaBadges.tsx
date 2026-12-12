@@ -46,19 +46,14 @@ const SotaLine: React.FC<{ units: SotaUnit[]; paperHref: string; expandable?: bo
     const measure = measureRef.current;
     if (!container || !measure || units.length === 0) return;
 
-    const widthOf = (text: string) => {
-      measure.textContent = text;
-      return measure.scrollWidth;
-    };
-
     const compute = () => {
       const avail = container.clientWidth;
       if (avail <= 0) return;
 
       let used = 0;
       let kept = 0;
-      for (const unit of units) {
-        const w = widthOf(unit.measureText);
+      for (const unit of measure.children) {
+        const w = unit.firstElementChild!.scrollWidth;
         if (used + w <= avail) {
           used += w;
           kept += 1;
@@ -69,9 +64,9 @@ const SotaLine: React.FC<{ units: SotaUnit[]; paperHref: string; expandable?: bo
 
       // Reserve room for the "· +N more" suffix, shrinking until it fits.
       if (kept < units.length) {
-        while (kept > 0 && used + widthOf(` · +${units.length - kept} more`) > avail) {
+        while (kept > 0 && used + measure.children[kept - 1].lastElementChild!.scrollWidth > avail) {
           kept -= 1;
-          used -= widthOf(units[kept].measureText);
+          used -= measure.children[kept].firstElementChild!.scrollWidth;
         }
         // Always show at least one benchmark; CSS clips any overflow.
         if (kept === 0) kept = 1;
@@ -83,6 +78,7 @@ const SotaLine: React.FC<{ units: SotaUnit[]; paperHref: string; expandable?: bo
     compute();
     const ro = new ResizeObserver(compute);
     ro.observe(container);
+    ro.observe(measure);
     return () => ro.disconnect();
   }, [units]);
 
@@ -95,7 +91,15 @@ const SotaLine: React.FC<{ units: SotaUnit[]; paperHref: string; expandable?: bo
 
   return (
     <div className={`paper-sota${expanded ? " paper-sota--expanded" : ""}`} ref={containerRef}>
-      <span ref={measureRef} className="paper-sota-measure" aria-hidden="true" />
+      {/* Lay out all candidates together so fitting the line only reads widths. */}
+      <span ref={measureRef} className="paper-sota-measure" aria-hidden="true">
+        {units.map((unit, index) => (
+          <span key={index}>
+            <span>{unit.measureText}</span>
+            <span>{` · +${units.length - index - 1} more`}</span>
+          </span>
+        ))}
+      </span>
       {shown.map((u, i) => (
         <React.Fragment key={`${u.href || u.name}-${i}`}>
           {u.isGroupStart ? (

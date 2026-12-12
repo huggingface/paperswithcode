@@ -353,12 +353,16 @@ a.paper-resource.is-link:focus-visible {
   margin-bottom: 0;
 }
 .paper-sota-measure {
+  width: max-content;
   position: absolute;
   left: -9999px;
   top: 0;
   visibility: hidden;
   white-space: pre;
   pointer-events: none;
+}
+.paper-sota-measure > span > span {
+  display: inline-block;
 }
 .paper-sota-label {
   font-weight: 500;
