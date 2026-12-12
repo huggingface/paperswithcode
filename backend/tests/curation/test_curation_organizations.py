@@ -132,6 +132,21 @@ def test_featured_alias_handle_links_the_canonical_row():
     assert db.query(Organization).count() == 1
 
 
+def test_merged_duplicate_handle_links_the_canonical_row():
+    db = _session()
+    db.add(Organization(id=96, name="UC Berkeley", slug="berkeley", hf_slug="Berkeley"))
+    db.commit()
+    hf = FakeHF(
+        _profile("UCBerkeley", "University of California, Berkeley", verified=True)
+    )
+    result = CurationOrganizationService(db, hf).link(
+        1, [_org(hf_slug="ucberkeley", name="University of California, Berkeley")]
+    )
+    assert result.linked == [96]
+    assert result.created == []
+    assert db.query(Organization).filter_by(slug="berkeley").count() == 1
+
+
 def test_squatted_catalog_row_yields_to_the_canonical_handle():
     db = _session()
     db.add(
