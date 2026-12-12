@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,4 +50,32 @@ describe("SotaBadges", () => {
       "/paper/1#results",
     );
   });
+});
+
+it("refits the line on resize without rewriting measurement text", () => {
+  let resize: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    const { container } = render(
+      <MemoryRouter>
+        <SotaBadges ranks={ranks} paperHref="/paper/1" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /more/ })).toBeTruthy();
+    const measure = container.querySelector(".paper-sota-measure")!;
+    const observer = new MutationObserver(() => {});
+    observer.observe(measure, { childList: true, characterData: true, subtree: true });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    act(() => resize());
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    expect(screen.queryByRole("link", { name: /more/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Bench5" })).toBeTruthy();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
