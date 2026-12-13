@@ -11,6 +11,12 @@ import {
 } from "@/lib/chatLaunch";
 import SharedChatView from "@/views/SharedChatView";
 
+vi.mock("@/components/pdf/PdfViewer", () => ({
+  PdfViewer: ({ url, paperTitle, initialPage }: { url: string; paperTitle: string; initialPage?: number }) => (
+    <div role="region" aria-label="Paper PDF" data-url={url} data-initial-page={initialPage}>{paperTitle}</div>
+  ),
+}));
+
 const shareId = "11111111-1111-4111-8111-111111111111";
 const payload = {
   share_id: shareId,
@@ -99,7 +105,77 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const json = (body: unknown) => new Response(JSON.stringify(body), {
+  status: 200,
+  headers: { "Content-Type": "application/json" },
+});
+
 describe("SharedChatView", () => {
+  it("shows a shared reader conversation beside the paper it was about", async () => {
+    vi.stubEnv("VITE_NATIVE_PDF_READER_ENABLED", "1");
+    const readerPayload = {
+      ...payload,
+      primary_paper: { id: "42", route_id: "1706.03762", title: "Attention Is All You Need", arxiv_id: "1706.03762" },
+      messages: [{
+        ...payload.messages[0],
+        paper_selection: {
+          route_id: "1706.03762",
+          paper_version: "v7",
+          page: 4,
+          text: "quoted",
+          text_sha256: "a".repeat(64),
+          included_bytes: 6,
+          page_verified: true,
+        },
+      }, payload.messages[1]],
+    };
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/chat/shares/")) return json(readerPayload);
+      if (url.includes("/chat/availability")) return json({});
+      return json({
+        id: "42",
+        arxiv_id: "1706.03762",
+        title: "Attention Is All You Need",
+        source: "arxiv",
+        version: "v7",
+        url_pdf: "https://arxiv.org/pdf/1706.03762v7.pdf",
+      });
+    });
+
+    renderView();
+
+    expect(await screen.findByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Paper" }));
+    const pdf = await screen.findByRole("region", { name: "Paper PDF" });
+    expect(pdf).toHaveAttribute("data-url", expect.stringContaining("/paper-assets/arxiv-pdf/1706.03762v7"));
+    expect(pdf).toHaveAttribute("data-initial-page", "4");
+    expect(screen.getByTestId("shared-reader-workspace")).toContainElement(
+      screen.getByTestId("shared-conversation-pane"),
+    );
+    expect(screen.getByText("What is new?")).toBeInTheDocument();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the transcript-only page when the reader paper cannot be read", async () => {
+    vi.stubEnv("VITE_NATIVE_PDF_READER_ENABLED", "1");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/chat/shares/")) {
+        return json({ ...payload, primary_paper: { id: "9", route_id: "9", title: "No PDF", arxiv_id: null } });
+      }
+      if (url.includes("/chat/availability")) return json({});
+      return new Response("{}", { status: 404, headers: { "Content-Type": "application/json" } });
+    });
+
+    renderView();
+
+    expect(await screen.findByTestId("shared-conversation-pane")).toBeInTheDocument();
+    expect(screen.queryByTestId("shared-reader-workspace")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Paper PDF" })).not.toBeInTheDocument();
+    vi.unstubAllEnvs();
+  });
+
   it("loads anonymously and renders only the generic immutable transcript", async () => {
     renderView();
 

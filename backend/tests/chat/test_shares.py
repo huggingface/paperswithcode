@@ -27,6 +27,9 @@ class _Result:
     def scalar_one_or_none(self):
         return self.value
 
+    def one_or_none(self):
+        return self.value
+
     def scalars(self):
         return self
 
@@ -192,10 +195,13 @@ def test_create_share_rejects_busy_and_empty_chats(session, messages, code):
 
 
 class _PublicDB:
-    def __init__(self, share):
+    def __init__(self, share, primary_paper=None):
         self.share = share
+        self.primary_paper = primary_paper
 
     def execute(self, statement):
+        if "FROM papers JOIN chat_sessions" in str(statement):
+            return _Result(self.primary_paper)
         assert "FROM chat_shares" in str(statement)
         params = statement.compile().params
         requested = next(iter(params.values()), None)
@@ -318,11 +324,38 @@ def test_public_projection_preserves_bounded_blocks_and_omits_private_fields():
         "model",
         "model_label",
         "model_provider",
+        "primary_paper",
         "messages",
     }
+    assert payload["primary_paper"] is None
     assert "title" not in payload
     assert str(user_id) not in serialized
     assert str(assistant_id) not in serialized
+
+
+def test_public_share_exposes_reader_paper():
+    db = _ShareDB(_session(), [_row(1)])
+    share = ChatShareService(db, get_settings()).create_or_refresh(
+        ChatOwner(hf_user_id="hf-owner", hf_username="owner"), db.session.id
+    )
+    arxiv = SimpleNamespace(id=7, arxiv_id="2501.00001", title="Reader paper")
+    external = SimpleNamespace(id=98584, arxiv_id=None, title="External paper")
+
+    detail = ChatShareService(_PublicDB(share, arxiv), get_settings()).get_public(
+        str(share.id)
+    )
+    assert detail.primary_paper.model_dump() == {
+        "id": "7",
+        "route_id": "2501.00001",
+        "title": "Reader paper",
+        "arxiv_id": "2501.00001",
+    }
+
+    detail = ChatShareService(_PublicDB(share, external), get_settings()).get_public(
+        str(share.id)
+    )
+    assert detail.primary_paper.route_id == "98584"
+    assert detail.primary_paper.arxiv_id is None
 
 
 @pytest.mark.parametrize("status", ["error", "interrupted"])
@@ -367,6 +400,7 @@ def test_public_route_sets_no_store_without_an_authentication_dependency():
     now = datetime.now(UTC)
     share = SimpleNamespace(
         id=uuid.uuid4(),
+        chat_session_id=uuid.uuid4(),
         snapshot_version=1,
         created_at=now,
         updated_at=now,
@@ -386,6 +420,7 @@ def test_public_http_get_is_anonymous_and_no_store(monkeypatch):
     now = datetime.now(UTC)
     share = SimpleNamespace(
         id=uuid.uuid4(),
+        chat_session_id=uuid.uuid4(),
         snapshot_version=1,
         created_at=now,
         updated_at=now,

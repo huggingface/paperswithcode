@@ -320,12 +320,7 @@ export interface ChatSession {
   is_busy: boolean;
   web_search_enabled: boolean;
   reasoning_effort?: ReasoningEffort;
-  primary_paper?: {
-    id: string;
-    route_id: string;
-    title: string;
-    arxiv_id: string | null;
-  } | null;
+  primary_paper?: ChatPrimaryPaper | null;
 }
 
 export interface ChatSessionDetail extends ChatSession {
@@ -409,6 +404,13 @@ export interface PublicChatMessage {
 
 export type ChatModelProvider = "huggingface" | "openrouter" | "openai";
 
+export interface ChatPrimaryPaper {
+  id: string;
+  route_id: string;
+  title: string;
+  arxiv_id: string | null;
+}
+
 export interface ChatShareDetail {
   share_id: string;
   created_at: string;
@@ -416,6 +418,7 @@ export interface ChatShareDetail {
   model: string | null;
   model_label: string | null;
   model_provider: ChatModelProvider | null;
+  primary_paper?: ChatPrimaryPaper | null;
   messages: PublicChatMessage[];
 }
 

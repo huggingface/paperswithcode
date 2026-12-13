@@ -94,7 +94,8 @@ vi.mock("@/views/ChatView", async () => {
   };
 });
 
-import PaperReaderView, { readerToolbarResources } from "@/views/PaperReaderView";
+import PaperReaderView from "@/views/PaperReaderView";
+import { readerToolbarResources } from "@/lib/paperReader";
 import type { Paper } from "@/lib/api/papers.types";
 
 function renderReader(route = "/pdf/1706.03762") {

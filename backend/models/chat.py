@@ -650,6 +650,7 @@ class ChatShareDetail(BaseModel):
     model: str | None = Field(default=None, max_length=255)
     model_label: str | None = Field(default=None, max_length=255)
     model_provider: Literal["huggingface", "openrouter", "openai"] | None = None
+    primary_paper: PrimaryPaperProjection | None = None
     messages: list[PublicChatMessage]
 
 

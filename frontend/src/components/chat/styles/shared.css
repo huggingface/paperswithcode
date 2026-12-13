@@ -23,6 +23,8 @@
   padding: 34px 28px 64px;
 }
 .shared-chat-transcript { padding: 0 0 26px; }
+.shared-reader-divider { cursor: default; }
+.shared-reader-transcript { min-height: 0; flex: 1; overflow: auto; }
 .shared-chat-attribution {
   display: flex;
   flex-wrap: wrap;
