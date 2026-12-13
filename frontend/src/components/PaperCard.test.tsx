@@ -66,6 +66,35 @@ describe("PaperCard organization logos", () => {
     );
   });
 
+  it("renders only the organization logos that fit the title width", () => {
+    let resize: ResizeObserverCallback = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const organizations = Array.from({ length: 20 }, (_, i) => ({
+      name: `Org ${i}`,
+      slug: `org-${i}`,
+      logoUrl: `/api/v1/organizations/org-${i}/logo/test.png`,
+    }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <PaperCard paper={{ ...paper, organizations }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(20);
+
+    act(() => resize([{ contentRect: { width: 200 } } as ResizeObserverEntry], {} as ResizeObserver));
+
+    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(7);
+    vi.unstubAllGlobals();
+  });
+
   it("hides organization logos when the feed disables them", () => {
     renderCard(false);
 

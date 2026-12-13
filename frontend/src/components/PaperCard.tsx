@@ -106,6 +106,39 @@ const PaperOrganizationLogo: React.FC<
   );
 };
 
+// Mirrors .paper-organization-logos: 7px left margin, 24px logos, 4px gap.
+const ORGANIZATION_LOGOS_MARGIN = 7;
+const ORGANIZATION_LOGO_GAP = 4;
+const ORGANIZATION_LOGO_STEP = 24 + ORGANIZATION_LOGO_GAP;
+
+// Render only the logos that fit the title width, so none are clipped yet
+// still keyboard-focusable. Logos are fixed-size, so the count is arithmetic.
+const PaperOrganizationLogos: React.FC<{
+  organizations: PaperCardProps["organizations"];
+}> = ({ organizations }) => {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const [visibleCount, setVisibleCount] = React.useState(organizations.length);
+
+  React.useEffect(() => {
+    const title = ref.current?.parentElement;
+    if (!title || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const avail = entry.contentRect.width - ORGANIZATION_LOGOS_MARGIN + ORGANIZATION_LOGO_GAP;
+      setVisibleCount(Math.max(1, Math.floor(avail / ORGANIZATION_LOGO_STEP)));
+    });
+    ro.observe(title);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <span ref={ref} className="paper-organization-logos">
+      {organizations.slice(0, visibleCount).map((organization) => (
+        <PaperOrganizationLogo key={organization.slug} {...organization} />
+      ))}
+    </span>
+  );
+};
+
 export const PaperCard: React.FC<PaperCardComponentProps> = ({
   paper,
   priority = false,
@@ -157,11 +190,7 @@ export const PaperCard: React.FC<PaperCardComponentProps> = ({
               <LatexTitle title={paper.title} highlight={highlightQuery} />
             </Link>
             {showInstitution && paper.organizations.length > 0 && (
-              <span className="paper-organization-logos">
-                {paper.organizations.map((organization) => (
-                  <PaperOrganizationLogo key={organization.slug} {...organization} />
-                ))}
-              </span>
+              <PaperOrganizationLogos organizations={paper.organizations} />
             )}
           </h3>
           <div className="paper-authors">
