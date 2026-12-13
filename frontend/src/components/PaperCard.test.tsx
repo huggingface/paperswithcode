@@ -66,6 +66,41 @@ describe("PaperCard organization logos", () => {
     );
   });
 
+  it("renders only the organization logos that fit the title width", () => {
+    let resize: ResizeObserverCallback = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const organizations = Array.from({ length: 20 }, (_, i) => ({
+      name: `Org ${i}`,
+      slug: `org-${i}`,
+      logoUrl: i === 3 ? null : `/api/v1/organizations/org-${i}/logo/test.png`,
+    }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <PaperCard paper={{ ...paper, organizations }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(19);
+
+    act(() => resize([{ contentRect: { width: 200 } } as ResizeObserverEntry], {} as ResizeObserver));
+
+    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(7);
+
+    fireEvent.error(screen.getByRole("link", { name: "View Org 2 organization" }).querySelector("img")!);
+
+    const links = screen.getAllByRole("link", { name: /^View Org/ });
+    expect(links).toHaveLength(7);
+    expect(links.at(-1)).toHaveAccessibleName("View Org 8 organization");
+    vi.unstubAllGlobals();
+  });
+
   it("hides organization logos when the feed disables them", () => {
     renderCard(false);
 

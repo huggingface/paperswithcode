@@ -88,21 +88,53 @@ function visibleFeedMethods(paper: PaperCardProps): PaperCardProps["methods"] {
   return paper.methods.filter((m) => !isLargeLanguageModelMethod(m));
 }
 
-const PaperOrganizationLogo: React.FC<
-  PaperCardProps["organizations"][number]
-> = ({ name, slug, logoUrl }) => {
-  const [failed, setFailed] = React.useState(false);
-  if (!logoUrl || failed) return null;
+
+// Mirrors .paper-organization-logos: 7px left margin, 24px logos, 4px gap.
+const ORGANIZATION_LOGOS_MARGIN = 7;
+const ORGANIZATION_LOGO_GAP = 4;
+const ORGANIZATION_LOGO_STEP = 24 + ORGANIZATION_LOGO_GAP;
+
+// Render only the logos that fit the title width, so none are clipped yet
+// still keyboard-focusable. Logos are fixed-size, so the count is arithmetic.
+const PaperOrganizationLogos: React.FC<{
+  organizations: PaperCardProps["organizations"];
+}> = ({ organizations }) => {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const [visibleCount, setVisibleCount] = React.useState(organizations.length);
+  const [failedSlugs, setFailedSlugs] = React.useState<ReadonlySet<string>>(new Set());
+  const withLogos = organizations.filter(
+    (organization) => organization.logoUrl && !failedSlugs.has(organization.slug),
+  );
+
+  React.useEffect(() => {
+    const title = ref.current?.parentElement;
+    if (!title || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const avail = entry.contentRect.width - ORGANIZATION_LOGOS_MARGIN + ORGANIZATION_LOGO_GAP;
+      setVisibleCount(Math.max(1, Math.floor(avail / ORGANIZATION_LOGO_STEP)));
+    });
+    ro.observe(title);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <Link
-      to={`/orgs/${slug}`}
-      className="paper-organization-logo"
-      aria-label={`View ${name} organization`}
-      title={name}
-    >
-      <img src={logoUrl} alt="" onError={() => setFailed(true)} />
-    </Link>
+    <span ref={ref} className="paper-organization-logos">
+      {withLogos.slice(0, visibleCount).map(({ name, slug, logoUrl }) => (
+        <Link
+          key={slug}
+          to={`/orgs/${slug}`}
+          className="paper-organization-logo"
+          aria-label={`View ${name} organization`}
+          title={name}
+        >
+          <img
+            src={logoUrl!}
+            alt=""
+            onError={() => setFailedSlugs((failed) => new Set(failed).add(slug))}
+          />
+        </Link>
+      ))}
+    </span>
   );
 };
 
@@ -157,11 +189,7 @@ export const PaperCard: React.FC<PaperCardComponentProps> = ({
               <LatexTitle title={paper.title} highlight={highlightQuery} />
             </Link>
             {showInstitution && paper.organizations.length > 0 && (
-              <span className="paper-organization-logos">
-                {paper.organizations.map((organization) => (
-                  <PaperOrganizationLogo key={organization.slug} {...organization} />
-                ))}
-              </span>
+              <PaperOrganizationLogos organizations={paper.organizations} />
             )}
           </h3>
           <div className="paper-authors">
