@@ -43,6 +43,7 @@ FEATURED_AVATARS = 3
 INDEX_MIN_FOLLOWERS = 3
 AVATAR_LIMIT = 100
 PAPER_TOPIC_LIMIT = 5
+PAPER_TOPIC_MIN_FOLLOWERS = 20
 
 TOPIC_PAPERS_SQL = """
 WITH hits AS (
@@ -73,7 +74,7 @@ SELECT * FROM (
   AND t.is_public AND t.hidden_at IS NULL AND t.backfill_status='done'
  GROUP BY t.id
 ) matched
-WHERE followers>0
+WHERE followers>=:min_followers
 ORDER BY followers DESC, score DESC, id
 LIMIT :limit
 """
@@ -231,10 +232,15 @@ def topic_papers(
 
 
 def paper_topics(db: Session, paper_id: int) -> list[PaperTopic]:
-    """Followed public topics that match any version of a paper, most followed first."""
+    """Widely followed public topics that match any version of a paper, most followed first."""
     rows = db.execute(
         text(PAPER_TOPICS_SQL),
-        {"paper_id": paper_id, "threshold": THRESHOLD, "limit": PAPER_TOPIC_LIMIT},
+        {
+            "paper_id": paper_id,
+            "threshold": THRESHOLD,
+            "min_followers": PAPER_TOPIC_MIN_FOLLOWERS,
+            "limit": PAPER_TOPIC_LIMIT,
+        },
     ).mappings()
     return [
         PaperTopic(
