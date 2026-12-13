@@ -88,23 +88,6 @@ function visibleFeedMethods(paper: PaperCardProps): PaperCardProps["methods"] {
   return paper.methods.filter((m) => !isLargeLanguageModelMethod(m));
 }
 
-const PaperOrganizationLogo: React.FC<
-  PaperCardProps["organizations"][number]
-> = ({ name, slug, logoUrl }) => {
-  const [failed, setFailed] = React.useState(false);
-  if (!logoUrl || failed) return null;
-
-  return (
-    <Link
-      to={`/orgs/${slug}`}
-      className="paper-organization-logo"
-      aria-label={`View ${name} organization`}
-      title={name}
-    >
-      <img src={logoUrl} alt="" onError={() => setFailed(true)} />
-    </Link>
-  );
-};
 
 // Mirrors .paper-organization-logos: 7px left margin, 24px logos, 4px gap.
 const ORGANIZATION_LOGOS_MARGIN = 7;
@@ -118,6 +101,10 @@ const PaperOrganizationLogos: React.FC<{
 }> = ({ organizations }) => {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [visibleCount, setVisibleCount] = React.useState(organizations.length);
+  const [failedSlugs, setFailedSlugs] = React.useState<ReadonlySet<string>>(new Set());
+  const withLogos = organizations.filter(
+    (organization) => organization.logoUrl && !failedSlugs.has(organization.slug),
+  );
 
   React.useEffect(() => {
     const title = ref.current?.parentElement;
@@ -132,8 +119,20 @@ const PaperOrganizationLogos: React.FC<{
 
   return (
     <span ref={ref} className="paper-organization-logos">
-      {organizations.slice(0, visibleCount).map((organization) => (
-        <PaperOrganizationLogo key={organization.slug} {...organization} />
+      {withLogos.slice(0, visibleCount).map(({ name, slug, logoUrl }) => (
+        <Link
+          key={slug}
+          to={`/orgs/${slug}`}
+          className="paper-organization-logo"
+          aria-label={`View ${name} organization`}
+          title={name}
+        >
+          <img
+            src={logoUrl!}
+            alt=""
+            onError={() => setFailedSlugs((failed) => new Set(failed).add(slug))}
+          />
+        </Link>
       ))}
     </span>
   );

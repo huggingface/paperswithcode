@@ -78,7 +78,7 @@ describe("PaperCard organization logos", () => {
     const organizations = Array.from({ length: 20 }, (_, i) => ({
       name: `Org ${i}`,
       slug: `org-${i}`,
-      logoUrl: `/api/v1/organizations/org-${i}/logo/test.png`,
+      logoUrl: i === 3 ? null : `/api/v1/organizations/org-${i}/logo/test.png`,
     }));
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -87,11 +87,17 @@ describe("PaperCard organization logos", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(20);
+    expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(19);
 
     act(() => resize([{ contentRect: { width: 200 } } as ResizeObserverEntry], {} as ResizeObserver));
 
     expect(screen.getAllByRole("link", { name: /^View Org/ })).toHaveLength(7);
+
+    fireEvent.error(screen.getByRole("link", { name: "View Org 2 organization" }).querySelector("img")!);
+
+    const links = screen.getAllByRole("link", { name: /^View Org/ });
+    expect(links).toHaveLength(7);
+    expect(links.at(-1)).toHaveAccessibleName("View Org 8 organization");
     vi.unstubAllGlobals();
   });
 
