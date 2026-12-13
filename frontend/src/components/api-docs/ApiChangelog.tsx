@@ -11,6 +11,14 @@ export function ApiChangelog() {
         security and service-restoration fixes may take effect immediately.
         This beta has no uptime or support-response guarantee.
       </p>
+      <h3>December 13, 2026</h3>
+      <p>
+        Traffic limits count per visitor IP address instead of per
+        Cloudflare edge address, so clients behind the same edge no longer
+        share an allowance. The list and search burst drops from 20 to 6
+        requests to keep one client from crowding out others. Reads at
+        capacity return 503 with <code>Retry-After: 1</code>.
+      </p>
       <h3>November 29, 2026</h3>
       <p>
         Catalog reads, including paper detail, send <code>ETag</code> and{" "}

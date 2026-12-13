@@ -141,14 +141,17 @@ export function ApiGuides({ spec }: { spec?: PublicSpec }) {
           <div>
             <b>60</b>
             <span>requests/minute</span>
-            <p>List and search endpoints · bursts of up to 20 more</p>
+            <p>List and search endpoints · bursts of up to 6 more</p>
           </div>
         </div>
         <p>
           Each IP address shares a catalog allowance of 120 requests/minute.
           List and search endpoints also share a stricter allowance of 60
           requests/minute. These are sustained rates with short bursts of up
-          to 60 and 20 excess requests respectively, not fixed-minute quotas.
+          to 60 and 6 excess requests respectively, not fixed-minute quotas.
+          Limits count per visitor IP address, the address your requests
+          reach Cloudflare from, so clients behind the same Cloudflare edge
+          do not share an allowance.
         </p>
         <p>
           Successful responses carry a <code>RateLimit-Policy</code> header
@@ -156,18 +159,24 @@ export function ApiGuides({ spec }: { spec?: PublicSpec }) {
           <code>"catalog";q=120;w=60, "list";q=60;w=60</code>, and a{" "}
           <code>RateLimit</code> header with the state of each allowance
           after the request, for example{" "}
-          <code>"catalog";r=58;t=2, "list";r=18;t=3</code>. <code>r</code> is
+          <code>"catalog";r=58;t=2, "list";r=4;t=3</code>. <code>r</code> is
           how many more requests you can send right away and <code>t</code>{" "}
           the seconds until the full burst is available again.{" "}
-          <code>r</code> is capped at the burst size (60 or 20), not at the
+          <code>r</code> is capped at the burst size (60 or 6), not at the
           per-minute rate <code>q</code>.
         </p>
         <p>
-          Website browsing and scripts on the same network share these limits.
-          Send requests sequentially, cache results, and avoid parallel
-          crawls. On HTTP 429, wait at least the <code>Retry-After</code>{" "}
-          duration, then retry with increasing delays and jitter. Browser
-          preflight requests do not consume this allowance.
+          Website browsing and scripts behind the same IP address share these
+          limits. Send requests sequentially, cache results, and avoid
+          parallel crawls. On HTTP 429, wait at least the{" "}
+          <code>Retry-After</code> duration, then retry with increasing
+          delays and jitter. Browser preflight requests do not consume this
+          allowance.
+        </p>
+        <p>
+          When the service is at capacity, catalog reads can return HTTP 503
+          with <code>Retry-After: 1</code> even within your allowance. Retry
+          after a short delay with the same backoff.
         </p>
       </section>
       <section id="caching">
