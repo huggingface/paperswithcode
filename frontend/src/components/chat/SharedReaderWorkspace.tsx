@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ArtifactWorkspace } from "@/components/chat/ArtifactWorkspace";
@@ -35,7 +35,7 @@ const SharedReaderWorkspace: React.FC<{
   const [tab, setTab] = useState<"paper" | "chat">("chat");
   const [highlight, setHighlight] = useState<PdfHighlight>();
   const [width, setWidth] = useState(0);
-  const observerRef = useRef<ResizeObserver | null>(null);
+  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
   const desktopSplit = width >= 840;
 
   const citationsEnabled = availabilityQuery.data?.paper_reader_citations_enabled === true && Boolean(pdfUrl);
@@ -51,16 +51,15 @@ const SharedReaderWorkspace: React.FC<{
     },
   } : null, [citationsEnabled, layout]);
 
-  // A callback ref measures the workspace whenever it mounts, however late.
-  const workspaceRef = useCallback((element: HTMLDivElement | null) => {
-    observerRef.current?.disconnect();
-    observerRef.current = null;
-    if (!element) return;
-    setWidth(element.clientWidth);
-    observerRef.current = new ResizeObserver(() => setWidth(element.clientWidth));
-    observerRef.current.observe(element);
-  }, []);
-  useEffect(() => () => observerRef.current?.disconnect(), []);
+  // Measured whenever the workspace element mounts, however late.
+  useLayoutEffect(() => {
+    if (!workspace) return;
+    const update = () => setWidth(workspace.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [workspace]);
 
   const readable = paper && (pdfUrl || webPage)
     && availabilityQuery.data?.native_pdf_reader_enabled !== false;
@@ -75,7 +74,7 @@ const SharedReaderWorkspace: React.FC<{
     </div>}
     <ArtifactWorkspace variant="reader">
       <div
-        ref={workspaceRef}
+        ref={setWorkspace}
         className={`reader-workspace shared-reader-workspace${desktopSplit ? " is-desktop" : " is-tabs"}`}
         data-testid="shared-reader-workspace"
       >
