@@ -214,6 +214,19 @@ location = /_staging_access_check {{ return 204; }}
                         for _ in range(10)
                     ]
                     assert [r.status_code for r in burst].count(429) >= 3
+                    relayed = [
+                        edge.get(
+                            "/api/v1/papers/search?q=test",
+                            headers={
+                                "CF-Worker": "relay.example",
+                                "CF-Connecting-IP": f"192.0.2.{i}",
+                            },
+                        )
+                        for i in range(10)
+                    ]
+                    assert any(r.status_code == 429 for r in relayed), (
+                        "Worker relays must not choose their rate-limit identity"
+                    )
             finally:
                 process.terminate()
                 process.wait(timeout=5)
