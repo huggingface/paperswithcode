@@ -70,6 +70,12 @@ FastAPI matches routes in declaration order, so a literal path such as /me/topic
 
 Code: `backend/routers/research.py::reorder_topics`, `backend/routers/research.py::featured_topics`
 
+## Catalog rate limits key on the Cloudflare visitor address
+
+The public catalog limit_req zones key on CF-Connecting-IP only when the connection comes from Cloudflare's published edge ranges, and on the peer address otherwise. Keying on the peer alone gave every visitor routed through one edge a shared counter, while a single client spread across edges got several. nginx forwards the chosen key as X-PwC-Client-Addr so the RateLimit header mirror counts the same identity; the backend trusts that header only from the unix socket or loopback. The Cloudflare ranges are listed in each site config and must follow https://www.cloudflare.com/ips/. The list zone's burst (6) stays below the eight concurrent catalog requests a backend worker admits, so one client within its limit cannot fill a worker's catalog slots.
+
+Code: `deploy/nginx/paperswithcode.co.conf`, `backend/utils/client_ip.py::get_rate_limit_client`, `backend/services/public_rate_limit.py::LIST_ZONE`
+
 ## MCP reads the catalog through a loopback-only nginx bridge
 
 In both production and staging, the MCP service reads the PwC catalog through a dedicated nginx server block that listens only on 127.0.0.1. Its traffic never leaves the host and does not share the public per-IP rate limits, which would otherwise throttle all MCP users as a single client.

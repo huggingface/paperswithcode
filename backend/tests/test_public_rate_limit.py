@@ -54,7 +54,7 @@ def test_limiter_reports_every_zone_of_a_list_request():
     limiter = PublicRateLimiter(FakeClock())
     zones = (CATALOG_ZONE, LIST_ZONE)
     limiter.take("203.0.113.5", zones)
-    assert limiter.take("203.0.113.5", zones) == '"catalog";r=59;t=1, "list";r=19;t=1'
+    assert limiter.take("203.0.113.5", zones) == '"catalog";r=59;t=1, "list";r=5;t=1'
 
 
 def test_limiter_prunes_drained_clients():
@@ -105,6 +105,31 @@ def test_public_reads_report_and_expose_the_remaining_quota():
     assert {"RateLimit", "RateLimit-Policy"} <= set(exposed)
     private = client.get("/api/v1/papers/stats", headers=headers)
     assert "ratelimit" not in private.headers
+
+
+def test_quota_follows_the_client_address_nginx_keys_on():
+    client = _client()
+    edge = {"X-Real-IP": "104.23.223.88"}
+
+    first = client.get(
+        "/api/v1/papers/1", headers={**edge, "X-PwC-Client-Addr": "203.0.113.5"}
+    )
+    second = client.get(
+        "/api/v1/papers/1", headers={**edge, "X-PwC-Client-Addr": "198.51.100.7"}
+    )
+
+    assert first.headers["ratelimit"] == '"catalog";r=60;t=0'
+    assert second.headers["ratelimit"] == '"catalog";r=60;t=0'
+
+
+def test_remote_peers_cannot_choose_their_quota_key():
+    app = _client().app
+    remote = TestClient(app, client=("192.0.2.9", 50000))
+    for address in ("203.0.113.5", "198.51.100.7"):
+        response = remote.get(
+            "/api/v1/papers/1", headers={"X-PwC-Client-Addr": address}
+        )
+    assert response.headers["ratelimit"] == '"catalog";r=59;t=1'
 
 
 def test_unknown_api_routes_carry_an_error_code():
