@@ -38,6 +38,10 @@ _CATALOG_IMAGE = re.compile(
 )
 
 
+def admission_limits(pool_capacity: int) -> tuple[int, int]:
+    return max(1, pool_capacity * 8 // 15), max(1, pool_capacity * 2 // 15)
+
+
 def is_catalog_image(scope: Scope) -> bool:
     return (
         is_catalog_read(scope)
@@ -62,8 +66,8 @@ def is_catalog_read(scope: Scope) -> bool:
 class CatalogAdmissionMiddleware:
     """Shed excess reads; queue images on their own slots; reserve chat capacity.
 
-    Eight catalog requests per worker leaves room in the 15-connection DB pool
-    for chat. Keep the slot until the ASGI response and dependency cleanup finish,
+    Defaults fit production's 15-connection pool per worker; ``admission_limits``
+    scales them to other pool sizes so chat keeps a share of connections. Keep the slot until the ASGI response and dependency cleanup finish,
     including streaming responses. Counters are local to each worker/event loop.
     """
 

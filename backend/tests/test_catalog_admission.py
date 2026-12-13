@@ -4,6 +4,7 @@ import pytest
 
 from backend.services.catalog_admission import (
     CatalogAdmissionMiddleware,
+    admission_limits,
     is_catalog_image,
     is_catalog_read,
 )
@@ -177,6 +178,15 @@ async def test_image_wait_is_bounded():
     assert sent[0]["status"] == 503
     assert (b"retry-after", b"1") in sent[0]["headers"]
     holder.cancel()
+
+
+def test_admission_limits_leave_chat_a_share_of_every_pool():
+    assert admission_limits(15) == (8, 2)
+    assert admission_limits(7) == (3, 1)
+    assert admission_limits(1) == (1, 1)
+    for capacity in range(4, 40):
+        catalog, image = admission_limits(capacity)
+        assert catalog + image < capacity
 
 
 @pytest.fixture
