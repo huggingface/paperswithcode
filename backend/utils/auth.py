@@ -18,6 +18,7 @@ from backend.config import get_settings
 
 admin_token_header = APIKeyHeader(name="X-Admin-Token", auto_error=False)
 Role = Literal["admin", "contributor"]
+FRESH_AUTH_SECONDS = 15 * 60
 
 
 def role_for_hf_subject(
@@ -190,8 +191,11 @@ def _require_mutator(
                 detail="Paper credentials cannot edit shared catalog definitions",
             )
         from backend.database.connection import get_database_session
+        from backend.services.api_keys import api_key_from_authorization
         from backend.services.papers.edit_access import PaperEditAccess
 
+        if api_key_from_authorization(authorization):
+            raise HTTPException(status_code=403, detail="API keys cannot edit papers")
         if not authorization.startswith("Bearer ") or not can_directly_edit_catalog(
             "contributor"
         ):
@@ -263,7 +267,7 @@ def ensure_fresh_contributor_actor(actor: dict) -> None:
         return
     issued_at = actor.get("session_iat")
     now = datetime.now(timezone.utc).timestamp()
-    if not isinstance(issued_at, (int, float)) or now - issued_at > 15 * 60:
+    if not isinstance(issued_at, (int, float)) or now - issued_at > FRESH_AUTH_SECONDS:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -372,3 +376,22 @@ def require_user(request: Request) -> dict:
     ):
         actor["hf_user_id"] = qualification_owner
     return actor
+
+
+def require_recent_user(request: Request) -> dict:
+    """Require a signed-in user whose Hugging Face sign-in is recent."""
+
+    from backend.routers.auth import decode_request_session
+
+    user = require_user(request)
+    issued_at = (decode_request_session(request) or {}).get("iat")
+    now = datetime.now(timezone.utc).timestamp()
+    if not isinstance(issued_at, (int, float)) or now - issued_at > FRESH_AUTH_SECONDS:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "fresh_auth_required",
+                "message": "Sign in again to continue",
+            },
+        )
+    return user

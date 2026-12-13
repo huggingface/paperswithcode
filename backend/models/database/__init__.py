@@ -8,6 +8,7 @@ module only re-exports them, and importing it registers every table on
 """
 
 from backend.models.database.base import Base
+from backend.models.database.api_access import ApiKey, ApiQuotaAccount
 from backend.models.database.autonomous import (
     AutonomousSubmissionClaim,
     AutonomousOperatorState,
@@ -189,6 +190,8 @@ from backend.models.database.taxonomy import (
 
 
 __all__ = [
+    "ApiKey",
+    "ApiQuotaAccount",
     "DictationSession",
     "ResearchFollow",
     "ResearchSubscription",
