@@ -14,6 +14,7 @@ from backend.config import Settings
 from backend.models.chat import (
     DISPLAY_BLOCKS_ADAPTER,
     ChatShareDetail,
+    PrimaryPaperProjection,
     PublicChatFile,
     PublicChatMessage,
 )
@@ -24,6 +25,7 @@ from backend.models.database import (
     ChatSession,
     ChatShare,
     ChatSharedArtifact,
+    Paper,
 )
 from backend.services.chat_artifact_service import (
     ArtifactError,
@@ -398,6 +400,21 @@ class ChatShareService:
             )
         return share
 
+    def _primary_paper(self, share: ChatShare) -> PrimaryPaperProjection | None:
+        paper = self.db.execute(
+            select(Paper.id, Paper.arxiv_id, Paper.title)
+            .join(ChatSession, ChatSession.primary_paper_id == Paper.id)
+            .where(ChatSession.id == share.chat_session_id)
+        ).one_or_none()
+        if paper is None:
+            return None
+        return PrimaryPaperProjection(
+            id=str(paper.id),
+            route_id=paper.arxiv_id or str(paper.id),
+            title=paper.title,
+            arxiv_id=paper.arxiv_id,
+        )
+
     def get_public(self, raw_share_id: str) -> ChatShareDetail:
         try:
             share_id = uuid.UUID(raw_share_id)
@@ -446,6 +463,7 @@ class ChatShareService:
 
         return ChatShareDetail(
             share_id=share.id,
+            primary_paper=self._primary_paper(share),
             created_at=share.created_at,
             updated_at=share.updated_at,
             model=model,

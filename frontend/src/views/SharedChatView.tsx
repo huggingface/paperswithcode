@@ -8,7 +8,7 @@ import { AssistantMessage } from "@/components/chat/ChatMessage";
 import { UserMessage } from "@/components/chat/ChatUserMessage";
 import { Spinner } from "@/components/chat/icons";
 import { ArtifactPanelProvider } from "@/components/chat/useArtifactPanel";
-import { isStagingEnvironment } from "@/lib/apiUrl";
+import { isNativePdfReaderEnabled, isStagingEnvironment } from "@/lib/apiUrl";
 import { chatApi } from "@/lib/api/chat";
 import { ApiError } from "@/lib/apiTransport";
 import { collectChatPapers, type ChatMessage } from "@/lib/chat";
@@ -16,6 +16,8 @@ import { queueChatLaunch } from "@/lib/chatLaunch";
 import { toggleChatBlock } from "@/lib/chatLifecycle";
 import { publicShareToUiMessages, type ChatShareDetail } from "@/lib/chatSessions";
 import "@/components/chat/styles/index.css";
+
+const SharedReaderWorkspace = React.lazy(() => import("@/components/chat/SharedReaderWorkspace"));
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
@@ -36,6 +38,13 @@ const SharedTranscript: React.FC<{ detail: ChatShareDetail }> = ({ detail }) => 
     </div>
   );
 };
+
+function firstSelectionPage(detail: ChatShareDetail): number {
+  const routeId = detail.primary_paper?.route_id;
+  const selection = detail.messages.find((message) => message.paper_selection?.route_id === routeId)
+    ?.paper_selection;
+  return selection?.page ?? 1;
+}
 
 const SharedChatView: React.FC = () => {
   const { shareId = "" } = useParams<{ shareId: string }>();
@@ -82,9 +91,8 @@ const SharedChatView: React.FC = () => {
   };
   const missing = isNotFound(query.error);
 
-  if (query.isLoading) {
-    return <div className="shared-chat-state" role="status"><Spinner /> Loading shared conversation…</div>;
-  }
+  const loading = <div className="shared-chat-state" role="status"><Spinner /> Loading shared conversation…</div>;
+  if (query.isLoading) return loading;
   if (missing) {
     return <div className="shared-chat-state shared-chat-not-found">
       <h1>Shared conversation not found</h1>
@@ -99,6 +107,38 @@ const SharedChatView: React.FC = () => {
     </div>;
   }
 
+  const readerPaper = isNativePdfReaderEnabled() ? query.data.primary_paper : null;
+  const content = (
+    <div className="shared-chat-content" data-testid="shared-conversation-pane">
+      <SharedTranscript key={query.data.updated_at} detail={query.data} />
+      {query.data.model_label && <div className="shared-chat-attribution">
+        <span>Generated with {query.data.model_label}</span>
+        {query.data.model_provider === "huggingface" && <span>
+          Powered by <span aria-hidden="true">🤗</span>{" "}
+          <a
+            href="https://huggingface.co/docs/inference-providers/en/index"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Inference Providers
+          </a>
+        </span>}
+        {query.data.model_provider === "openrouter" && <span>
+          Powered by <a href="https://openrouter.ai" target="_blank" rel="noreferrer">OpenRouter</a>
+        </span>}
+      </div>}
+      <section className="shared-chat-fresh" aria-labelledby="shared-chat-fresh-title">
+        <h2 id="shared-chat-fresh-title">Start a new conversation</h2>
+        <p>Your new question starts with an empty context.</p>
+        {staging && <div className="shared-chat-access-note" role="note">
+          <strong>Limited staging preview.</strong> Starting a chat is available only to
+          approved Hugging Face users.
+        </div>}
+        <Composer onSend={(draft) => launchFreshChat(draft.text)} placeholder="Ask a new research question…" />
+      </section>
+  </div>
+  );
+
   return (
     <ArtifactPanelProvider workspaceKey={`share:${shareId}:${query.data.updated_at}`} autoOpenOnMount>
     <div className="shared-chat-page" style={{ height: `calc(100dvh - ${headerHeight}px)` }}>
@@ -106,36 +146,13 @@ const SharedChatView: React.FC = () => {
         <h1>Shared conversation</h1>
         {staging && <span className="chat-staging-badge">Staging</span>}
       </div>
-      <ArtifactWorkspace variant="shared">
-      <div className="shared-chat-content" data-testid="shared-conversation-pane">
-        <SharedTranscript key={query.data.updated_at} detail={query.data} />
-        {query.data.model_label && <div className="shared-chat-attribution">
-          <span>Generated with {query.data.model_label}</span>
-          {query.data.model_provider === "huggingface" && <span>
-            Powered by <span aria-hidden="true">🤗</span>{" "}
-            <a
-              href="https://huggingface.co/docs/inference-providers/en/index"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Inference Providers
-            </a>
-          </span>}
-          {query.data.model_provider === "openrouter" && <span>
-            Powered by <a href="https://openrouter.ai" target="_blank" rel="noreferrer">OpenRouter</a>
-          </span>}
-        </div>}
-        <section className="shared-chat-fresh" aria-labelledby="shared-chat-fresh-title">
-          <h2 id="shared-chat-fresh-title">Start a new conversation</h2>
-          <p>Your new question starts with an empty context.</p>
-          {staging && <div className="shared-chat-access-note" role="note">
-            <strong>Limited staging preview.</strong> Starting a chat is available only to
-            approved Hugging Face users.
-          </div>}
-          <Composer onSend={(draft) => launchFreshChat(draft.text)} placeholder="Ask a new research question…" />
-        </section>
-      </div>
-      </ArtifactWorkspace>
+      {readerPaper
+        ? <React.Suspense fallback={loading}>
+          <SharedReaderWorkspace paper={readerPaper} initialPage={firstSelectionPage(query.data)} fallback={loading}>
+            {content}
+          </SharedReaderWorkspace>
+        </React.Suspense>
+        : <ArtifactWorkspace variant="shared">{content}</ArtifactWorkspace>}
     </div>
     </ArtifactPanelProvider>
   );

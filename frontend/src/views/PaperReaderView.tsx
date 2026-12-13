@@ -6,14 +6,11 @@ import { PdfViewer } from "@/components/pdf/PdfViewer";
 import { WebPaperViewer } from "@/components/pdf/WebPaperViewer";
 import { ArtifactWorkspace } from "@/components/chat/ArtifactWorkspace";
 import { ArtifactPanelProvider, useArtifactPanel } from "@/components/chat/useArtifactPanel";
-import type { PdfToolbarResources } from "@/components/pdf/PdfToolbar";
 import { paperQueries } from "@/lib/api/queries";
-import type { Paper } from "@/lib/api/papers.types";
-import { assetUrl, isPaperReaderChatEnabled } from "@/lib/apiUrl";
+import { isPaperReaderChatEnabled } from "@/lib/apiUrl";
 import { chatApi } from "@/lib/api/chat";
 import type { PaperSelectionDraft } from "@/lib/chat";
-import { safeExternalHref } from "@/lib/safeExternalHref";
-import { externalPaperPdf, externalPaperWebPage, readerCollapsedKey, readerPageKey, readerSessionKey } from "@/lib/paperReader";
+import { readerCollapsedKey, readerDocument, readerPageKey, readerSessionKey, readerToolbarResources } from "@/lib/paperReader";
 import { normalizePaperRouteId } from "@/lib/utils";
 import { ChatExperience } from "@/views/ChatView";
 import { PdfCitationContext, type PdfCitationTarget } from "@/components/chat/PdfCitationContext";
@@ -34,78 +31,6 @@ function storedRatio(): number {
   return Number.isFinite(value) && value >= 45 && value <= 75 ? value : DEFAULT_RATIO;
 }
 
-function directArxivPdfHref(value: unknown): string | null {
-  const href = safeExternalHref(value);
-  if (!href) return null;
-  const parsed = new URL(href);
-  if (
-    (parsed.hostname === "arxiv.org" || parsed.hostname === "www.arxiv.org")
-    && parsed.pathname.startsWith("/pdf/")
-    && parsed.pathname.endsWith(".pdf")
-  ) {
-    parsed.pathname = parsed.pathname.slice(0, -4);
-  }
-  return parsed.href;
-}
-
-const ARXIV_PDF_PATH = /^\/pdf\/(\d{4}\.\d{4,5}(?:v\d{1,3})?|[a-z]+(?:-[a-z]+)*(?:\.[A-Z]{2})?\/\d{7}(?:v\d{1,3})?)$/;
-
-// arXiv hides Accept-Ranges from cross-origin fetches, which makes pdf.js
-// download the whole file before page 1. nginx serves arXiv PDFs same-origin
-// with range requests intact.
-function rangeReadablePdfHref(href: string): string {
-  const parsed = new URL(href);
-  const match = parsed.pathname.match(ARXIV_PDF_PATH);
-  if ((parsed.hostname === "arxiv.org" || parsed.hostname === "www.arxiv.org") && match && !parsed.search) {
-    return assetUrl(`/paper-assets/arxiv-pdf/${match[1]}`) ?? href;
-  }
-  return href;
-}
-
-function resourceHostname(href: string): string {
-  return new URL(href).hostname.replace(/^www\./, "");
-}
-
-export function readerToolbarResources(paper: Paper | undefined): PdfToolbarResources {
-  if (!paper) return {};
-  const resources: PdfToolbarResources = {};
-  for (const repository of paper.repositories ?? []) {
-    if (!repository.is_official) continue;
-    const href = safeExternalHref(repository.url);
-    if (!href) continue;
-    const parsed = new URL(href);
-    const parts = parsed.pathname.split("/").filter(Boolean);
-    if ((parsed.hostname === "github.com" || parsed.hostname === "www.github.com")
-      && parts.length >= 2) {
-      resources.repository = {
-        href,
-        stars: repository.num_stars || 0,
-      };
-      break;
-    }
-  }
-  const projectPages = [...(paper.project_pages ?? [])]
-    .sort((left, right) => Number(right.is_official) - Number(left.is_official));
-  for (const projectPage of projectPages) {
-    const href = safeExternalHref(projectPage.url);
-    if (!href) continue;
-    resources.projectPage = { href, label: resourceHostname(href) };
-    break;
-  }
-  const artifactCount = paper.hf_artifact_summary
-    ? paper.hf_artifact_summary.model_count
-      + paper.hf_artifact_summary.dataset_count
-      + paper.hf_artifact_summary.space_count
-    : new Set([...(paper.hf_models ?? []), ...(paper.hf_datasets ?? []), ...(paper.hf_spaces ?? [])]).size;
-  if (artifactCount > 0 && paper.arxiv_id) {
-    resources.huggingFace = {
-      href: `https://huggingface.co/papers/${paper.arxiv_id.replace(/v\d+$/i, "")}`,
-      count: artifactCount,
-    };
-  }
-  return resources;
-}
-
 // Keyed by routeId, so another paper starts from its own stored reader state.
 function PaperReaderExperience({ routeId }: { routeId: string }) {
   const navigate = useNavigate();
@@ -117,15 +42,7 @@ function PaperReaderExperience({ routeId }: { routeId: string }) {
     retry: false,
   });
   const paper = query.data;
-  const webPage = paper ? externalPaperWebPage(paper) : null;
-  const originalPdfUrl = webPage ? null : paper?.source === "external"
-    ? assetUrl(`/paper-assets/external/${paper.id}/paper.pdf`)
-    : directArxivPdfHref(paper?.url_pdf);
-  const pdfUrl = originalPdfUrl && paper?.source !== "external"
-    ? rangeReadablePdfHref(originalPdfUrl)
-    : originalPdfUrl;
-  // Until the Markdown backfill archives an external PDF, read the author's copy.
-  const externalSourcePdf = !webPage && paper?.source === "external" ? externalPaperPdf(paper) : null;
+  const { webPage, originalPdfUrl, pdfUrl, externalSourcePdf } = readerDocument(paper);
   const toolbarResources = readerToolbarResources(paper);
   const authors = useMemo(() => paper?.author_links?.flatMap((author) => author.id
     ? [{ id: author.id, name: author.name, avatarUrl: author.hf_avatar_url }]
