@@ -170,7 +170,7 @@ def test_deprecated_operations_send_deprecation_and_sunset_headers(monkeypatch):
 
 def test_changelog_feed_lists_dated_entries_newest_first():
     entries = changelog_entries()
-    assert entries[0][0] == "2026-11-29"
+    assert entries[0][0] == "2026-12-13"
     assert all(day for day, _ in entries)
     assert [day for day, _ in entries] == sorted(
         (day for day, _ in entries), reverse=True
@@ -183,4 +183,4 @@ def test_changelog_feed_lists_dated_entries_newest_first():
     ]
     assert len(ids) == len(entries)
     assert len(set(ids)) == len(ids)
-    assert feed.find("atom:updated", namespace).text == "2026-11-29T00:00:00Z"
+    assert feed.find("atom:updated", namespace).text == "2026-12-13T00:00:00Z"

@@ -25,10 +25,12 @@ schema. Discovery links advertise the public schema.
 
 ## Traffic controls
 
-Both nginx templates (`deploy/nginx/`) contain shared per-IP zones: catalog GET
+Both nginx templates (`deploy/nginx/`) contain shared per-visitor zones: catalog GET
 and HEAD requests under `/api/v1/(papers|tasks|datasets|evaluations)` sustain
 120/minute with 60 excess burst slots; list/search requests additionally
-sustain 60/minute with 20 excess burst slots. The backend answers HEAD by
+sustain 60/minute with 6 excess burst slots. The zones key on
+`CF-Connecting-IP` from Cloudflare's published ranges (except Worker relays) and
+on the peer address otherwise; see ADR 0019. The backend answers HEAD by
 running the GET handler (`backend/routers/http_semantics.py`), so any new
 throttled GET pattern must match HEAD too.
 

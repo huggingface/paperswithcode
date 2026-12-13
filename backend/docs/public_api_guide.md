@@ -41,21 +41,27 @@ score a paper reports on a dataset for a task.
 - 120 requests/minute per IP address for all catalog reads, with bursts of up
   to 60 more.
 - 60 requests/minute per IP address for list and search endpoints, with bursts
-  of up to 20 more. These requests also count toward the catalog allowance.
+  of up to 6 more. These requests also count toward the catalog allowance.
 
 These are sustained rates with short bursts, not fixed-minute quotas. Successful
 responses carry a `RateLimit-Policy` header naming the allowances that apply to
 the request, for example `"catalog";q=120;w=60, "list";q=60;w=60`, and a
 `RateLimit` header with the state of each allowance after the request, for
-example `"catalog";r=58;t=2, "list";r=18;t=3`. `r` is how many more requests
+example `"catalog";r=58;t=2, "list";r=4;t=3`. `r` is how many more requests
 you can send right away, and `t` is the number of seconds until the full burst
-is available again. `r` is capped at the burst size (60 or 20), not at the
-per-minute rate `q`. Both headers are readable from browser scripts.
+is available again. `r` is capped at the burst size (60 or 6), not at the
+per-minute rate `q`. Both headers are readable from browser scripts. Limits
+count per visitor IP address, the address your requests reach Cloudflare from,
+so clients behind the same Cloudflare edge do not share an allowance.
 
-Website browsing and scripts on the same network share these limits. Send
+Website browsing and scripts behind the same IP address share these limits. Send
 requests sequentially, cache results, and avoid parallel crawls. On HTTP 429,
 wait at least the `Retry-After` duration, then retry with increasing delays and
 jitter. Browser preflight requests do not consume this allowance.
+
+When the service is at capacity, catalog reads can return HTTP 503 with
+`Retry-After: 1` even within your allowance. Retry after a short delay with the
+same backoff.
 
 ## Caching and conditional requests
 
@@ -194,6 +200,11 @@ description. Follow the
 Urgent security and service-restoration fixes may take effect immediately.
 This beta has no uptime or support-response guarantee.
 
+- 2026-12-13: Traffic limits count per visitor IP address instead of per
+  Cloudflare edge address, so clients behind the same edge no longer share an
+  allowance. The list and search burst drops from 20 to 6 requests to keep one
+  client from crowding out others. Reads at capacity return 503 with
+  `Retry-After: 1`.
 - 2026-11-29: Catalog reads, including paper detail, send `ETag` and
   `Cache-Control: public, max-age=60`, and answer `If-None-Match` with 304.
   Every `GET` endpoint answers `HEAD`. `/papers/` and `/papers/search` gain
