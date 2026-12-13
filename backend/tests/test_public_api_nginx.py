@@ -48,7 +48,9 @@ def test_nginx_catalog_limits_and_docs_routing(environment):
         else "staging.paperswithcode.co.conf"
     )
     template = (ROOT / "deploy/nginx" / name).read_text()
-    maps = template.split("upstream ", 1)[0]
+    maps = template.split("upstream ", 1)[0].replace(
+        "    default 0;\n", "    default 0;\n    127.0.0.2 1;\n", 1
+    )
     api = location_block(template, "location /api/")
     limited = location_block(template, "location @public_api_rate_limited")
     docs = location_block(template, "location = /docs/api")
@@ -136,7 +138,10 @@ location = /_staging_access_check {{ return 204; }}
                     responses = [
                         client.get(
                             "/api/v1/papers/search?q=test&mode=keyword",
-                            headers={"X-Forwarded-For": f"192.0.2.{i}"},
+                            headers={
+                                "X-Forwarded-For": f"192.0.2.{i}",
+                                "CF-Connecting-IP": f"198.51.100.{i}",
+                            },
                         )
                         for i in range(28)
                     ]
@@ -186,6 +191,42 @@ location = /_staging_access_check {{ return 204; }}
                     assert any(r.status_code == 429 for r in details)
                     assert client.post("/api/v1/papers/lookup").status_code == 429
                     assert client.get("/api/v1/auth/me").status_code == 200
+                with httpx.Client(
+                    base_url=f"http://127.0.0.1:{port}",
+                    timeout=3,
+                    transport=httpx.HTTPTransport(local_address="127.0.0.2"),
+                ) as edge:
+                    visitors = [
+                        edge.get(
+                            "/api/v1/papers/search?q=test",
+                            headers={"CF-Connecting-IP": f"203.0.113.{i}"},
+                        )
+                        for i in range(20)
+                    ]
+                    assert all(r.status_code == 200 for r in visitors), (
+                        "visitors behind one Cloudflare edge need separate counters"
+                    )
+                    burst = [
+                        edge.get(
+                            "/api/v1/papers/search?q=test",
+                            headers={"CF-Connecting-IP": "203.0.113.200"},
+                        )
+                        for _ in range(10)
+                    ]
+                    assert [r.status_code for r in burst].count(429) >= 3
+                    relayed = [
+                        edge.get(
+                            "/api/v1/papers/search?q=test",
+                            headers={
+                                "CF-Worker": ":" if i % 2 else "relay.example",
+                                "CF-Connecting-IP": f"192.0.2.{i}",
+                            },
+                        )
+                        for i in range(10)
+                    ]
+                    assert any(r.status_code == 429 for r in relayed), (
+                        "Worker relays must not choose their rate-limit identity"
+                    )
             finally:
                 process.terminate()
                 process.wait(timeout=5)

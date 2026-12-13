@@ -11,7 +11,7 @@ from backend.services.public_api_schema import (
     cached_public_openapi,
 )
 from backend.services.public_rate_limit import PublicRateLimiter, zones_for
-from backend.utils.client_ip import get_proxied_client_ip
+from backend.utils.client_ip import get_rate_limit_client
 
 router = APIRouter()
 
@@ -152,7 +152,7 @@ class PublicRateLimitMiddleware:
             await self.app(scope, receive, send)
             return
         zones = zones_for(scope["method"], scope["path"])
-        client = get_proxied_client_ip(Request(scope)) if zones else None
+        client = get_rate_limit_client(Request(scope)) if zones else None
         if client is None:
             await self.app(scope, receive, send)
             return

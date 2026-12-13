@@ -49,7 +49,7 @@ CATALOG_ZONE = RateLimitZone(
 LIST_ZONE = RateLimitZone(
     "list",
     per_minute=60,
-    burst=20,
+    burst=6,
     pattern=re.compile(
         r"/api/v1/(?:(?:papers|tasks|datasets|evaluations)|papers/search(?:/feed)?)/?"
     ),
