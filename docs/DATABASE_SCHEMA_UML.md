@@ -169,6 +169,10 @@ These state tables exist in `public`; most also have staging-owned shadows in
 `auth_sessions` (revocable login sessions) exists only in `public`: production
 is its authority and staging has read-only access through `search_path`.
 
+API keys (`api_keys`, hash-only secrets) and per-account quotas
+(`api_quota_accounts`) are created in both schemas by `add_api_keys.sql`, so
+staging keys and quotas never mix with production ones.
+
 Research follows (`research_follows`, `research_subscriptions`,
 `research_suppressions`, `research_digests`) are created in both schemas by
 `add_research_follows.sql` and `add_research_follows_staging.sql`;

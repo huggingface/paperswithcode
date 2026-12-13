@@ -7,6 +7,16 @@ from those modules in new code; this module only keeps existing
 """
 
 from backend.models.tasks import Task as Task
+from backend.models.api_keys import (
+    ApiKeyCreated as ApiKeyCreated,
+    ApiKeyCreateRequest as ApiKeyCreateRequest,
+    ApiKeyList as ApiKeyList,
+    ApiKeyView as ApiKeyView,
+    ApiQuotaAccountUpdate as ApiQuotaAccountUpdate,
+    ApiQuotaAccountView as ApiQuotaAccountView,
+    ApiQuotaLimits as ApiQuotaLimits,
+    ApiQuotaOverrides as ApiQuotaOverrides,
+)
 from backend.models.public_api import (
     DatasetTasks as DatasetTasks,
     LeaderboardMetric as LeaderboardMetric,

@@ -4,6 +4,16 @@ Status: accepted
 
 Decisions moved out of backend code comments. Each section names the code it governs; update or remove a section when that code changes.
 
+## API keys are per account, hash-only, and quota the account rather than the key
+
+A signed-in Hugging Face account may hold at most five active API keys. Keys and quotas are owned by the immutable HF subject (the session `sub`), not the renameable username, so a rename never orphans keys. Quotas belong to the account: every key of one subject draws on one shared allowance, so minting more keys never raises throughput. `api_quota_accounts` holds an optional tier (`standard` or `partner`) and per-window overrides (minute, hour, day, month; zero blocks that window); an account without a row is `standard`. Defaults per account are standard 300/minute, 5,000/hour, 50,000/day, 500,000/month and partner 1,200/minute, 30,000/hour, 500,000/day, 10,000,000/month; anonymous callers get 120/minute, 1,000/hour, 5,000/day, 50,000/month per visitor address. The month window is the calendar month in UTC, not a rolling 30 days, so the reset date is predictable.
+
+A key is `pwc_<8 lowercase base32 chars>_<43 base62 chars>` (about 256 bits of secret entropy). The `pwc_<prefix>` part is a public display identifier; only the SHA-256 hex of the full key is stored, the same approach as paper-edit tokens, and lookup is an equality match on that hash, so no plaintext comparison happens and a database leak exposes no usable key. The full key is returned exactly once, at creation. Creating a key requires a sign-in at most 15 minutes old (`fresh_auth_required`) and passes the central cookie CSRF origin check; revocation is owner-scoped, idempotent, and answers 404 for another account's key. All responses send `Cache-Control: no-store`, and the routes stay out of the public OpenAPI because that schema is an explicit allowlist.
+
+Keys are presented as `Authorization: Bearer pwc_…`. Paper-edit tokens also use Bearer, so a `pwc_` bearer is recognised first and rejected on mutation routes; it never reaches paper-edit authentication. This release only issues keys and stores quotas; enforcing them on public reads comes in a later change.
+
+Code: `backend/services/api_keys.py`, `backend/routers/api_keys.py`, `backend/utils/auth.py::_require_mutator`, `backend/utils/auth.py::require_recent_user`, `backend/database/migrations/add_api_keys.sql`
+
 ## Author photos are served immutable because URLs carry the digest
 
 Author photo URLs embed the digest of the image bytes, so a given URL always maps to the same content. The endpoint therefore sends one-year immutable Cache-Control and CDN-Cache-Control headers; changing a photo must change its URL, never its bytes under the old URL.

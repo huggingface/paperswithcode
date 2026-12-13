@@ -383,3 +383,21 @@ def test_paper_bearer_never_falls_back_to_catalog_admin(monkeypatch):
             "admin-secret",
         )
     assert error.value.status_code == 403
+
+
+def test_api_key_bearer_is_never_a_paper_edit_token(monkeypatch):
+    from backend.services.papers import edit_access
+
+    configure(monkeypatch, settings(), {"sub": "admin-sub", "username": "admin"})
+
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("API keys must not reach paper-edit authentication")
+
+    monkeypatch.setattr(edit_access.PaperEditAccess, "__init__", unexpected)
+    with pytest.raises(HTTPException) as error:
+        auth_utils.require_paper_mutator(
+            request_with_headers((b"authorization", b"Bearer pwc_abcdefgh_secret")),
+            None,
+        )
+    assert error.value.status_code == 403
+    assert error.value.detail == "API keys cannot edit papers"

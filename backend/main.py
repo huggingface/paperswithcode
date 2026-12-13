@@ -263,6 +263,7 @@ def create_app() -> FastAPI:
 
     from backend.routers import (
         agent_discovery,
+        api_keys,
         areas,
         autonomous_operations,
         auth,
@@ -316,6 +317,7 @@ def create_app() -> FastAPI:
 
     app.include_router(research.router, prefix="/api/v1")
     app.include_router(preferences.router, prefix="/api/v1", tags=["preferences"])
+    app.include_router(api_keys.router, prefix="/api/v1")
     app.include_router(profiles.router, prefix="/api/v1", tags=["profiles"])
     app.include_router(
         inference_billing.router, prefix="/api/v1", tags=["inference-billing"]
