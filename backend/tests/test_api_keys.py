@@ -264,6 +264,13 @@ def test_admin_reads_and_sets_account_quotas(app, db):
         ).status_code
         == 422
     )
+    assert (
+        client.put(
+            "/api/v1/admin/api-quotas/hf-alice",
+            json={"overrides": {"per_month": 2**31}},
+        ).status_code
+        == 422
+    )
 
 
 def test_admin_quota_routes_require_admin(app):

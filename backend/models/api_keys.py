@@ -53,13 +53,16 @@ class ApiKeyList(BaseModel):
     max_active_keys: int
 
 
+MAX_QUOTA_OVERRIDE = 2**31 - 1
+
+
 class ApiQuotaOverrides(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
 
-    per_minute: Optional[int] = Field(default=None, ge=0)
-    per_hour: Optional[int] = Field(default=None, ge=0)
-    per_day: Optional[int] = Field(default=None, ge=0)
-    per_month: Optional[int] = Field(default=None, ge=0)
+    per_minute: Optional[int] = Field(default=None, ge=0, le=MAX_QUOTA_OVERRIDE)
+    per_hour: Optional[int] = Field(default=None, ge=0, le=MAX_QUOTA_OVERRIDE)
+    per_day: Optional[int] = Field(default=None, ge=0, le=MAX_QUOTA_OVERRIDE)
+    per_month: Optional[int] = Field(default=None, ge=0, le=MAX_QUOTA_OVERRIDE)
 
 
 class ApiQuotaAccountUpdate(BaseModel):
