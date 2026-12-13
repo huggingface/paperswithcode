@@ -239,6 +239,7 @@ def test_bubbles_rank_eligible_public_topics_by_followers(db, now, monkeypatch):
 
 def test_paper_topics_list_followed_public_matches_of_any_version(db, now, monkeypatch):
     monkeypatch.setattr(public, "PAPER_TOPIC_LIMIT", 2)
+    monkeypatch.setattr(public, "PAPER_TOPIC_MIN_FOLLOWERS", 1)
     popular = topics.follow_topic(db, "alice", "multi-agent systems", now)
     niche = topics.follow_topic(db, "bob", "agent swarms", now)
     private = topics.follow_topic(db, "carol", "swarm robotics", now)
@@ -261,6 +262,9 @@ def test_paper_topics_list_followed_public_matches_of_any_version(db, now, monke
     assert [t.id for t in public.paper_topics(db, v2.id)] == [popular, niche]
     assert [t.id for t in public.paper_topics(db, v1.id)] == [popular, niche]
     assert public.paper_topics(db, v2.id)[0].followers == 2
+    monkeypatch.setattr(public, "PAPER_TOPIC_MIN_FOLLOWERS", 2)
+    assert [t.id for t in public.paper_topics(db, v2.id)] == [popular]
+    monkeypatch.setattr(public, "PAPER_TOPIC_MIN_FOLLOWERS", 1)
     public.set_hidden(db, popular, True, now)
     assert [t.id for t in public.paper_topics(db, v2.id)] == [niche]
     app = FastAPI()
