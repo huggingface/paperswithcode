@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { ArtifactWorkspace } from "@/components/chat/ArtifactWorkspace";
@@ -35,7 +35,7 @@ const SharedReaderWorkspace: React.FC<{
   const [tab, setTab] = useState<"paper" | "chat">("chat");
   const [highlight, setHighlight] = useState<PdfHighlight>();
   const [width, setWidth] = useState(0);
-  const workspaceRef = useRef<HTMLDivElement>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
   const desktopSplit = width >= 840;
 
   const citationsEnabled = availabilityQuery.data?.paper_reader_citations_enabled === true && Boolean(pdfUrl);
@@ -51,19 +51,20 @@ const SharedReaderWorkspace: React.FC<{
     },
   } : null, [citationsEnabled, layout]);
 
-  useLayoutEffect(() => {
-    const element = workspaceRef.current;
+  // A callback ref measures the workspace whenever it mounts, however late.
+  const workspaceRef = useCallback((element: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
     if (!element) return;
-    const update = () => setWidth(element.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [paper]);
+    setWidth(element.clientWidth);
+    observerRef.current = new ResizeObserver(() => setWidth(element.clientWidth));
+    observerRef.current.observe(element);
+  }, []);
+  useEffect(() => () => observerRef.current?.disconnect(), []);
 
   const readable = paper && (pdfUrl || webPage)
     && availabilityQuery.data?.native_pdf_reader_enabled !== false;
-  if (query.isLoading) return <>{fallback}</>;
+  if (query.isLoading || availabilityQuery.isLoading) return <>{fallback}</>;
   if (!readable) return <ArtifactWorkspace variant="shared">{children}</ArtifactWorkspace>;
 
   const hidden = (pane: "paper" | "chat") => !desktopSplit && tab !== pane;
