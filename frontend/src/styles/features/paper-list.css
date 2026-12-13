@@ -248,7 +248,7 @@ a.paper-resource.is-link:focus-visible {
   gap: 4px;
   max-width: calc(100% - 7px);
   margin-left: 7px;
-  overflow: hidden;
+  overflow: clip;
   vertical-align: -4px;
 }
 .paper-organization-logo {
