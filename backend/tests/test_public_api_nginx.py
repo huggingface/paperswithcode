@@ -218,7 +218,7 @@ location = /_staging_access_check {{ return 204; }}
                         edge.get(
                             "/api/v1/papers/search?q=test",
                             headers={
-                                "CF-Worker": "relay.example",
+                                "CF-Worker": ":" if i % 2 else "relay.example",
                                 "CF-Connecting-IP": f"192.0.2.{i}",
                             },
                         )
