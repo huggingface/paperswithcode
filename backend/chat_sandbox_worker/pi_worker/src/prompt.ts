@@ -69,6 +69,7 @@ export async function renderPrompt(options: {
   readerMode: boolean;
   posterlyEnabled?: boolean;
   catalogToolsEnabled?: boolean;
+  codemode?: boolean;
   taskCatalog?: string;
   assetPath?: string;
   source?: string;
@@ -91,7 +92,10 @@ export async function renderPrompt(options: {
     ? renderMcpResearchPrompt(
       toolSource,
       options.mcpSkill ?? await readFile(join(dirname(assetPath), "PWC_MCP_SKILL.md"), "utf8"),
-      { sandboxTools: options.posterlyEnabled === true },
+      {
+        sandboxTools: options.posterlyEnabled === true,
+        codemode: options.codemode === true,
+      },
     )
     : toolSource;
   return researchSource
