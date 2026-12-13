@@ -18,7 +18,11 @@ from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
-from backend.services.catalog_admission import CatalogAdmissionMiddleware
+from backend.database.connection import database_pool_configuration
+from backend.services.catalog_admission import (
+    CatalogAdmissionMiddleware,
+    admission_limits,
+)
 from backend.services.deployment_lifecycle import (
     DeploymentAccountingMiddleware,
     deployment_lifecycle,
@@ -453,7 +457,13 @@ def create_app() -> FastAPI:
     app.include_router(discovery_pages.router, tags=["discovery_pages"])
 
     if settings.is_deployed:
-        app.add_middleware(CatalogAdmissionMiddleware)
+        pool = database_pool_configuration(settings)
+        catalog_limit, image_limit = admission_limits(
+            pool["pool_size"] + pool["max_overflow"]
+        )
+        app.add_middleware(
+            CatalogAdmissionMiddleware, limit=catalog_limit, image_limit=image_limit
+        )
 
     app.add_middleware(ConditionalGetMiddleware)
     app.add_middleware(

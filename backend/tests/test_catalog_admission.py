@@ -4,6 +4,8 @@ import pytest
 
 from backend.services.catalog_admission import (
     CatalogAdmissionMiddleware,
+    admission_limits,
+    is_catalog_image,
     is_catalog_read,
 )
 
@@ -92,6 +94,99 @@ async def test_slot_released_on_exception_or_cancellation(failure):
     with pytest.raises(failure):
         await middleware(scope(), None, None)
     assert middleware.active == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/organizations/nvidia/logo",
+        "/api/v1/organizations/nvidia/logo.webp",
+        "/api/v1/organizations/nvidia/logo/" + "a" * 64 + ".webp",
+        "/api/v1/tasks/42/image",
+        "/api/v1/methods/attention/image",
+        "/api/v1/conferences/neurips-2026/image",
+        "/api/v1/authors/266/photo/" + "b" * 64 + ".jpg",
+    ],
+)
+def test_image_paths_use_the_image_slots(path):
+    assert is_catalog_image(scope(path))
+    assert is_catalog_image(scope(path, "HEAD"))
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/organizations/nvidia",
+        "/api/v1/organizations/nvidia/papers",
+        "/api/v1/tasks/42",
+        "/api/v1/papers/2612.17333",
+    ],
+)
+def test_catalog_reads_are_not_images(path):
+    assert not is_catalog_image(scope(path))
+
+
+@pytest.mark.anyio
+async def test_images_queue_instead_of_shedding_and_spare_catalog_slots():
+    release = asyncio.Event()
+    running = 0
+    peak = 0
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def app(request, receive, send):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await release.wait()
+        running -= 1
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    middleware = CatalogAdmissionMiddleware(app, limit=0, image_limit=2)
+    logos = [
+        asyncio.create_task(
+            middleware(scope(f"/api/v1/organizations/o{i}/logo"), None, send)
+        )
+        for i in range(6)
+    ]
+    await asyncio.sleep(0.01)
+    assert running == 2
+    assert not sent
+    release.set()
+    await asyncio.gather(*logos)
+    assert peak == 2
+    assert [m["status"] for m in sent] == [200] * 6
+
+
+@pytest.mark.anyio
+async def test_image_wait_is_bounded():
+    blocked = asyncio.Event()
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    async def app(request, receive, send):
+        await blocked.wait()
+
+    middleware = CatalogAdmissionMiddleware(app, image_limit=1, image_wait_seconds=0.01)
+    holder = asyncio.create_task(middleware(scope("/api/v1/tasks/1/image"), None, send))
+    await asyncio.sleep(0)
+    await middleware(scope("/api/v1/tasks/2/image"), None, send)
+    assert sent[0]["status"] == 503
+    assert (b"retry-after", b"1") in sent[0]["headers"]
+    holder.cancel()
+
+
+def test_admission_limits_leave_chat_a_share_of_every_pool():
+    assert admission_limits(15) == (8, 2)
+    assert admission_limits(7) == (3, 1)
+    assert admission_limits(1) == (1, 1)
+    for capacity in range(4, 40):
+        catalog, image = admission_limits(capacity)
+        assert catalog + image < capacity
 
 
 @pytest.fixture

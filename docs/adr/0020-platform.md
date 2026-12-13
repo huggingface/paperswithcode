@@ -4,6 +4,12 @@ Status: accepted
 
 Decisions moved out of backend code comments. Each section names the code it governs; update or remove a section when that code changes.
 
+## Catalog images queue on their own admission slots
+
+Catalog reads shed with 503 once a worker runs eight, keeping DB pool connections free for chat. Logo, task, method, conference and author images also read the database, but a shed image is a broken picture the browser does not retry, and the organizations page requests about a hundred logos at once: on 2026-12-13 those logos caused 749 of the day's 503s and filled the slots other visitors' page loads needed. Images therefore wait for one of two per-worker image slots instead of taking catalog slots, and give up with 503 only after ten seconds. Eight catalog plus two image requests still leave five of production's fifteen pool connections per worker for chat; `admission_limits` scales both limits to other pool sizes in the same proportion, so staging's seven connections per worker get three catalog and one image slot.
+
+Code: `backend/services/catalog_admission.py::CatalogAdmissionMiddleware`, `backend/services/catalog_admission.py::is_catalog_image`
+
 ## Application connections disable PostgreSQL JIT
 
 PostgreSQL JIT-compiles any plan whose estimated cost passes jit_above_cost. Catalog queries finish in tens of milliseconds, but JIT compilation added roughly 0.5 s to each affected request. Application connections therefore set `jit=off` in their connection options.
