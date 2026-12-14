@@ -30,6 +30,7 @@ from backend.services.curation.callback_rules import (
     _proposal_identity,
     _requires_scheduled_dispatch_pause,
     _retryable_validation,
+    as_catalog_validation_error,
 )
 from backend.services.curation.job_policy import (
     BENCHMARK_GAP_KINDS,
@@ -119,7 +120,8 @@ class CurationCallbackApply:
                     queue_missing_paper_thumbnail(self.db, row, paper)
                 self.db.commit()
                 return dict(result)
-            except Exception as exc:
+            except Exception as raised:
+                exc = as_catalog_validation_error(raised)
                 self.db.rollback()
                 mutation_closed = isinstance(exc, CodexCurationMutationClosedError)
                 rejected = (
@@ -137,6 +139,8 @@ class CurationCallbackApply:
                     if not retryable_validation:
                         rejected.submitted_at = datetime.now(UTC)
                     self.db.commit()
+                if exc is not raised:
+                    raise exc from None
                 raise
         gap_service = BenchmarkGapService(self.db)
         accepted_gaps: list[dict] = []
@@ -276,7 +280,8 @@ class CurationCallbackApply:
                 if skipped:
                     row.mutation_result["skipped_configured_leaderboards"] = skipped
             self.db.commit()
-        except Exception as exc:
+        except Exception as raised:
+            exc = as_catalog_validation_error(raised)
             from backend.models.database import PaperCurationSchedulerState
 
             if hasattr(self.db, "rollback"):
@@ -319,6 +324,8 @@ class CurationCallbackApply:
                     should_commit = True
             if should_commit:
                 self.db.commit()
+            if exc is not raised:
+                raise exc from None
             raise
 
         response: dict[str, Any] = dict(row.mutation_result)
@@ -359,7 +366,8 @@ class CurationCallbackApply:
             row.mutation_result = result
             self.db.commit()
             return dict(result)
-        except Exception as exc:
+        except Exception as raised:
+            exc = as_catalog_validation_error(raised)
             self.db.rollback()
             if not isinstance(exc, CodexCurationMutationClosedError):
                 rejected = self.db.get(type(row), row.id)
@@ -375,6 +383,8 @@ class CurationCallbackApply:
                     if not retryable_validation:
                         rejected.submitted_at = datetime.now(UTC)
                     self.db.commit()
+            if exc is not raised:
+                raise exc from None
             raise
 
     @staticmethod

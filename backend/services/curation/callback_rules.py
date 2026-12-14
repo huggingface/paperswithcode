@@ -79,12 +79,15 @@ def _requires_scheduled_dispatch_pause(_exc: Exception) -> bool:
     return False
 
 
-def _single_board_violation(exc: Exception) -> bool:
+def as_catalog_validation_error(exc: Exception) -> Exception:
+    """The single-benchmark-board trigger's rejection as a proposal-fixable error."""
     diag = getattr(getattr(exc, "orig", None), "diag", None)
-    return (
+    if (
         isinstance(exc, IntegrityError)
         and getattr(diag, "constraint_name", None) == SINGLE_BOARD_CONSTRAINT
-    )
+    ):
+        return CatalogValidationError(diag.message_primary)
+    return exc
 
 
 def _retryable_validation(row, exc: Exception) -> bool:
@@ -98,6 +101,5 @@ def _retryable_validation(row, exc: Exception) -> bool:
                 exc,
                 (CatalogValidationError, CodexCurationEvaluationsNotAllowedError),
             )
-            or _single_board_violation(exc)
         )
     )
