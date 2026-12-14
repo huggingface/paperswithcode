@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -76,6 +77,15 @@ def test_system_prompt_leads_with_code_and_grounds_implementation_claims():
         "use search_web to look for an official or community implementation" in prompt
     )
     assert "Never rank or rate implementation difficulty" in prompt
+
+
+def test_search_completeness_rule_survives_mcp_catalog_usage_swap():
+    prompt = render(web_search_enabled=False, hf_username="nielsrogge")
+    mcp_prompt = re.sub(r"<cli_usage>[\s\S]*?</cli_usage>", "", prompt, count=1)
+
+    assert "<cli_usage>" in prompt
+    assert "Never present search results as exhaustive" in mcp_prompt
+    assert "give a paper count only when a tool reports a catalog total" in mcp_prompt
 
 
 def test_reader_system_prompt_profile_is_selected_by_trusted_metadata():
