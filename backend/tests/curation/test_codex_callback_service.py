@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
@@ -22,7 +23,10 @@ from backend.services.curation.callback_rules import (
     CodexCurationMutationClosedError,
     CodexCurationPaperNotFoundError,
     _requires_scheduled_dispatch_pause,
+    _retryable_validation,
 )
+from backend.services.catalog_errors import CatalogValidationError
+from backend.services.catalog_mutation_service import SINGLE_BOARD_CONSTRAINT
 
 
 def _scheduled_policy(service, row, body):
@@ -598,6 +602,45 @@ def test_validation_failure_keeps_job_open_for_one_corrected_apply(error_type, t
 
     assert database.rollbacks == 3
     assert database.commits == 2
+
+
+def _integrity_error(constraint_name):
+    diag = SimpleNamespace(
+        constraint_name=constraint_name,
+        message_primary='Benchmark "HPSv2" already has its HPSv2 Score leaderboard',
+    )
+    return IntegrityError("insert", {}, SimpleNamespace(diag=diag))
+
+
+def test_single_benchmark_board_rejection_allows_one_corrected_apply():
+    row = job_row(
+        id=42,
+        kind="add-evals",
+        status="running",
+        trigger="hf-daily-cron",
+        submitted_at=None,
+        applied_at=None,
+        paper_id=42,
+    )
+
+    class Database(_MutationDatabase):
+        def get(self, model, _key):
+            return row if model is type(row) else None
+
+    service = _service(Database(), SimpleNamespace())
+    service._validate_scheduled_policy = lambda *_args: (_ for _ in ()).throw(
+        _integrity_error(SINGLE_BOARD_CONSTRAINT)
+    )
+
+    with pytest.raises(CatalogValidationError, match="HPSv2 Score leaderboard"):
+        service._apply_authorized(row, ApplyMutationRequest(evaluations=[]))
+
+    assert row.submitted_at is None
+    assert row.validation_summary["retryable"] is True
+    assert row.validation_summary["error_type"] == "CatalogValidationError"
+    assert not _retryable_validation(
+        job_row(validation_summary=None), _integrity_error("evaluations_pkey")
+    )
 
 
 def test_rejected_scheduled_benchmark_gap_keeps_job_open_for_correction(

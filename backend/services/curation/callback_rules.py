@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from sqlalchemy.exc import IntegrityError
+
 from backend.models.database import (
     Evaluation,
 )
 from backend.services.catalog_errors import CatalogValidationError
+from backend.services.catalog_mutation_service import SINGLE_BOARD_CONSTRAINT
 from backend.services.curation.job_policy import (
     NEW_BENCHMARK_POLICY_PREFIX,
 )
@@ -74,6 +77,17 @@ def _evaluation_harness_clause(harness: str | None):
 def _requires_scheduled_dispatch_pause(_exc: Exception) -> bool:
     """Never halt the daily queue because one paper's apply failed."""
     return False
+
+
+def as_catalog_validation_error(exc: Exception) -> Exception:
+    """The single-benchmark-board trigger's rejection as a proposal-fixable error."""
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    if (
+        isinstance(exc, IntegrityError)
+        and getattr(diag, "constraint_name", None) == SINGLE_BOARD_CONSTRAINT
+    ):
+        return CatalogValidationError(diag.message_primary)
+    return exc
 
 
 def _retryable_validation(row, exc: Exception) -> bool:
