@@ -6,12 +6,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
-from backend.models.database import PaperCurationJob
+from backend.models.database import Paper, PaperCurationJob
 from backend.routers.codex_add_evals import StartCodexAddEvalsRequest
 from backend.services.curation import job_policy as jobs_module
 from backend.services.curation.job_policy import PI_SHADOW_TRIGGER
@@ -22,6 +22,7 @@ from backend.services.curation.callback_service import (
 )
 
 
+@compiles(ARRAY, "sqlite")
 @compiles(JSONB, "sqlite")
 def _jsonb_as_json(_element, _compiler, **_kw):
     return "JSON"
@@ -30,6 +31,7 @@ def _jsonb_as_json(_element, _compiler, **_kw):
 @pytest.fixture
 def db():
     engine = create_engine("sqlite:///:memory:")
+    Paper.__table__.create(engine)
     PaperCurationJob.__table__.create(engine)
     with Session(engine) as session:
         yield session
@@ -198,3 +200,31 @@ def test_release_rebind_keeps_the_shadow_model(db, monkeypatch):
     assert shadow.repository_sha == "e" * 40
     assert shadow.model == "gpt-6.2-sol"
     assert primary.model == "gpt-6-luna"
+
+
+@pytest.mark.parametrize(
+    ("kind", "thumbnail_url", "expected_status"),
+    [
+        ("enrich-paper", None, "queued"),
+        ("enrich-paper", "/api/thumbnails/2601.00001.jpg", None),
+        ("add-evals", None, None),
+    ],
+)
+def test_admin_enrichment_queues_a_missing_thumbnail(
+    db, monkeypatch, kind, thumbnail_url, expected_status
+):
+    paper = Paper(
+        id=42,
+        title="Useful Paper",
+        source="arxiv",
+        arxiv_id="2601.00001",
+        thumbnail_url=thumbnail_url,
+        is_latest_version=True,
+    )
+    db.add(paper)
+    db.flush()
+
+    row = _enqueue(db, monkeypatch, kind=kind, paper_id=paper.id, shadow_model=None)
+
+    assert row.trigger == "admin"
+    assert row.thumbnail_status == expected_status
