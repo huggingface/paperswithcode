@@ -7,13 +7,34 @@
 import React from "react";
 
 import { AssistantError, type HfBillingGuidance } from "@/components/chat/AssistantError";
-import { AnswerBlockView, ReasoningBlockView, ToolBlockView } from "@/components/chat/ChatBlockViews";
+import {
+  AnswerBlockView,
+  CodemodeBlockView,
+  type NestedToolBlock,
+  ReasoningBlockView,
+  ToolBlockView,
+} from "@/components/chat/ChatBlockViews";
 import { CompactionStatus } from "@/components/chat/CompactionStatus";
 import { FeedbackControls } from "@/components/chat/FeedbackControls";
 import { McpAppFrame } from "@/components/chat/McpAppFrame";
 import { PosterArtifact } from "@/components/chat/PosterArtifact";
 import { CHAT_PROGRESS_LABELS } from "@/lib/chat";
-import type { ChatCitation, ChatMessage as ChatMessageType, ChatPaperHit } from "@/lib/chat";
+import type { ChatBlock, ChatCitation, ChatMessage as ChatMessageType, ChatPaperHit } from "@/lib/chat";
+
+const CODEMODE_TOOL = "codemode";
+
+/** Group the calls each codemode script made under that script's block. */
+function nestedToolCalls(blocks: ChatBlock[] | undefined): Map<string, NestedToolBlock[]> {
+  const parents = new Set(
+    (blocks ?? []).flatMap((block) => block.kind === "tool" && block.name === CODEMODE_TOOL ? [block.id] : []),
+  );
+  const nested = new Map<string, NestedToolBlock[]>();
+  blocks?.forEach((block, index) => {
+    if (block.kind !== "tool" || !block.parent_id || !parents.has(block.parent_id)) return;
+    nested.set(block.parent_id, [...(nested.get(block.parent_id) ?? []), { block, index }]);
+  });
+  return nested;
+}
 
 const isWaitingForAssistant = (msg: ChatMessageType): boolean => {
   if (!msg.streaming) return false;
@@ -62,6 +83,9 @@ export const AssistantMessage: React.FC<{
     && !msg.error
     && Boolean(msg.blocks?.some((block) => block.kind === "answer" && block.text.trim()));
 
+  const nestedCalls = nestedToolCalls(msg.blocks);
+  const nestedIds = new Set([...nestedCalls.values()].flat().map(({ block }) => block.id));
+
   return (
   <div className="chat-msg chat-msg-assistant">
     <div className="chat-msg-blocks">
@@ -81,6 +105,19 @@ export const AssistantMessage: React.FC<{
               citations={citations}
               webCitations={webCitations}
               onToggle={() => onToggleBlock(msg.id, i)}
+            />
+          );
+        }
+        if (b.kind === "tool" && nestedIds.has(b.id)) return null;
+        if (b.kind === "tool" && b.name === CODEMODE_TOOL) {
+          return (
+            <CodemodeBlockView
+              key={key}
+              block={b}
+              calls={nestedCalls.get(b.id) ?? []}
+              papers={papers}
+              onToggle={() => onToggleBlock(msg.id, i)}
+              onToggleCall={(index) => onToggleBlock(msg.id, index)}
             />
           );
         }
