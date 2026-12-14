@@ -20,6 +20,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
+from backend.utils.time import as_utc
 from backend.models.curation import (
     AddBenchmarkMutation,
     ApplyMutationRequest,
@@ -525,6 +526,26 @@ def test_map_existing_adds_links_without_rewriting_the_dataset(db):
     assert db.get(TaskDatasetMetric, (parent.id, 77, 3)) is not None
     assert candidate.resolution["created"]["dataset"] is False
     assert candidate.resolution["created"]["introducing_paper_set"] is True
+
+
+def test_deferrals_expire_at_utc_midnight_before_the_daily_slot(db, monkeypatch):
+    monkeypatch.setattr(
+        review_module, "utc_now", lambda: datetime(2026, 11, 16, 6, 42, tzinfo=UTC)
+    )
+    candidate, job, _source, _parent = creation_setup(db)
+    review = service(db)
+
+    review.apply_add_benchmark(
+        job,
+        AddBenchmarkMutation(
+            decision="defer", reason="Unclear.", evidence_urls=["https://x.org"]
+        ),
+    )
+    assert as_utc(candidate.deferred_until) == datetime(2026, 11, 30, tzinfo=UTC)
+
+    job.status = "failed"
+    review.handle_terminal_job(job)
+    assert as_utc(candidate.deferred_until) == datetime(2026, 11, 19, tzinfo=UTC)
 
 
 def test_reject_and_defer_need_no_catalog_rows(db):
