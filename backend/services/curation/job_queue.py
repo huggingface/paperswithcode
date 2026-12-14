@@ -122,9 +122,7 @@ class CurationJobQueue:
                 )
             )
             db.flush()
-        if trigger in {"hf-daily-cron", "hf-trending-cron"} or (
-            trigger == "admin" and kind == "enrich-paper"
-        ):
+        if trigger in {"hf-daily-cron", "hf-trending-cron"}:
             queue_missing_paper_thumbnail(db, row, db.get(Paper, paper_id))
         if commit:
             db.commit()

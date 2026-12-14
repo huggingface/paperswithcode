@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from backend.config import get_settings
 from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row
@@ -390,6 +392,60 @@ def test_scheduled_completion_does_not_wait_for_queued_thumbnail(monkeypatch):
 
         assert result.status == "completed"
         assert row.thumbnail_status == thumbnail_status
+
+
+class _PaperDatabase(_Database):
+    def __init__(self, row, paper):
+        super().__init__(row=row)
+        self.paper = paper
+
+    def get(self, _model, _identity):
+        return self.paper
+
+
+@pytest.mark.parametrize(
+    ("overrides", "paper", "expected_status"),
+    [
+        ({}, {"source": "arxiv", "thumbnail_url": None}, "queued"),
+        ({}, {"source": "arxiv", "thumbnail_url": "/api/thumbnails/a.jpg"}, None),
+        ({}, {"source": "external", "thumbnail_url": None}, None),
+        ({"kind": "add-evals"}, {"source": "arxiv", "thumbnail_url": None}, None),
+        (
+            {"policy_version": "thumbnail-artwork-v1"},
+            {"source": "arxiv", "thumbnail_url": None},
+            None,
+        ),
+        (
+            {"submitted_at": None},
+            {"source": "arxiv", "thumbnail_url": None},
+            None,
+        ),
+    ],
+)
+def test_admin_enrichment_queues_a_missing_thumbnail_after_completion(
+    monkeypatch, overrides, paper, expected_status
+):
+    service = CodexPaperJobService()
+    monkeypatch.setattr(service, "dispatch_next", lambda *_args: None)
+    row = _queue_row(
+        **{
+            "trigger": "admin",
+            "policy_version": "admin-v1",
+            "thumbnail_status": None,
+            "thumbnail_requested_at": None,
+            **overrides,
+        }
+    )
+
+    service.complete(
+        _PaperDatabase(row, SimpleNamespace(id=42, **paper)),
+        row,
+        report="done",
+        error=None,
+        settings=get_settings(),
+    )
+
+    assert row.thumbnail_status == expected_status
 
 
 def test_legitimate_no_changes_submission_can_complete(monkeypatch):
