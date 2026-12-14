@@ -47,6 +47,9 @@ from backend.services.curation.runner import (
     is_pi_shadow,
 )
 from backend.services.curation.scheduler_pause import pause_scheduler
+from backend.services.paper_thumbnails.curation_queue import (
+    queue_missing_paper_thumbnail,
+)
 from backend.utils.urls import get_paper_route_identifier
 from backend.utils.time import utc_now
 from jobs.curation_failure_codes import AWAITING_MARKDOWN, parse_failure_code
@@ -306,6 +309,16 @@ class CurationJobLifecycle:
         row.report = report[:40_000] or None
         row.error = completion_error[:4_000] if completion_error else None
         row.finished_at = utc_now()
+        if (
+            row.status == "completed"
+            and row.kind == "enrich-paper"
+            and row.trigger == "admin"
+            and row.policy_version == "admin-v1"
+            and row.thumbnail_requested_at is None
+        ):
+            paper = db.get(Paper, row.paper_id)
+            if paper is not None and paper.source != "external":
+                queue_missing_paper_thumbnail(db, row, paper)
         if self._awaits_markdown(row):
             row.status = AWAITING_MARKDOWN
             row.callback_token_hash = None
