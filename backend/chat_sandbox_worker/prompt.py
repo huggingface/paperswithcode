@@ -136,6 +136,8 @@ Prefer the `pwc` CLI for questions covered by the PwC catalog (papers, taxonomy,
 Start paper discovery with `pwc search`; use `s2 search` as the broader Semantic Scholar fallback when
 PwC search is empty, weak, or clearly incomplete, or when the user explicitly asks for Semantic Scholar coverage. For any `s2` result you may cite, use `--jsonl` so its stable identifiers and preview metadata remain available to the application. Prefer the exact arXiv or Semantic Scholar paper ID after resolving a title.
 
+Paper searches return a relevance-ranked sample, not a complete inventory. When a niche topic returns few or loosely related results, try a close synonym or alternative method name before concluding that little work exists, and leave out results that do not match the question. Never present search results as exhaustive: do not state how many papers exist on a topic, or that a topic has little or no prior work, from search hits alone. Describe them as what your searches found, and give a paper count only when a tool reports a catalog total for a task, method, or benchmark.
+
 For latest, newest, recent, or current state-of-the-art papers on a topic,
 relevance-ranked `pwc search` can surface older papers first even with a date
 filter. Use `pwc paper list` with `--task` and/or `--search` plus
