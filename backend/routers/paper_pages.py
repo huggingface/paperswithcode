@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Path as FastApiPath
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
@@ -42,9 +42,11 @@ from backend.services.papers.seo import (
 )
 from backend.services.papers.service import PaperService
 from backend.services.public_page_markdown_service import render_paper_markdown
+from backend.services.paper_og_image import OG_MIME, render_paper_og_image
 from backend.services.social_meta_service import (
     build_paper_meta,
     inject_paper_meta,
+    local_paper_thumbnail_path,
 )
 from backend.services.spa_shell_service import (
     inject_head,
@@ -53,6 +55,7 @@ from backend.services.spa_shell_service import (
     route_preload_links,
 )
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
+from backend.utils.latex_text import latex_to_plain_text
 from backend.utils.urls import (
     get_paper_route_identifier,
     normalize_paper_route_identifier,
@@ -273,4 +276,36 @@ def get_default_og_image() -> Response:
         content=get_default_og_image_bytes(),
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@router.get(
+    "/api/og/paper/{paper_id}.jpg",
+    include_in_schema=False,
+)
+def get_paper_og_image(
+    paper_id: str, db: Session = Depends(get_database_session)
+) -> Response:
+    """Serve the landscape share card for a paper with an on-disk thumbnail."""
+    missing = HTTPException(
+        status_code=404,
+        detail="Social image not available",
+        headers={"Cache-Control": "no-store"},
+    )
+    try:
+        paper = PaperService(db).get_paper_by_id_or_arxiv(paper_id)
+    except PaperNotFoundError:
+        raise missing
+    thumbnail_path = local_paper_thumbnail_path(paper)
+    if thumbnail_path is None:
+        raise missing
+    return Response(
+        content=render_paper_og_image(
+            thumbnail_path,
+            latex_to_plain_text((paper.title or "").strip()) or "Paper",
+            paper.authors or [],
+            str(paper.published.year) if paper.published else "",
+        ),
+        media_type=OG_MIME,
+        headers={"Cache-Control": "public, max-age=86400, s-maxage=604800"},
     )

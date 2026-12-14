@@ -8,8 +8,8 @@ the same generic preview for every paper URL.
 
 This module returns a per-paper variant of the SPA HTML with paper-specific
 `<title>`, `description`, `og:*` and `twitter:*` tags injected, including
-an absolute image URL pointing at the paper's existing thumbnail when the
-image is already on disk. Newly imported arXiv papers use Hugging Face's
+a landscape card built from the paper's thumbnail when that image is
+already on disk. Newly imported arXiv papers use Hugging Face's
 first-page social preview until the local thumbnail is ready; other missing
 images use a shared static fallback that always exists.
 
@@ -20,6 +20,7 @@ once it boots.
 
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import logging
 import re
@@ -28,14 +29,13 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlsplit, urlunsplit
 
-from PIL import Image as PILImage
-
 from backend.models.papers import Paper
 from backend.services.papers.seo import (
     PaperSeoDocument,
     render_bibliographic_meta,
     render_thumbnail_preload,
 )
+from backend.services.paper_og_image import OG_HEIGHT, OG_MIME, OG_WIDTH
 from backend.services.paper_thumbnails.service import ThumbnailService
 from backend.utils.exceptions import ThumbnailGenerationError
 from backend.utils.latex_text import latex_to_plain_text
@@ -144,16 +144,6 @@ def _guess_image_mime(url: str) -> Optional[str]:
     return None
 
 
-def _read_image_dimensions(path: Path) -> tuple[Optional[int], Optional[int]]:
-    """Return ``(width, height)`` from an on-disk image, or ``(None, None)``."""
-    try:
-        with PILImage.open(path) as img:
-            return img.width, img.height
-    except Exception as exc:
-        logger.debug("Could not read image dimensions for %s: %s", path, exc)
-        return None, None
-
-
 def _fallback_image(origin: str) -> _ResolvedImage:
     return _ResolvedImage(
         _absolutize(FALLBACK_IMAGE_PATH, origin),
@@ -193,8 +183,8 @@ def resolve_social_image_url(
     """
     Pick an absolute image URL for ``og:image`` / ``twitter:image``.
 
-    Prefers the paper's existing thumbnail (the same JPEG the site already
-    displays in feed cards). If a newly imported arXiv paper is not on disk
+    Prefers a landscape card built from the paper's on-disk thumbnail, so
+    LinkedIn and X do not crop the portrait first page. If a newly imported arXiv paper is not on disk
     yet, use Hugging Face's already-generated first-page social image. This
     closes the race between the hourly paper import, social posts, and our
     thumbnail preload. Other papers use the shared default image.
@@ -211,25 +201,52 @@ def resolve_social_image_url(
     if not raw_thumb.startswith("/"):
         return _fallback_image(origin)
 
-    if _is_arxiv_thumbnail_url(raw_thumb) or _is_custom_thumbnail_url(raw_thumb):
-        path_only = _strip_thumbnail_query_for_external_check(raw_thumb)
-        filename = _extract_thumbnail_filename(path_only)
-        if filename:
-            service = thumbnail_service or ThumbnailService()
-            on_disk = _check_thumbnail_on_disk(
-                service, filename, _is_custom_thumbnail_url(raw_thumb)
-            )
-            if on_disk is not None:
-                width, height = _read_image_dimensions(on_disk)
-                return _ResolvedImage(
-                    _absolutize(raw_thumb, origin),
-                    is_fallback=False,
-                    mime_type=_guess_image_mime(path_only) or "image/jpeg",
-                    width=width,
-                    height=height,
-                )
+    if local_paper_thumbnail_path(paper, thumbnail_service) is not None:
+        return _ResolvedImage(
+            _absolutize(paper_og_image_path(paper), origin),
+            is_fallback=False,
+            mime_type=OG_MIME,
+            width=OG_WIDTH,
+            height=OG_HEIGHT,
+        )
 
     return _missing_paper_image(paper, origin)
+
+
+def paper_og_image_path(paper: Paper) -> str:
+    """Path of the landscape share card, versioned by what the card shows."""
+    version = hashlib.sha1(
+        "\n".join(
+            [
+                paper.thumbnail_url or "",
+                paper.title or "",
+                str(paper.published.year) if paper.published else "",
+                *(paper.authors or []),
+            ]
+        ).encode()
+    ).hexdigest()[:12]
+    return f"/api/og/paper/{quote(str(paper.id), safe='')}.jpg?v={version}"
+
+
+def local_paper_thumbnail_path(
+    paper: Paper, thumbnail_service: Optional[ThumbnailService] = None
+) -> Optional[Path]:
+    """The paper's own thumbnail on the local mirror, if it is there."""
+    raw_thumb = (paper.thumbnail_url or "").strip()
+    if not raw_thumb.startswith("/"):
+        return None
+    if not (_is_arxiv_thumbnail_url(raw_thumb) or _is_custom_thumbnail_url(raw_thumb)):
+        return None
+    filename = _extract_thumbnail_filename(
+        _strip_thumbnail_query_for_external_check(raw_thumb)
+    )
+    if not filename:
+        return None
+    return _check_thumbnail_on_disk(
+        thumbnail_service or ThumbnailService(),
+        filename,
+        _is_custom_thumbnail_url(raw_thumb),
+    )
 
 
 def _check_thumbnail_on_disk(

@@ -3,7 +3,7 @@ Tests for the per-paper social meta-tag injection used by `/paper/{id}` and
 the legacy `/papers/{id}` route.
 
 These tests focus on:
-  - Resolving the social image URL from an existing paper thumbnail.
+  - Resolving a landscape social card from an existing paper thumbnail.
   - Using Hugging Face's paper preview when an arXiv thumbnail is not on disk.
   - Falling back to the static default image for other papers.
   - Injecting properly escaped meta tags into the SPA shell HTML.
@@ -13,6 +13,7 @@ These tests focus on:
 
 from __future__ import annotations
 
+import io
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -33,6 +34,7 @@ from backend.services.social_meta_service import (
     build_paper_meta,
     build_request_origin,
     inject_paper_meta,
+    paper_og_image_path,
     resolve_social_image_url,
 )
 from backend.utils.exceptions import DatabaseError, PaperNotFoundError
@@ -41,8 +43,8 @@ from backend.utils.exceptions import DatabaseError, PaperNotFoundError
 class _FakeThumbnailService:
     """ThumbnailService stand-in that materialises real JPEGs on disk.
 
-    Real JPEG bytes are written so ``resolve_social_image_url`` can read back
-    actual image dimensions, mirroring the production code path.
+    Real JPEG bytes are written so the social card endpoint can render the
+    on-disk thumbnail, mirroring the production code path.
     """
 
     def __init__(
@@ -147,10 +149,13 @@ def test_resolve_social_image_uses_existing_arxiv_thumbnail():
 
     assert result.is_fallback is False
     assert result.absolute_url == (
-        "https://paperswithcode.co/api/thumbnails/2504_12516_v1.jpg?fit=fit2"
+        "https://paperswithcode.co" + paper_og_image_path(paper)
+    )
+    assert result.absolute_url.startswith(
+        "https://paperswithcode.co/api/og/paper/1234.jpg?v="
     )
     assert result.mime_type == "image/jpeg"
-    assert (result.width, result.height) == (400, 550)
+    assert (result.width, result.height) == (1200, 630)
 
 
 @pytest.mark.parametrize(
@@ -210,8 +215,8 @@ def test_resolve_social_image_uses_existing_custom_thumbnail():
     )
 
     assert result.is_fallback is False
-    assert result.absolute_url.endswith(
-        "/api/thumbnails/custom/external_1234.jpg?fit=fit2"
+    assert result.absolute_url == (
+        "https://paperswithcode.co" + paper_og_image_path(paper)
     )
 
 
@@ -274,23 +279,15 @@ def test_inject_paper_meta_escapes_user_supplied_strings():
         '<link rel="canonical" href="https://paperswithcode.co/paper/2504.12516" />'
         in html
     )
-    assert (
-        'og:image" content="https://paperswithcode.co/api/thumbnails/'
-        '2504_12516_v1.jpg?fit=fit2"'
-    ) in html
-    assert (
-        'twitter:image" content="https://paperswithcode.co/api/thumbnails/'
-        '2504_12516_v1.jpg?fit=fit2"'
-    ) in html
+    card_url = "https://paperswithcode.co" + paper_og_image_path(paper)
+    assert f'og:image" content="{card_url}"' in html
+    assert f'twitter:image" content="{card_url}"' in html
     assert html.count('property="og:image"') == 1
     assert html.count('name="twitter:image"') == 1
     assert 'og:image:type" content="image/jpeg"' in html
-    assert 'og:image:width" content="400"' in html
-    assert 'og:image:height" content="550"' in html
-    assert (
-        'og:image:secure_url" content="https://paperswithcode.co/api/thumbnails/'
-        in html
-    )
+    assert 'og:image:width" content="1200"' in html
+    assert 'og:image:height" content="630"' in html
+    assert f'og:image:secure_url" content="{card_url}"' in html
     assert (
         'og:image:alt" content="First page preview of '
         "A &lt;Great&gt; Paper &amp; Friends" in html
@@ -381,8 +378,7 @@ def test_inject_paper_meta_strips_all_generic_static_tags():
     ):
         assert html.count(needle) == 1, needle
     assert (
-        'og:image" content="https://paperswithcode.co/api/thumbnails/'
-        '2504_12516_v1.jpg?fit=fit2"'
+        f'og:image" content="https://paperswithcode.co{paper_og_image_path(paper)}"'
     ) in html
 
 
@@ -458,8 +454,8 @@ def test_paper_route_returns_html_with_paper_specific_meta(client, monkeypatch):
     assert "A &lt;Great&gt; Paper &amp; Friends | Papers with Code" in body
     assert 'og:url" content="https://paperswithcode.co/paper/2504.12516"' in body
     assert (
-        'twitter:image" content="https://paperswithcode.co/api/thumbnails/'
-        '2504_12516_v1.jpg?fit=fit2"'
+        'twitter:image" content="https://paperswithcode.co'
+        f'{paper_og_image_path(paper)}"'
     ) in body
     assert response.headers["vary"] == "Accept"
 
@@ -632,3 +628,64 @@ def test_default_og_image_endpoint_returns_png(client):
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
     assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_paper_og_image_path_changes_with_card_content():
+    paper = _make_paper()
+
+    assert paper_og_image_path(paper) != paper_og_image_path(
+        _make_paper(title="Another title")
+    )
+    assert paper_og_image_path(paper) != paper_og_image_path(
+        _make_paper(thumbnail_url="/api/thumbnails/2504_12516_v2.jpg")
+    )
+    assert paper_og_image_path(
+        _make_paper(published="2025-04-16")
+    ) != paper_og_image_path(_make_paper(published="2024-04-16"))
+
+
+def test_og_title_steps_down_when_a_long_word_would_be_cut():
+    from PIL import ImageDraw
+
+    from backend.services.brand import font
+    from backend.services.paper_og_image import _TITLE_SIZES, _title_block
+
+    draw = ImageDraw.Draw(PILImage.new("RGB", (10, 10)))
+    word = "Supercalifragilistic"
+    width = round(draw.textlength(word, font=font("serif", 46, 500)))
+
+    size, lines = _title_block(draw, word, width)
+
+    assert size < _TITLE_SIZES[0]
+    assert lines == [word]
+
+
+def test_paper_og_image_endpoint_returns_landscape_card(client, monkeypatch):
+    _stub_paper_lookup(monkeypatch, _make_paper(published="2025-04-16"))
+    _stub_thumbnail_present(monkeypatch, {"2504_12516_v1.jpg"})
+
+    response = client.get("/api/og/paper/1234.jpg?v=abc")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert "s-maxage=604800" in response.headers["cache-control"]
+    with PILImage.open(io.BytesIO(response.content)) as image:
+        assert image.size == (1200, 630)
+
+
+def test_paper_og_image_endpoint_404s_without_local_thumbnail(client, monkeypatch):
+    _stub_paper_lookup(monkeypatch, _make_paper())
+    _stub_thumbnail_present(monkeypatch, set())
+
+    response = client.get("/api/og/paper/1234.jpg")
+
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_paper_og_image_endpoint_404s_for_missing_paper(client, monkeypatch):
+    _stub_paper_lookup_missing(monkeypatch)
+
+    response = client.get("/api/og/paper/999999.jpg")
+
+    assert response.status_code == 404
