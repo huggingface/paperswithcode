@@ -67,11 +67,16 @@ def _authors_text(authors: tuple[str, ...]) -> str:
 def _title_block(
     draw: ImageDraw.ImageDraw, title: str, width: int
 ) -> tuple[int, list[str]]:
-    for size in _TITLE_SIZES:
-        lines = wrap_text(draw, title, font("serif", size, 500), width, _TITLE_LINES)
-        if len(lines) <= 3 or size == _TITLE_SIZES[-1]:
+    for size in _TITLE_SIZES[:-1]:
+        title_font = font("serif", size, 500)
+        lines = wrap_text(draw, title, title_font, width, _TITLE_LINES)
+        words_fit = all(
+            draw.textlength(word, font=title_font) <= width for word in title.split()
+        )
+        if len(lines) <= 3 and words_fit:
             return size, lines
-    return _TITLE_SIZES[-1], lines
+    size = _TITLE_SIZES[-1]
+    return size, wrap_text(draw, title, font("serif", size, 500), width, _TITLE_LINES)
 
 
 @lru_cache(maxsize=64)

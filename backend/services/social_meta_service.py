@@ -217,7 +217,12 @@ def paper_og_image_path(paper: Paper) -> str:
     """Path of the landscape share card, versioned by what the card shows."""
     version = hashlib.sha1(
         "\n".join(
-            [paper.thumbnail_url or "", paper.title or "", *(paper.authors or [])]
+            [
+                paper.thumbnail_url or "",
+                paper.title or "",
+                str(paper.published.year) if paper.published else "",
+                *(paper.authors or []),
+            ]
         ).encode()
     ).hexdigest()[:12]
     return f"/api/og/paper/{quote(str(paper.id), safe='')}.jpg?v={version}"

@@ -639,6 +639,25 @@ def test_paper_og_image_path_changes_with_card_content():
     assert paper_og_image_path(paper) != paper_og_image_path(
         _make_paper(thumbnail_url="/api/thumbnails/2504_12516_v2.jpg")
     )
+    assert paper_og_image_path(
+        _make_paper(published="2025-04-16")
+    ) != paper_og_image_path(_make_paper(published="2024-04-16"))
+
+
+def test_og_title_steps_down_when_a_long_word_would_be_cut():
+    from PIL import ImageDraw
+
+    from backend.services.brand import font
+    from backend.services.paper_og_image import _TITLE_SIZES, _title_block
+
+    draw = ImageDraw.Draw(PILImage.new("RGB", (10, 10)))
+    word = "Supercalifragilistic"
+    width = round(draw.textlength(word, font=font("serif", 46, 500)))
+
+    size, lines = _title_block(draw, word, width)
+
+    assert size < _TITLE_SIZES[0]
+    assert lines == [word]
 
 
 def test_paper_og_image_endpoint_returns_landscape_card(client, monkeypatch):
