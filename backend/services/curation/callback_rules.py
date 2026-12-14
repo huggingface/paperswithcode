@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
+from sqlalchemy.exc import IntegrityError
+
 from backend.models.database import (
     Evaluation,
 )
 from backend.services.catalog_errors import CatalogValidationError
+from backend.services.catalog_mutation_service import SINGLE_BOARD_CONSTRAINT
 from backend.services.curation.job_policy import (
     NEW_BENCHMARK_POLICY_PREFIX,
 )
@@ -76,6 +79,14 @@ def _requires_scheduled_dispatch_pause(_exc: Exception) -> bool:
     return False
 
 
+def _single_board_violation(exc: Exception) -> bool:
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    return (
+        isinstance(exc, IntegrityError)
+        and getattr(diag, "constraint_name", None) == SINGLE_BOARD_CONSTRAINT
+    )
+
+
 def _retryable_validation(row, exc: Exception) -> bool:
     """Allow one correction only for ordinary, proposal-fixable validation."""
     prior_rejection = (row.validation_summary or {}).get("status") == "rejected"
@@ -87,5 +98,6 @@ def _retryable_validation(row, exc: Exception) -> bool:
                 exc,
                 (CatalogValidationError, CodexCurationEvaluationsNotAllowedError),
             )
+            or _single_board_violation(exc)
         )
     )

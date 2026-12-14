@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from backend.config import get_settings
 from backend.database.connection import get_database_session
@@ -22,7 +23,9 @@ from backend.services.curation.callback_rules import (
     CodexCurationMutationClosedError,
     CodexCurationPaperNotFoundError,
     _requires_scheduled_dispatch_pause,
+    _retryable_validation,
 )
+from backend.services.catalog_mutation_service import SINGLE_BOARD_CONSTRAINT
 
 
 def _scheduled_policy(service, row, body):
@@ -598,6 +601,24 @@ def test_validation_failure_keeps_job_open_for_one_corrected_apply(error_type, t
 
     assert database.rollbacks == 3
     assert database.commits == 2
+
+
+def _integrity_error(constraint_name):
+    diag = SimpleNamespace(
+        constraint_name=constraint_name,
+        message_primary='Benchmark "HPSv2" already has its HPSv2 Score leaderboard',
+    )
+    return IntegrityError("insert", {}, SimpleNamespace(diag=diag))
+
+
+def test_single_benchmark_board_rejection_allows_one_corrected_apply():
+    row = job_row(kind="add-evals", validation_summary=None)
+
+    assert _retryable_validation(row, _integrity_error(SINGLE_BOARD_CONSTRAINT))
+    assert not _retryable_validation(row, _integrity_error("evaluations_pkey"))
+
+    row.validation_summary = {"status": "rejected"}
+    assert not _retryable_validation(row, _integrity_error(SINGLE_BOARD_CONSTRAINT))
 
 
 def test_rejected_scheduled_benchmark_gap_keeps_job_open_for_correction(
