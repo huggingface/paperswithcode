@@ -78,6 +78,10 @@ def _utc_midnight(now: datetime) -> datetime:
     return datetime.combine(now.date(), datetime.min.time(), UTC)
 
 
+def _deferred_until(now: datetime, days: int) -> datetime:
+    return _utc_midnight(now + timedelta(days=days))
+
+
 def _leading(votes: Counter) -> set:
     """Choices reported by at least half as many papers as the most common one."""
     top = max(votes.values(), default=0)
@@ -733,7 +737,7 @@ class BenchmarkGapReviewService:
                 candidate.reviewed_paper_count = candidate.distinct_paper_count
             elif decision.decision == "defer":
                 candidate.status = "candidate"
-                candidate.deferred_until = now + timedelta(days=DEFER_DAYS)
+                candidate.deferred_until = _deferred_until(now, DEFER_DAYS)
             else:
                 if decision.merge_into_candidate_id in merge_sources:
                     raise ValueError(
@@ -867,7 +871,7 @@ class BenchmarkGapReviewService:
             candidate.reviewed_paper_count = candidate.distinct_paper_count
             return {"status": "rejected", "candidate_id": str(candidate.id)}
         if mutation.decision == "defer":
-            candidate.deferred_until = now + timedelta(days=DEFER_DAYS)
+            candidate.deferred_until = _deferred_until(now, DEFER_DAYS)
             return {"status": "deferred", "candidate_id": str(candidate.id)}
 
         self._check_evidence_fit(candidate, mutation)
@@ -1189,9 +1193,9 @@ class BenchmarkGapReviewService:
         reason = f"Creation job {row.id} {row.status}: {row.error or 'no error'}"
         if failures >= MAX_CREATION_FAILURES:
             candidate.status = "candidate"
-            candidate.deferred_until = now + timedelta(days=DEFER_DAYS)
+            candidate.deferred_until = _deferred_until(now, DEFER_DAYS)
         else:
-            candidate.deferred_until = now + timedelta(days=FAILURE_RETRY_DAYS)
+            candidate.deferred_until = _deferred_until(now, FAILURE_RETRY_DAYS)
         candidate.review_reason = reason[:2_000]
 
     def rollback(self, candidate_id: uuid.UUID) -> dict:
