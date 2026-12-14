@@ -312,6 +312,7 @@ class CurationJobLifecycle:
         if (
             row.status == "completed"
             and row.kind == "enrich-paper"
+            and row.trigger == "admin"
             and row.policy_version == "admin-v1"
             and row.thumbnail_requested_at is None
         ):

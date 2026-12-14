@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import pytest
 
 from backend.config import get_settings
+from backend.models.database import Paper
+from backend.services.curation.job_policy import PI_SHADOW_TRIGGER
 from backend.services.papers.curation_jobs import CodexPaperJobService
 from backend.tests.curation.curation_patches import job_row
 from backend.services.paper_thumbnails.curation_queue import (
@@ -399,8 +401,8 @@ class _PaperDatabase(_Database):
         super().__init__(row=row)
         self.paper = paper
 
-    def get(self, _model, _identity):
-        return self.paper
+    def get(self, model, _identity):
+        return self.paper if model is Paper else self.row
 
 
 @pytest.mark.parametrize(
@@ -412,6 +414,11 @@ class _PaperDatabase(_Database):
         ({"kind": "add-evals"}, {"source": "arxiv", "thumbnail_url": None}, None),
         (
             {"policy_version": "thumbnail-artwork-v1"},
+            {"source": "arxiv", "thumbnail_url": None},
+            None,
+        ),
+        (
+            {"trigger": PI_SHADOW_TRIGGER},
             {"source": "arxiv", "thumbnail_url": None},
             None,
         ),
