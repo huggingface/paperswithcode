@@ -41,8 +41,15 @@ def resolve_hot_token(*, allow_missing: bool = False) -> tuple[str, bool]:
 
 
 def require_successful_fetch(fetch: dict) -> None:
-    """Fail the job when selected GitHub work produced no usable response."""
-    if fetch["selected_groups"] > 0 and fetch["successes"] == 0:
+    """Fail the job when selected GitHub work produced no usable response.
+
+    A run stopped only by the shared rate-limit budget is a skip, not an
+    outage: the next 15-minute slot retries once the budget resets.
+    """
+    budget_stop = (
+        fetch["rate_limit_stops"] > 0 and fetch["failures"] <= fetch["rate_limit_stops"]
+    )
+    if fetch["selected_groups"] > 0 and fetch["successes"] == 0 and not budget_stop:
         raise RuntimeError(
             "Hot GitHub refresh failed for every selected repository group "
             f"({fetch['failures']} failures across {fetch['api_calls']} API calls)"

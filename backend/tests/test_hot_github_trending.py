@@ -130,6 +130,32 @@ def test_hot_job_allows_partial_fetch_success():
             "selected_groups": 2,
             "successes": 1,
             "failures": 1,
+            "rate_limit_stops": 0,
             "api_calls": 2,
         }
     )
+
+
+def test_hot_job_skips_when_shared_budget_is_exhausted_on_first_call():
+    hot.require_successful_fetch(
+        {
+            "selected_groups": 601,
+            "successes": 0,
+            "failures": 1,
+            "rate_limit_stops": 1,
+            "api_calls": 1,
+        }
+    )
+
+
+def test_hot_job_fails_when_other_failures_precede_rate_limit_stop():
+    with pytest.raises(RuntimeError, match="failed for every selected"):
+        hot.require_successful_fetch(
+            {
+                "selected_groups": 3,
+                "successes": 0,
+                "failures": 3,
+                "rate_limit_stops": 1,
+                "api_calls": 3,
+            }
+        )
