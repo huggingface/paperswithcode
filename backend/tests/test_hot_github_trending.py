@@ -34,6 +34,7 @@ def test_hot_job_fetches_scores_and_propagates_in_one_run(monkeypatch):
             "retries": 0,
             "snapshots_stored": 1,
             "rate_limit_stops": 0,
+            "rate_limit_failures": 0,
             "rate_limit_limit": 5000,
             "rate_limit_remaining": 4500,
             "rate_limit_reset": 123,
@@ -103,6 +104,7 @@ def test_hot_job_fails_when_every_selected_fetch_fails(monkeypatch):
             "retries": 0,
             "snapshots_stored": 0,
             "rate_limit_stops": 0,
+            "rate_limit_failures": 0,
             "rate_limit_limit": None,
             "rate_limit_remaining": None,
             "rate_limit_reset": None,
@@ -130,6 +132,49 @@ def test_hot_job_allows_partial_fetch_success():
             "selected_groups": 2,
             "successes": 1,
             "failures": 1,
+            "rate_limit_stops": 0,
+            "rate_limit_failures": 0,
             "api_calls": 2,
         }
     )
+
+
+def test_hot_job_skips_when_shared_budget_is_exhausted_on_first_call():
+    hot.require_successful_fetch(
+        {
+            "selected_groups": 601,
+            "successes": 0,
+            "failures": 1,
+            "rate_limit_stops": 1,
+            "rate_limit_failures": 1,
+            "api_calls": 1,
+        }
+    )
+
+
+def test_hot_job_fails_when_other_failures_precede_rate_limit_stop():
+    with pytest.raises(RuntimeError, match="failed for every selected"):
+        hot.require_successful_fetch(
+            {
+                "selected_groups": 3,
+                "successes": 0,
+                "failures": 3,
+                "rate_limit_stops": 1,
+                "rate_limit_failures": 1,
+                "api_calls": 3,
+            }
+        )
+
+
+def test_hot_job_fails_when_reserve_stop_follows_a_real_failure():
+    with pytest.raises(RuntimeError, match="failed for every selected"):
+        hot.require_successful_fetch(
+            {
+                "selected_groups": 3,
+                "successes": 0,
+                "failures": 1,
+                "rate_limit_stops": 1,
+                "rate_limit_failures": 0,
+                "api_calls": 1,
+            }
+        )

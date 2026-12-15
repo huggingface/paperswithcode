@@ -464,6 +464,7 @@ def run_queue(
         "legal_blocked": 0,
         "retries": 0,
         "rate_limit_stops": 0,
+        "rate_limit_failures": 0,
         "rate_limit_limit": None,
         "rate_limit_remaining": None,
         "rate_limit_reset": None,
@@ -550,6 +551,7 @@ def run_queue(
                         stats["credential_failures"] += 1
                     if result.failure == "rate_limit" and not used_fallback:
                         stats["rate_limit_stops"] += 1
+                        stats["rate_limit_failures"] += 1
                         break
                 else:
                     write_session, repo_service = get_repository_service()
