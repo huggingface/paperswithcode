@@ -1018,16 +1018,41 @@
   padding: 0;
 }
 .edit-link:hover { opacity: 0.85; }
-.results-badge-copy {
-  position: relative;
-  padding-left: 16px;
-  white-space: nowrap;
+.results-badge-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--bg-subtle);
 }
-.results-badge-copy svg {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
+.results-badge-callout-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  font-size: 13px;
+}
+.results-badge-callout-text span {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.results-badge-callout-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.results-badge-callout-previews img {
+  display: block;
+  height: 20px;
+  max-width: 100%;
+}
+.results-badge-callout-copy {
+  flex: none;
 }
 
 .read-full {

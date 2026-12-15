@@ -12,6 +12,7 @@ export function usePaperCopyActions(
   const { toast } = useToast();
   const citationCopy = presentation?.citationCopy ?? "";
   const copyableRanks = presentation?.copyableRanks ?? [];
+  const badgePaperId = paper ? paper.arxiv_id || paper.id : "";
 
   const { copied: citationCopied, copy: copyCitation } = useCopyToClipboard(1500);
 
@@ -29,9 +30,8 @@ export function usePaperCopyActions(
   };
 
   const handleCopyLeaderboardBadge = async () => {
-    if (!paper) return;
-    const paperId = paper.arxiv_id || paper.id;
-    const markdown = leaderboardBadgeMarkdown(paperId, copyableRanks);
+    if (!badgePaperId) return;
+    const markdown = leaderboardBadgeMarkdown(badgePaperId, copyableRanks);
     if (!markdown) return;
     if (await copyText(markdown)) {
       toast({
@@ -48,7 +48,8 @@ export function usePaperCopyActions(
   };
 
   return {
-    canCopyBadge: copyableRanks.length > 0,
+    badgePaperId,
+    badgeRanks: copyableRanks,
     citationCopied,
     handleCopyCitation,
     handleCopyLeaderboardBadge,
