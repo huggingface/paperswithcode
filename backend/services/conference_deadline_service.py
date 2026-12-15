@@ -1238,8 +1238,8 @@ SELECT
       WHERE status = 'running') AS sweeps_running,
     (SELECT count(*) FROM conference_deadline_sweeps f
       WHERE f.status = 'failed'
-        AND f.launched_at > coalesce(
-            (SELECT max(a.launched_at) FROM conference_deadline_sweeps a
+        AND f.finished_at > coalesce(
+            (SELECT max(a.finished_at) FROM conference_deadline_sweeps a
               WHERE a.status = 'applied'),
             '-infinity'::timestamptz
         )) AS failed_since_applied,
