@@ -52,5 +52,8 @@
   },
   "https://pub.sakana.ai/coffeebench/": {
     "arxiv_id": "2606.16613"
+  },
+  "https://www.alphaxiv.org/abs/2612.fwem": {
+    "source_url": "https://pdfs.assets.alphaxiv.org/2612.fwemv1.pdf"
   }
 }

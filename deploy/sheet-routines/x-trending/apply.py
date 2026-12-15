@@ -228,6 +228,19 @@ def paper_id_for(row):
         return db.execute(text(query), {"key": key}).scalar()
 
 
+def linked_thread_urls(paper_id):
+    """The paper's X thread URLs in display order, read from the database to spare the rate-limited API."""
+    from sqlalchemy import text
+
+    from backend.database.connection import db_manager
+
+    query = (
+        "SELECT url FROM paper_x_threads WHERE paper_id = :paper_id ORDER BY position"
+    )
+    with db_manager.session_local() as db:
+        return list(db.execute(text(query), {"paper_id": paper_id}).scalars())
+
+
 def link_posts(row, dry_run):
     """Append the row's author/lab posts, then its top post, to its paper's X threads.
 
@@ -243,10 +256,7 @@ def link_posts(row, dry_run):
     paper_id = paper_id_for(row)
     if paper_id is None:
         return dict.fromkeys(posts.values(), "paper not in catalog yet")
-    paper = call(f"/papers/{paper_id}?include_resources=true")
-    if "error" in paper:
-        return dict.fromkeys(posts.values(), paper["error"])
-    existing = [thread["url"] for thread in paper.get("x_threads") or []]
+    existing = linked_thread_urls(paper_id)
     linked_ids = {m.group(1) for m in map(POST_ID.search, existing) if m}
     outcomes, new = {}, []
     for post_id, url in posts.items():
