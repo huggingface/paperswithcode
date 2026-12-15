@@ -25,6 +25,7 @@ from typing import Any, Literal, Optional
 
 from huggingface_hub import HfApi
 from pydantic import ValidationError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -383,7 +384,13 @@ def run_scheduled_sweep(
     if mode == "daily":
         recent = (
             db.query(ConferenceDeadlineSweep.id)
-            .filter(ConferenceDeadlineSweep.launched_at > now - timedelta(hours=20))
+            .filter(
+                ConferenceDeadlineSweep.launched_at > now - timedelta(hours=20),
+                ~(
+                    (ConferenceDeadlineSweep.status == "failed")
+                    & (func.coalesce(ConferenceDeadlineSweep.cost_usd, 0) == 0)
+                ),
+            )
             .first()
         )
         if recent is not None:
