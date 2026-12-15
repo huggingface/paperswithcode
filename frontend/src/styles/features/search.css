@@ -152,6 +152,17 @@
   border-radius: 5px;
   padding: 1px 6px;
 }
+.search-retry {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-text);
+  font: 600 12px var(--mono);
+  font-style: normal;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.search-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search-empty-sub {
   display: block;
   margin-top: 10px;

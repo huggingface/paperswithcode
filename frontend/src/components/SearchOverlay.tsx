@@ -13,6 +13,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 import LatexTitle from "@/components/LatexTitle";
 import { catalogQueries, ONE_MINUTE, paperQueries } from "@/lib/api/queries";
+import { ApiError } from "@/lib/apiTransport";
 import { isChatEnabled } from "@/lib/apiUrl";
 import { useDebounce } from "@/hooks/useDebounce";
 import { chipColors, hueFromSlug } from "@/lib/colors";
@@ -26,11 +27,19 @@ interface SearchOverlayProps {
 const PAPER_PAGE_SIZE = 10;
 const ENTITY_PAGE_SIZE = 6;
 // Every debounced keystroke fans out to six catalog requests, three of which
-// share nginx's per-IP search limit (60/min, burst 20). A slower debounce, a
-// three-character minimum, and no retries keep a fast typist under it; a 429
-// while typing is not worth a second request for the same prefix.
+// (papers, tasks, benchmarks) share nginx's per-visitor search limit (60/min,
+// burst 6). Papers go first and the other two wait for them, so a prefix the
+// user typed past costs one search request instead of three. A rejected
+// request does not spend the budget, so a 429 is retried after nginx's
+// Retry-After (2 s); anything else fails visibly instead of looking empty.
 const TYPEAHEAD_DEBOUNCE_MS = 350;
 const TYPEAHEAD_MIN_CHARS = 3;
+const RATE_LIMIT_RETRIES = 2;
+const RATE_LIMIT_RETRY_MS = 2000;
+
+const isRateLimited = (error: unknown) => error instanceof ApiError && error.status === 429;
+const retryRateLimited = (failureCount: number, error: unknown) =>
+  isRateLimited(error) && failureCount < RATE_LIMIT_RETRIES;
 
 const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,11 +65,20 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
   }, [open, onClose]);
 
   // Every source shares these options; results stay fresh for a minute of typing.
-  const search = { enabled: open && canSearch, staleTime: ONE_MINUTE, retry: false } as const;
+  const search = {
+    enabled: open && canSearch,
+    staleTime: ONE_MINUTE,
+    retry: retryRateLimited,
+    retryDelay: RATE_LIMIT_RETRY_MS,
+  } as const;
   const papersQ = useQuery({ ...paperQueries.search(debouncedQuery, PAPER_PAGE_SIZE), ...search });
-  const tasksQ = useQuery({ ...catalogQueries.taskList({ q: debouncedQuery, page_size: 6 }), ...search });
+  const afterPapers = { ...search, enabled: search.enabled && !papersQ.isPending };
+  const tasksQ = useQuery({ ...catalogQueries.taskList({ q: debouncedQuery, page_size: 6 }), ...afterPapers });
   const methodsQ = useQuery({ ...catalogQueries.methodList({ q: debouncedQuery, page_size: 6 }), ...search });
-  const benchmarksQ = useQuery({ ...catalogQueries.datasetList({ q: debouncedQuery, page_size: 6 }), ...search });
+  const benchmarksQ = useQuery({
+    ...catalogQueries.datasetList({ q: debouncedQuery, page_size: 6 }),
+    ...afterPapers,
+  });
   const authorsQ = useQuery({ ...paperQueries.authorSearch(debouncedQuery, ENTITY_PAGE_SIZE), ...search });
   const organizationsQ = useQuery({
     ...catalogQueries.organizationSearch(debouncedQuery, ENTITY_PAGE_SIZE),
@@ -77,6 +95,7 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
   const matchedPapers = papersQ.data?.results || [];
   const isLoading =
     papersQ.isFetching ||
+    (canSearch && (tasksQ.isPending || benchmarksQ.isPending)) ||
     tasksQ.isFetching ||
     methodsQ.isFetching ||
     benchmarksQ.isFetching ||
@@ -89,6 +108,10 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
     matchedBenchmarks.length ||
     matchedAuthors.length ||
     matchedOrganizations.length;
+  const sources = [papersQ, tasksQ, methodsQ, benchmarksQ, authorsQ, organizationsQ];
+  const failedSources = sources.filter((q) => q.isError && !q.isFetching);
+  const papersFailed = papersQ.isError && !papersQ.isFetching;
+  const retryFailed = () => failedSources.forEach((q) => void q.refetch());
 
   const go = (path: string) => {
     onClose();
@@ -153,8 +176,19 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
                   Keep typing: results appear from {TYPEAHEAD_MIN_CHARS} characters.
                 </div>
               )}
-              {canSearch && !isLoading && !hasResults && (
+              {canSearch && !isLoading && !hasResults && failedSources.length === 0 && (
                 <div className="search-empty">No matches for "{query}"</div>
+              )}
+              {canSearch && failedSources.length > 0 && (
+                <div className="search-empty" role="alert">
+                  {papersFailed
+                    ? "Paper results could not load."
+                    : "Some results could not load."}
+                  {failedSources.some((q) => isRateLimited(q.error)) && " Search is busy."}{" "}
+                  <button type="button" className="search-retry" onClick={retryFailed}>
+                    Try again
+                  </button>
+                </div>
               )}
               {matchedTasks.length > 0 && (
                 <>

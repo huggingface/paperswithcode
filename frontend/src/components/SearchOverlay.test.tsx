@@ -1,12 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SearchOverlay from "@/components/SearchOverlay";
+import { ApiError } from "@/lib/apiTransport";
 
 const searchPapers = vi.fn();
+const listTasks = vi.fn();
+const listDatasets = vi.fn();
 const searchAuthors = vi.fn();
 const searchOrganizations = vi.fn();
 vi.mock("@/lib/api/papers", () => ({
@@ -17,14 +20,17 @@ vi.mock("@/lib/api/papers", () => ({
 }));
 vi.mock("@/lib/api/catalog", () => ({
   catalogApi: {
-    listTasks: vi.fn(async () => ({ results: [] })),
+    listTasks: (...args: unknown[]) => listTasks(...args),
     listMethods: vi.fn(async () => ({ results: [] })),
-    listDatasets: vi.fn(async () => ({ results: [] })),
+    listDatasets: (...args: unknown[]) => listDatasets(...args),
     searchOrganizations: (...args: unknown[]) => searchOrganizations(...args),
   },
 }));
 vi.mock("@/lib/apiUrl", async (importOriginal) => ({ ...await importOriginal<object>(), isChatEnabled: () => true }));
 vi.mock("@/hooks/useDebounce", () => ({ useDebounce: (value: string) => value }));
+
+const apiError = (status: number) =>
+  new ApiError(new Response(null, { status }), '{"detail":"failed"}');
 
 const Location = () => <div data-testid="location">{useLocation().pathname}{useLocation().search}</div>;
 
@@ -50,6 +56,10 @@ describe("SearchOverlay paper handoff", () => {
     searchAuthors.mockResolvedValue({ results: [] });
     searchOrganizations.mockReset();
     searchOrganizations.mockResolvedValue({ results: [] });
+    listTasks.mockReset();
+    listTasks.mockResolvedValue({ results: [] });
+    listDatasets.mockReset();
+    listDatasets.mockResolvedValue({ results: [] });
   });
 
   it("consumes Escape before an earlier page shortcut and removes its handler on unmount", () => {
@@ -145,5 +155,106 @@ describe("SearchOverlay paper handoff", () => {
     await user.keyboard("{Enter}");
     expect(onClose).toHaveBeenCalledOnce();
     expect(screen.getByTestId("location")).toHaveTextContent("/paper/1706.03762");
+  });
+});
+
+describe("SearchOverlay under the search rate limit", () => {
+  beforeEach(() => {
+    searchPapers.mockReset();
+    searchAuthors.mockReset();
+    searchAuthors.mockResolvedValue({ results: [] });
+    searchOrganizations.mockReset();
+    searchOrganizations.mockResolvedValue({ results: [] });
+    listTasks.mockReset();
+    listTasks.mockResolvedValue({ results: [] });
+    listDatasets.mockReset();
+    listDatasets.mockResolvedValue({ results: [] });
+  });
+
+  const paper = { id: 1, arxiv_id: "2401.03407", title: "BiRefNet", authors: [] };
+
+  it("starts task and benchmark searches only after the paper search settles", async () => {
+    let resolvePapers: (value: unknown) => void = () => {};
+    searchPapers.mockReturnValue(new Promise((resolve) => { resolvePapers = resolve; }));
+    renderOverlay();
+    fireEvent.change(screen.getByPlaceholderText(/Search papers/), { target: { value: "birefnet" } });
+
+    await waitFor(() => expect(searchPapers).toHaveBeenCalledOnce());
+    expect(listTasks).not.toHaveBeenCalled();
+    expect(listDatasets).not.toHaveBeenCalled();
+
+    resolvePapers({ results: [paper], next_page: null, previous_page: null });
+    expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
+    await waitFor(() => expect(listTasks).toHaveBeenCalledOnce());
+    expect(listDatasets).toHaveBeenCalledOnce();
+  });
+
+  it("holds task and benchmark searches while a paper retry is paused offline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let resolveRetry: (value: unknown) => void = () => {};
+      searchPapers
+        .mockRejectedValueOnce(apiError(429))
+        .mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
+      renderOverlay();
+      fireEvent.change(screen.getByPlaceholderText(/Search papers/), { target: { value: "birefnet" } });
+
+      await waitFor(() => expect(searchPapers).toHaveBeenCalledOnce());
+      onlineManager.setOnline(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(searchPapers).toHaveBeenCalledOnce();
+      expect(listTasks).not.toHaveBeenCalled();
+      expect(listDatasets).not.toHaveBeenCalled();
+
+      onlineManager.setOnline(true);
+      await waitFor(() => expect(searchPapers).toHaveBeenCalledTimes(2));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(listTasks).not.toHaveBeenCalled();
+      expect(listDatasets).not.toHaveBeenCalled();
+
+      resolveRetry({ results: [paper], next_page: null, previous_page: null });
+      expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
+      await waitFor(() => expect(listTasks).toHaveBeenCalledOnce());
+      expect(listDatasets).toHaveBeenCalledOnce();
+    } finally {
+      onlineManager.setOnline(true);
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries a rate-limited paper search after Retry-After", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      searchPapers
+        .mockRejectedValueOnce(apiError(429))
+        .mockResolvedValueOnce({ results: [paper], next_page: null, previous_page: null });
+      renderOverlay();
+      fireEvent.change(screen.getByPlaceholderText(/Search papers/), { target: { value: "birefnet" } });
+
+      await waitFor(() => expect(searchPapers).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
+      expect(searchPapers).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports a failed paper search instead of an empty result, and retries on request", async () => {
+    searchPapers
+      .mockRejectedValueOnce(apiError(500))
+      .mockResolvedValueOnce({ results: [paper], next_page: null, previous_page: null });
+    const user = userEvent.setup();
+    renderOverlay();
+    fireEvent.change(screen.getByPlaceholderText(/Search papers/), { target: { value: "birefnet" } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Paper results could not load.");
+    expect(screen.queryByText(/No matches/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
