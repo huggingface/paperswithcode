@@ -983,7 +983,7 @@ def test_running_jobs_are_left_alone_until_terminal(db):
     assert runner.running()[0].status == "running"
 
 
-@pytest.mark.parametrize("cost, launches", [(0, True), (None, True), (0.2, False)])
+@pytest.mark.parametrize("cost, launches", [(0, True), (None, False), (0.2, False)])
 def test_daily_pass_retries_a_sweep_that_failed_before_spending(
     db, monkeypatch, cost, launches
 ):
