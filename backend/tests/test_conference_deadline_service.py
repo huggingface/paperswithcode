@@ -983,6 +983,32 @@ def test_running_jobs_are_left_alone_until_terminal(db):
     assert runner.running()[0].status == "running"
 
 
+@pytest.mark.parametrize("cost, launches", [(0, True), (None, False), (0.2, False)])
+def test_daily_pass_retries_a_sweep_that_failed_before_spending(
+    db, monkeypatch, cost, launches
+):
+    db.add(
+        ConferenceDeadlineSweep(
+            mode="daily",
+            status="failed",
+            hf_job_id="job-0",
+            series=["cvpr"],
+            launched_at=NOW - timedelta(hours=12),
+            finished_at=NOW - timedelta(hours=11),
+            cost_usd=cost,
+        )
+    )
+    db.commit()
+    manifest = series_manifest(cvpr_series(), NOW.date())
+    monkeypatch.setattr(
+        sweeps.ConferenceDeadlineSweeps, "plan", lambda *_a, **_k: [manifest]
+    )
+    api = FakeApi()
+    report = sweeps.run_scheduled_sweep(db, sweep_settings(), "daily", now=NOW, api=api)
+    assert (report["launched"] is not None) == launches
+    assert len(api.launched) == int(launches)
+
+
 def test_tool_budget_nudges_on_the_last_search_then_denies():
     state = agent.ToolBudgetState(max_turns=3)
     assert state.on_post_tool_use("WebSearch") is None

@@ -383,7 +383,14 @@ def run_scheduled_sweep(
     if mode == "daily":
         recent = (
             db.query(ConferenceDeadlineSweep.id)
-            .filter(ConferenceDeadlineSweep.launched_at > now - timedelta(hours=20))
+            .filter(
+                ConferenceDeadlineSweep.launched_at > now - timedelta(hours=20),
+                ~(
+                    (ConferenceDeadlineSweep.status == "failed")
+                    & ConferenceDeadlineSweep.cost_usd.is_not(None)
+                    & (ConferenceDeadlineSweep.cost_usd == 0)
+                ),
+            )
             .first()
         )
         if recent is not None:

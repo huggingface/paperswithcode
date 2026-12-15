@@ -239,7 +239,9 @@ class Settings(BaseSettings, ChatSettings):
     conference_deadlines_anthropic_api_key: str = Field(default="")
     conference_deadlines_hf_namespace: str = Field(default="")
     conference_deadlines_hf_token: str = Field(default="")
-    conference_deadlines_job_image: str = Field(default="python:3.12-slim")
+    conference_deadlines_job_image: str = Field(
+        default="public.ecr.aws/docker/library/python:3.12-slim"
+    )
     conference_deadlines_job_flavor: str = Field(default="cpu-basic")
     conference_deadlines_sdk_version: str = Field(default="0.2.165")
     conference_deadlines_retrieval_model: str = Field(default="claude-sonnet-5-5")
