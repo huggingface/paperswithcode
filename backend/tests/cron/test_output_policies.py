@@ -206,6 +206,37 @@ def test_generic_policy_does_not_apply_paper_trending_dependency_rule():
     assert "calculate_trending_scores" not in result["output_health"]["reason"]
 
 
+def test_conference_deadlines_degrade_after_failed_sweep():
+    job = _job_with_alias("refresh_conference_deadlines")
+    now = datetime(2026, 12, 15, 7, tzinfo=timezone.utc)
+    for failed, expected in [(1, "degraded"), (0, "healthy")]:
+        result = evaluate_job_health(
+            job,
+            {"status": "success", "last_run": now, "is_running": False},
+            db_metrics={
+                "last_write": now,
+                "recent_writes": 1,
+                "failed_since_applied": failed,
+                "top_tier_series": 12,
+                "top_tier_without_upcoming": 1,
+                "top_tier_overdue": 1,
+            },
+            lock_state={"exists": False, "held": False, "stale": False},
+            process_running=False,
+            now=now,
+        )
+        assert result["output_health"]["status"] == expected
+        assert ("1 sweep(s) failed" in result["output_health"]["reason"]) == bool(
+            failed
+        )
+
+
+def test_conference_deadline_freshness_counts_failed_sweeps():
+    query = get_cron_job("refresh_conference_deadlines").db_freshness_query
+
+    assert "AS failed_since_applied" in query
+
+
 def test_artificial_analysis_detects_partial_staleness_and_missing_lane():
     job = _job_with_alias("sync_artificial_analysis")
     now = datetime(2026, 10, 7, 12, tzinfo=timezone.utc)

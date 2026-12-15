@@ -1236,6 +1236,13 @@ SELECT
     (SELECT max(launched_at) FROM conference_deadline_sweeps) AS last_launch,
     (SELECT count(*) FROM conference_deadline_sweeps
       WHERE status = 'running') AS sweeps_running,
+    (SELECT count(*) FROM conference_deadline_sweeps f
+      WHERE f.status = 'failed'
+        AND f.finished_at > coalesce(
+            (SELECT max(a.finished_at) FROM conference_deadline_sweeps a
+              WHERE a.status = 'applied'),
+            '-infinity'::timestamptz
+        )) AS failed_since_applied,
     count(*) AS deadline_series,
     count(*) FILTER (WHERE top_tier) AS top_tier_series,
     count(*) FILTER (WHERE top_tier AND NOT has_upcoming) AS top_tier_without_upcoming,
