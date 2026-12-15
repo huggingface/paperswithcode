@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -187,6 +187,39 @@ describe("SearchOverlay under the search rate limit", () => {
     expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
     await waitFor(() => expect(listTasks).toHaveBeenCalledOnce());
     expect(listDatasets).toHaveBeenCalledOnce();
+  });
+
+  it("holds task and benchmark searches while a paper retry is paused offline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let resolveRetry: (value: unknown) => void = () => {};
+      searchPapers
+        .mockRejectedValueOnce(apiError(429))
+        .mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
+      renderOverlay();
+      fireEvent.change(screen.getByPlaceholderText(/Search papers/), { target: { value: "birefnet" } });
+
+      await waitFor(() => expect(searchPapers).toHaveBeenCalledOnce());
+      onlineManager.setOnline(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(searchPapers).toHaveBeenCalledOnce();
+      expect(listTasks).not.toHaveBeenCalled();
+      expect(listDatasets).not.toHaveBeenCalled();
+
+      onlineManager.setOnline(true);
+      await waitFor(() => expect(searchPapers).toHaveBeenCalledTimes(2));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(listTasks).not.toHaveBeenCalled();
+      expect(listDatasets).not.toHaveBeenCalled();
+
+      resolveRetry({ results: [paper], next_page: null, previous_page: null });
+      expect(await screen.findByText("Papers · 1")).toBeInTheDocument();
+      await waitFor(() => expect(listTasks).toHaveBeenCalledOnce());
+      expect(listDatasets).toHaveBeenCalledOnce();
+    } finally {
+      onlineManager.setOnline(true);
+      vi.useRealTimers();
+    }
   });
 
   it("retries a rate-limited paper search after Retry-After", async () => {

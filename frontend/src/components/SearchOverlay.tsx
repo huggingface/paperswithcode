@@ -72,7 +72,7 @@ const SearchOverlay: React.FC<SearchOverlayProps> = ({ open, onClose }) => {
     retryDelay: RATE_LIMIT_RETRY_MS,
   } as const;
   const papersQ = useQuery({ ...paperQueries.search(debouncedQuery, PAPER_PAGE_SIZE), ...search });
-  const afterPapers = { ...search, enabled: search.enabled && !papersQ.isFetching };
+  const afterPapers = { ...search, enabled: search.enabled && !papersQ.isPending };
   const tasksQ = useQuery({ ...catalogQueries.taskList({ q: debouncedQuery, page_size: 6 }), ...afterPapers });
   const methodsQ = useQuery({ ...catalogQueries.methodList({ q: debouncedQuery, page_size: 6 }), ...search });
   const benchmarksQ = useQuery({
