@@ -175,7 +175,6 @@ const PaperDetailView: React.FC = () => {
                 readerRoute={readerRoute}
                 isAdmin={isAdmin}
                 isSignedIn={isSignedIn}
-                onCopyBadge={badgeRanks.length > 0 ? handleCopyLeaderboardBadge : null}
                 onEdit={openEdit}
                 onRefetch={() => void refetch()}
               />
