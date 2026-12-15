@@ -82,6 +82,13 @@ def _conference_deadlines_contract(
         f"{without} of {total} top-tier conferences have no upcoming deadline; "
         f"{overdue} are overdue by last cycle's calendar"
     )
+    failed = context.db.get("failed_since_applied") or 0
+    if failed:
+        status = _worse_output(status, "degraded")
+        reasons = reasons + [
+            f"{failed} sweep(s) failed since the last applied sweep; "
+            "check the failed sweep's HF job logs"
+        ]
     if overdue >= 3:
         return _worse_output(status, "degraded"), reasons + [
             note + "; check the latest sweep's results and add editions by hand"
