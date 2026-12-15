@@ -37,6 +37,8 @@ interface PaperActionRowProps {
   readerRoute: string | null;
   isAdmin: boolean;
   isSignedIn: boolean;
+  /** Copies the live leaderboard badge Markdown, or null when the paper has no rank. */
+  onCopyBadge: (() => void) | null;
   onEdit: (section: PaperEditSection) => void;
   onRefetch: () => void;
 }
@@ -47,6 +49,7 @@ export function PaperActionRow({
   readerRoute,
   isAdmin,
   isSignedIn,
+  onCopyBadge,
   onEdit,
   onRefetch,
 }: PaperActionRowProps) {
@@ -143,6 +146,16 @@ export function PaperActionRow({
         <a className="action-btn" href={safeConferenceUrl} target="_blank" rel="noopener noreferrer">
           <Icon name="external" size={12} /> Conference
         </a>
+      )}
+      {onCopyBadge && (
+        <button
+          type="button"
+          className="action-btn"
+          onClick={onCopyBadge}
+          title="Copy live leaderboard badges for your repository README"
+        >
+          <Icon name="copy" size={12} /> Copy README badge
+        </button>
       )}
       <a
         className="action-btn"

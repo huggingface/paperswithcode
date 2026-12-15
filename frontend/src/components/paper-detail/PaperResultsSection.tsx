@@ -9,7 +9,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { resultsTaskAnchorId, resultsTaskHash } from "@/hooks/usePaperDetailPageModel";
 import type { Evaluation } from "@/lib/api/evaluations.types";
 import type { Paper } from "@/lib/api/papers.types";
-import { isCodexAddEvalsEnabled } from "@/lib/apiUrl";
+import { apiUrl, isCodexAddEvalsEnabled } from "@/lib/apiUrl";
+import {
+  type CopyableLeaderboardRank,
+  leaderboardBadgeAlt,
+  leaderboardBadgeImagePath,
+} from "@/lib/leaderboardBadges";
 import { formatMetricValue } from "@/lib/utils";
 
 import { CodexPaperJobDialog } from "./CodexPaperJobDialog";
@@ -60,8 +65,42 @@ function HiddenClosedSourceEvalsNotice({
   );
 }
 
+function ReadmeBadgeCallout({
+  paperId,
+  ranks,
+  onCopy,
+}: {
+  paperId: string;
+  ranks: CopyableLeaderboardRank[];
+  onCopy: () => void;
+}) {
+  return (
+    <div className="results-badge-callout">
+      <div className="results-badge-callout-text">
+        <strong>Show these ranks in your README</strong>
+        <span>Each badge links to its leaderboard and updates when the ranking changes.</span>
+      </div>
+      <div className="results-badge-callout-previews">
+        {ranks.map((rank) => (
+          <img
+            key={rank.evaluation_id}
+            src={apiUrl(leaderboardBadgeImagePath(paperId, rank))}
+            alt={leaderboardBadgeAlt(rank)}
+            height={20}
+            loading="lazy"
+          />
+        ))}
+      </div>
+      <button type="button" className="action-btn results-badge-callout-copy" onClick={onCopy}>
+        <Icon name="copy" size={12} /> Copy Markdown
+      </button>
+    </div>
+  );
+}
+
 export function PaperResultsSection({
-  canCopyBadge,
+  badgePaperId,
+  badgeRanks,
   canEdit,
   evaluationsByTask,
   evaluationsLoading,
@@ -74,7 +113,8 @@ export function PaperResultsSection({
   paper,
   visibleEvaluationCount,
 }: {
-  canCopyBadge: boolean;
+  badgePaperId: string;
+  badgeRanks: CopyableLeaderboardRank[];
   canEdit: boolean;
   evaluationsByTask: EvaluationTaskGroup[];
   evaluationsLoading: boolean;
@@ -95,16 +135,6 @@ export function PaperResultsSection({
         accent={
           <span className="accent">
             {visibleEvaluationCount} benchmarks
-            {canCopyBadge && (
-              <button
-                type="button"
-                className="edit-link results-badge-copy"
-                onClick={onCopyBadge}
-                title="Copy live leaderboard badges for your repository README"
-              >
-                <Icon name="copy" size={10} /> Copy PwC badge
-              </button>
-            )}
             {isAdmin && isCodexAddEvalsEnabled() && (
               <CodexPaperJobDialog
                 kind="add-evals"
@@ -122,6 +152,9 @@ export function PaperResultsSection({
           </span>
         }
       />
+      {badgeRanks.length > 0 && (
+        <ReadmeBadgeCallout paperId={badgePaperId} ranks={badgeRanks} onCopy={onCopyBadge} />
+      )}
       {!evaluationsLoading && hiddenClosedSourceCount > 0 && (
         <HiddenClosedSourceEvalsNotice
           count={hiddenClosedSourceCount}

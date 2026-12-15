@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Evaluation } from "@/lib/api/evaluations.types";
 import type { Paper } from "@/lib/api/papers.types";
+import type { CopyableLeaderboardRank } from "@/lib/leaderboardBadges";
 
 import { type EvaluationTaskGroup, PaperResultsSection } from "./PaperResultsSection";
 
@@ -20,23 +21,28 @@ function renderSection({
   onShowClosedSourceEvals = () => undefined,
   canEdit = false,
   onEdit = () => undefined,
+  badgeRanks = [],
+  onCopyBadge = () => undefined,
 }: {
   hiddenClosedSourceCount: number;
   evaluationsByTask?: EvaluationTaskGroup[];
   onShowClosedSourceEvals?: () => void;
   canEdit?: boolean;
   onEdit?: () => void;
+  badgeRanks?: CopyableLeaderboardRank[];
+  onCopyBadge?: () => void;
 }) {
   render(
     <MemoryRouter>
       <PaperResultsSection
-        canCopyBadge={false}
+        badgePaperId="2601.21998"
+        badgeRanks={badgeRanks}
         canEdit={canEdit}
         evaluationsByTask={evaluationsByTask}
         evaluationsLoading={false}
         hiddenClosedSourceCount={hiddenClosedSourceCount}
         isAdmin={false}
-        onCopyBadge={() => undefined}
+        onCopyBadge={onCopyBadge}
         onEdit={onEdit}
         onRefresh={() => undefined}
         onShowClosedSourceEvals={onShowClosedSourceEvals}
@@ -48,6 +54,36 @@ function renderSection({
 }
 
 describe("PaperResultsSection", () => {
+  it("previews each live README badge and copies their Markdown", async () => {
+    const onCopyBadge = vi.fn();
+    renderSection({
+      hiddenClosedSourceCount: 0,
+      onCopyBadge,
+      badgeRanks: [
+        {
+          evaluation_id: "7",
+          dataset_name: "Benchmark A",
+          dataset_slug: "benchmark-a",
+          best_rank: 1,
+          best_metric: "Accuracy",
+          task_slug: "task",
+        },
+      ],
+    });
+
+    expect(screen.getByText("Show these ranks in your README")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Papers with Code: SOTA on Benchmark A" }))
+      .toHaveAttribute("src", "/api/v1/papers/2601.21998/leaderboard-badge.svg?eval=7&live=1");
+    await userEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+    expect(onCopyBadge).toHaveBeenCalledOnce();
+  });
+
+  it("hides the README badge callout when the paper has no leaderboard rank", () => {
+    renderSection({ hiddenClosedSourceCount: 0 });
+
+    expect(screen.queryByText("Show these ranks in your README")).not.toBeInTheDocument();
+  });
+
   it("explains hidden closed-source evals with a show button and a settings link", async () => {
     const onShow = vi.fn();
     renderSection({ hiddenClosedSourceCount: 15, onShowClosedSourceEvals: onShow });
