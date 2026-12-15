@@ -17,8 +17,8 @@ The goal is to split up those tasks in the future.
 - `speech-enhancement` — Speech Enhancement
 - `audio-generation` — Audio Generation
 - `audio-understanding` — Audio understanding
-- `audio-compression` — Audio Compression
 - `speaker-verification` — Speaker Verification
+- `audio-compression` — Audio Compression
 - `speech-translation` — Speech Translation
 - `speech-to-speech` — Speech-to-Speech
 - `audio-source-separation` — Audio Source Separation
