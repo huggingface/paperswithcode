@@ -562,3 +562,44 @@ def test_rate_limited_fallback_does_not_stop_the_weekly_queue(monkeypatch):
     assert result["successes"] == 1
     assert result["failures"] == 1
     assert result["rate_limit_stops"] == 0
+    assert result["rate_limit_failures"] == 0
+
+
+def test_run_queue_counts_rate_limit_failures_apart_from_reserve_stops(monkeypatch):
+    groups = [
+        {
+            "owner": owner,
+            "name": "repo",
+            "repository_ids": [index],
+            "eligible_group_count": 2,
+            "oldest_eligible_paper_date": None,
+        }
+        for index, owner in enumerate(("huggingface", "someone"))
+    ]
+    monkeypatch.setattr(
+        "scripts.hourly.update_github_stars.get_repository_service",
+        lambda: (Mock(), Mock()),
+    )
+    monkeypatch.setattr(
+        "scripts.hourly.update_github_stars.get_repository_groups",
+        lambda *_args, **_kwargs: groups,
+    )
+
+    responses = iter(
+        [GitHubFetchResult(None, 429, RateLimit(remaining=0), failure="rate_limit")]
+    )
+    monkeypatch.setattr(
+        "scripts.hourly.update_github_stars.fetch_github_stars",
+        lambda *_args, **_kwargs: next(responses),
+    )
+    budget = run_queue("hot", "token", 2, 60, delay=0, rate_limit_reserve=500)
+
+    responses = iter(
+        [GitHubFetchResult(None, 502, RateLimit(remaining=400), failure="http_502")]
+    )
+    reserve = run_queue("hot", "token", 2, 60, delay=0, rate_limit_reserve=500)
+
+    assert (budget["failures"], budget["rate_limit_stops"]) == (1, 1)
+    assert budget["rate_limit_failures"] == 1
+    assert (reserve["failures"], reserve["rate_limit_stops"]) == (1, 1)
+    assert reserve["rate_limit_failures"] == 0
