@@ -73,18 +73,30 @@ jobs:
         run: |
           set -euo pipefail
           branch="automation/sync-pwc-cli-skill-${UPSTREAM_COMMIT:0:12}"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            echo "A review branch for ${UPSTREAM_COMMIT} already exists: ${branch}"
+          pull_request="$(
+            gh pr list \
+              --head "$branch" \
+              --base main \
+              --state all \
+              --json url,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not))[0].url // ""'
+          )"
+          if [[ -n "$pull_request" ]]; then
+            echo "A review pull request for ${UPSTREAM_COMMIT} already exists: ${pull_request}"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --create "$branch"
-          git add "$DESTINATION"
-          git commit \
-            -m "Sync chat CLI skill" \
-            -m "Upstream skill: ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT}"
-          git push origin "$branch"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "::warning::Review branch ${branch} exists without a pull request; retrying gh pr create."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch --create "$branch"
+            git add "$DESTINATION"
+            git commit \
+              -m "Sync chat CLI skill" \
+              -m "Upstream skill: ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT}"
+            git push origin "$branch"
+          fi
           gh pr create \
             --base main \
             --head "$branch" \
