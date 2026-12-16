@@ -78,8 +78,8 @@ jobs:
               --head "$branch" \
               --base main \
               --state all \
-              --json url \
-              --jq '.[0].url // ""'
+              --json url,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not))[0].url // ""'
           )"
           if [[ -n "$pull_request" ]]; then
             echo "A review pull request for ${UPSTREAM_COMMIT} already exists: ${pull_request}"
