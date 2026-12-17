@@ -12,7 +12,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from huggingface_hub import CommitOperationDelete, HfApi
+from huggingface_hub import CommitOperationDelete
 
 import hub_leaderboard as hub
 
@@ -36,7 +36,7 @@ def main():
         "--apply", action="store_true", help="edit and close PRs (default: dry run)"
     )
     args = parser.parse_args()
-    api = HfApi()
+    api = hub.pr_api()
     for repo, num in json.loads(args.registry.read_text()):
         d = api.get_discussion_details(repo, num)
         if not d.is_pull_request or d.author != args.author:

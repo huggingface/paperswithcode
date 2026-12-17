@@ -21,7 +21,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from huggingface_hub import CommitOperationAdd, HfApi
+from huggingface_hub import CommitOperationAdd
 
 import hub_leaderboard as hub
 
@@ -141,7 +141,7 @@ def main():
         "--apply", action="store_true", help="open the PRs (default: dry run)"
     )
     args = parser.parse_args()
-    api = HfApi()
+    api = hub.pr_api()
     registry = json.loads(args.registry.read_text()) if args.registry.exists() else []
     for spec in json.loads(args.spec.read_text()):
         checked = check(spec)

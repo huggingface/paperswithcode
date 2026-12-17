@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 
 from huggingface_hub import HfApi
+from huggingface_hub.utils._auth import get_stored_tokens
 from huggingface_hub.errors import HfHubHTTPError
 
 HUB = "https://huggingface.co"
@@ -52,6 +53,8 @@ NAMES = {
     "datacurve/deep-swe": "DeepSWE",
 }
 
+PR_TOKEN = "evaluation-results-pr-opening"
+
 _token = None
 _cache = {}
 
@@ -64,6 +67,15 @@ def token():
         ).stdout
         _token = out.strip().splitlines()[-1]
     return _token
+
+
+def pr_api():
+    """HfApi for opening, editing, and closing PRs on other organizations' repos.
+
+    The default `hf` token reads leaderboards and gated eval.yaml files but is scoped to a few
+    organizations; the stored `PR_TOKEN` may open PRs anywhere but cannot read those files.
+    """
+    return HfApi(token=get_stored_tokens()[PR_TOKEN])
 
 
 def fetch(url, raw=False, missing_ok=True):

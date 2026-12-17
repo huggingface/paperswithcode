@@ -2,7 +2,7 @@
 name: port-evals-to-hub
 description: Port Papers With Code evaluation results to Hugging Face Hub benchmark leaderboards (`benchmark:official` datasets) by opening `.eval_results/*.yaml` pull requests on model repos, then keep those PRs visible as ranks drift. Use this whenever the user asks which PwC evals can go to the Hub, to open eval-results PRs for model repos or rows of a candidate CSV, to "port", "migrate", or "push" evals from PwC or a paper/model card to an HF dataset leaderboard, to check why a Hub leaderboard lacks results PwC has, or to re-check, sweep, or clean up open eval-results PRs. Not for adding evals to PwC itself (use add-evals).
 metadata:
-  compatibility: Requires the paperswithcode repository, uv, read access to the production database through backend/keys.env, and an `hf` login whose token may open PRs on Hub model repos.
+  compatibility: Requires the paperswithcode repository, uv, read access to the production database through backend/keys.env, an `hf` login, and a stored `hf` token named `evaluation-results-pr-opening` that may open PRs on Hub model repos.
 ---
 
 # Port PwC evals to Hub leaderboards
@@ -22,7 +22,7 @@ All scripts live in `.agents/skills/port-evals-to-hub/scripts/` and run from the
 | `open_eval_prs.py SPEC.json [--apply]` | Checks every result in a spec, prints the PRs, and with `--apply` opens them and appends them to the registry. |
 | `sweep_eval_prs.py [--apply]` | Re-checks every registered PR: repoints links to a view where the result is visible, removes invisible results, closes PRs left with none. |
 
-Run `find_candidates.py` with `uv run --env-file backend/keys.env python …`; the Hub-only scripts need just `uv run python …`. The two use different tokens: the `HF_TOKEN` in keys.env can read gated `eval.yaml` files (GPQA) but cannot open PRs, while the default `hf` token can write but may lack access to the gated file. If a gated benchmark is skipped with "task_id … not in eval.yaml", check it with `--env-file`, open the PR without it, then commit that benchmark's file to `refs/pr/<num>`. The registry defaults to `reports/hf-eval-results-prs.json` (local, not committed).
+Run `find_candidates.py` with `uv run --env-file backend/keys.env python …`; the Hub-only scripts need just `uv run python …`. Hub access uses two tokens, both from `hf auth list`. The active `hf` token reads leaderboards, model metadata, and `eval.yaml` files, including gated ones (GPQA), but it is fine-grained and scoped to a few organizations, so it gets a 403 when it opens a PR on another organization's repo. The stored `evaluation-results-pr-opening` token (`hub_leaderboard.PR_TOKEN`) can open, edit, and close PRs anywhere but cannot read `eval.yaml`; `open_eval_prs.py` and `sweep_eval_prs.py` use it for writes only, through `hub.pr_api()`. Never export it as `HF_TOKEN` or switch the active token: the checks then fail with "task_id … not in eval.yaml" for every result, and the script opens nothing. The registry defaults to `reports/hf-eval-results-prs.json` (local, not committed).
 
 Opening, editing, or closing PRs posts publicly on other people's repos. The auto-mode classifier may block `--apply`; if it does, show the user the exact command and let them run it, then verify the result.
 
