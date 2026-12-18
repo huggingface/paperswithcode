@@ -77,12 +77,36 @@ OPERATIONS_FRESHNESS_QUERIES: dict[str, str] = {
                  AND pr.is_official = TRUE
                 JOIN hot_repositories hr ON hr.id = pr.repository_id
                 JOIN repositories r ON r.id = hr.id
+                LEFT JOIN LATERAL (
+                    (
+                        SELECT h.num_stars, 0 AS preference
+                        FROM repository_star_history h
+                        WHERE h.repository_id = r.id
+                          AND h.snapshot_at <= now() - INTERVAL '24 hours'
+                        ORDER BY h.snapshot_at DESC
+                        LIMIT 1
+                    )
+                    UNION ALL
+                    (
+                        SELECT h.num_stars, 1 AS preference
+                        FROM repository_star_history h
+                        WHERE h.repository_id = r.id
+                          AND h.snapshot_at < now() - INTERVAL '30 minutes'
+                        ORDER BY h.snapshot_at ASC
+                        LIMIT 1
+                    )
+                    ORDER BY preference
+                    LIMIT 1
+                ) base ON TRUE
                 WHERE p.is_latest_version = TRUE
                   AND p.date_published >= CURRENT_DATE - INTERVAL '365 days'
                   AND r.trending_score > 0
                   AND (
-                    p.trending_score IS NULL
-                    OR p.trending_score_updated_at < r.trending_score_updated_at
+                    (p.trending_score IS NULL AND r.num_stars > base.num_stars)
+                    OR (
+                      p.trending_score IS NOT NULL
+                      AND p.trending_score_updated_at < r.trending_score_updated_at
+                    )
                   )
             )
             SELECT
