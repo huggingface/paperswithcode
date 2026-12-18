@@ -252,6 +252,8 @@ def test_parser_skips_kaggle_competition_rows_and_rejects_other_result_urls():
     winner = {
         **model,
         "modelId": "fields-model-2026",
+        "datasetId": "test_Private_Eval",
+        "datasetDisplayName": "ARC-Test Private",
         "modelGroup": "Kaggle",
         "modelDisplayName": "Yi-Chia Chen @ Fields Model",
         "modelType": "Custom",
@@ -283,6 +285,9 @@ def test_parser_skips_kaggle_competition_rows_and_rejects_other_result_urls():
     writeup["resultsUrl"] = "/competitions/2026#arc-agi-3-winners"
     winner["resultsUrl"] = "/leaderboard/fields-model-2026"
     with pytest.raises(ValueError, match="resultsUrl is invalid"):
+        parse_arc_prize_leaderboard(payload, config)
+    winner["resultsUrl"] = "/results/fields-model-2026"
+    with pytest.raises(ValueError, match="datasetId is invalid"):
         parse_arc_prize_leaderboard(payload, config)
 
 
