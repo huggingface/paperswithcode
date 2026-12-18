@@ -367,6 +367,16 @@ def parse_arc_prize_leaderboard(
             raise TypeError("ARC Prize evaluations must be JSON objects")
         model_id = _required_text(raw, "modelId")
         model_name = _required_text(raw, "modelDisplayName")
+        results_url = raw.get("resultsUrl") or None
+        if results_url is not None and (
+            not isinstance(results_url, str)
+            or not results_url.startswith(("/results/", *COMPETITION_RESULTS_PREFIXES))
+        ):
+            raise ValueError(f"ARC Prize resultsUrl is invalid for {model_id}")
+        if results_url is not None and results_url.startswith(
+            COMPETITION_RESULTS_PREFIXES
+        ):
+            continue
         if raw.get("datasetId") != config.upstream_dataset_id:
             raise ValueError(f"ARC Prize datasetId is invalid for {model_id}")
         if raw.get("datasetDisplayName") != config.dataset_name:
@@ -384,12 +394,6 @@ def parse_arc_prize_leaderboard(
             raise ValueError(f"ARC Prize score is outside 0-1 for {model_id}")
         if not isinstance(raw.get("display"), bool):
             raise TypeError(f"ARC Prize display flag is invalid for {model_id}")
-        results_url = raw.get("resultsUrl") or None
-        if results_url is not None and (
-            not isinstance(results_url, str)
-            or not results_url.startswith(("/results/", *COMPETITION_RESULTS_PREFIXES))
-        ):
-            raise ValueError(f"ARC Prize resultsUrl is invalid for {model_id}")
         signature = (group, model_name, score, results_url, raw["display"])
         previous = model_ids.get(model_id)
         if previous is not None:
@@ -399,10 +403,7 @@ def parse_arc_prize_leaderboard(
                 f"ARC Prize response contains conflicting duplicate modelId {model_id}"
             )
         model_ids[model_id] = signature
-        if not raw["display"] or (
-            results_url is not None
-            and results_url.startswith(COMPETITION_RESULTS_PREFIXES)
-        ):
+        if not raw["display"]:
             continue
         entries.append(
             ArcPrizeEntry(
