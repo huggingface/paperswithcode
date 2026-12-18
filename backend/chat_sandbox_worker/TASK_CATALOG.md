@@ -385,6 +385,7 @@ This compact index contains every current task and subtask. Treat names and slug
 - `time-series-anomaly-detection` — Time Series Anomaly Detection
 - `time-series-classification` — Time-series classification
 - `time-series-forecasting` — Time-series forecasting
+- `tokenization` — Tokenization
 - `tool-calling` — Tool Calling
 - `topic-modeling` — Topic Modeling
 - `traffic-forecasting` — Traffic Forecasting
