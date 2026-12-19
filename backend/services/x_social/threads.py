@@ -23,6 +23,7 @@ MAX_X_THREADS_PER_PAPER = 10
 SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result"
 OEMBED_URL = "https://publish.x.com/oembed"
 SNOWFLAKE_EPOCH_MS = 1288834974657
+FIRST_SNOWFLAKE_ID = 10**11
 
 _POST_URL = re.compile(
     r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/"
@@ -184,7 +185,9 @@ class _OembedText(HTMLParser):
             (self.link if self.link is not None else self.parts).append(data)
 
 
-def _snowflake_time(tweet_id: str) -> datetime:
+def _snowflake_time(tweet_id: str) -> datetime | None:
+    if int(tweet_id) < FIRST_SNOWFLAKE_ID:
+        return None
     milliseconds = (int(tweet_id) >> 22) + SNOWFLAKE_EPOCH_MS
     return datetime.fromtimestamp(milliseconds / 1000, UTC)
 

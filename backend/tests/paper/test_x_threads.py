@@ -204,6 +204,10 @@ def test_oembed_preview_reads_author_text_and_post_time():
     assert preview.like_count is None
 
 
+def test_oembed_preview_has_no_time_for_pre_snowflake_posts():
+    assert preview_from_oembed("20", OEMBED).posted_at is None
+
+
 def _response(status, body=None, content_type="application/json"):
     return SimpleNamespace(
         status_code=status,
