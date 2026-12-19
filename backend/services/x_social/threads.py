@@ -1,8 +1,10 @@
 """Parse X (formerly Twitter) post URLs and capture link previews.
 
 Previews come from X's public embed syndication endpoint, the same source the
-official embed widget uses, so no API credentials are needed. They are stored
-when a post is linked to a paper; paper pages never call X.
+official embed widget uses, so no API credentials are needed. When syndication
+refuses a request, X's oEmbed endpoint supplies the author and text; the post
+time comes from the post ID. They are stored when a post is linked to a paper;
+paper pages never call X.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ import html
 import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 import httpx
 
@@ -18,6 +21,9 @@ from backend.services.catalog_errors import CatalogValidationError
 
 MAX_X_THREADS_PER_PAPER = 10
 SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result"
+OEMBED_URL = "https://publish.x.com/oembed"
+SNOWFLAKE_EPOCH_MS = 1288834974657
+FIRST_SNOWFLAKE_ID = 10**11
 
 _POST_URL = re.compile(
     r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/"
@@ -150,24 +156,102 @@ def fetch_x_post_row(tweet_id: str) -> dict:
     return asdict(fetch_x_post_preview(tweet_id))
 
 
-def fetch_x_post_preview(tweet_id: str) -> XPostPreview:
-    """Fetch a public X post preview, raising a validation error if unavailable."""
+class _OembedText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts: list[str] = []
+        self.depth = 0
+        self.link: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "p" and self.depth == 0:
+            self.depth = 1
+        elif self.depth and tag == "br":
+            self.parts.append("\n")
+        elif self.depth and tag == "a":
+            self.link = []
+
+    def handle_endtag(self, tag):
+        if tag == "p" and self.depth:
+            self.depth = -1
+        elif tag == "a" and self.link is not None:
+            text = "".join(self.link)
+            if not text.startswith(("pic.twitter.com/", "pic.x.com/")):
+                self.parts.append(text)
+            self.link = None
+
+    def handle_data(self, data):
+        if self.depth == 1:
+            (self.link if self.link is not None else self.parts).append(data)
+
+
+def _snowflake_time(tweet_id: str) -> datetime | None:
+    if int(tweet_id) < FIRST_SNOWFLAKE_ID:
+        return None
+    milliseconds = (int(tweet_id) >> 22) + SNOWFLAKE_EPOCH_MS
+    return datetime.fromtimestamp(milliseconds / 1000, UTC)
+
+
+def preview_from_oembed(tweet_id: str, embed: dict) -> XPostPreview:
+    """Normalize an oEmbed payload, which has no avatar, media, or counts."""
+    handle = embed["author_url"].rstrip("/").rsplit("/", 1)[-1]
+    parser = _OembedText()
+    parser.feed(embed.get("html") or "")
+    return XPostPreview(
+        tweet_id=tweet_id,
+        url=f"https://x.com/{handle}/status/{tweet_id}",
+        author_name=embed.get("author_name") or handle,
+        author_handle=handle,
+        author_avatar_url=None,
+        text="".join(parser.parts).strip(),
+        posted_at=_snowflake_time(tweet_id),
+        like_count=None,
+        reply_count=None,
+        media_url=None,
+        media_type=None,
+        video_url=None,
+        fetched_at=datetime.now(UTC),
+    )
+
+
+def _get(url: str, params: dict, tweet_id: str) -> httpx.Response:
     try:
-        response = httpx.get(
-            SYNDICATION_URL,
-            params={"id": tweet_id, "lang": "en", "token": "a"},
-            timeout=10,
-        )
+        return httpx.get(url, params=params, timeout=10, follow_redirects=True)
     except httpx.HTTPError as error:
         raise CatalogValidationError(
             f"Could not reach X to preview post {tweet_id}: {error}"
         ) from error
-    if response.status_code == 404 or not response.headers.get(
-        "content-type", ""
-    ).startswith("application/json"):
+
+
+def _is_json(response: httpx.Response) -> bool:
+    return response.headers.get("content-type", "").startswith("application/json")
+
+
+def fetch_x_post_preview(tweet_id: str) -> XPostPreview:
+    """Fetch a public X post preview, raising a validation error if unavailable."""
+    response = _get(
+        SYNDICATION_URL, {"id": tweet_id, "lang": "en", "token": "a"}, tweet_id
+    )
+    if response.status_code == 200 and _is_json(response):
+        return preview_from_syndication(response.json())
+    if response.status_code == 404:
+        raise CatalogValidationError(f"X post {tweet_id} was not found")
+    return fetch_x_post_oembed(tweet_id)
+
+
+def fetch_x_post_oembed(tweet_id: str) -> XPostPreview:
+    """Fetch the oEmbed preview of a public X post."""
+    response = _get(
+        OEMBED_URL,
+        {"url": f"https://x.com/i/status/{tweet_id}", "omit_script": "1"},
+        tweet_id,
+    )
+    if response.status_code == 404 or (
+        response.status_code == 200 and not _is_json(response)
+    ):
         raise CatalogValidationError(f"X post {tweet_id} was not found")
     if response.status_code != 200:
         raise CatalogValidationError(
             f"X returned HTTP {response.status_code} for post {tweet_id}"
         )
-    return preview_from_syndication(response.json())
+    return preview_from_oembed(tweet_id, response.json())
