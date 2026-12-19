@@ -74,7 +74,9 @@ def test_launcher_history_counts_window_streak_and_lock_skips(tmp_path):
     assert history["update_github_stars"]["runs"] == 3
     assert history["update_github_stars"]["failures"] == 2
     assert history["update_github_stars"]["consecutive_failures"] == 2
+    assert history["update_github_stars"]["last_launched_at"] == "2026-10-17T12:00:00Z"
     assert history["preload_thumbnails"]["lock_skips"] == 1
+    assert history["preload_thumbnails"]["last_launched_at"] is None
     assert history["preload_thumbnails"]["runs"] == 0
 
 
@@ -101,6 +103,36 @@ def test_failure_streak_breaks_a_job_that_is_running_now():
     assert result["execution_health"]["status"] == "broken"
     assert "last 11 launcher exits failed" in result["execution_health"]["reason"]
     assert result["status"] == "broken"
+
+
+def test_throttle_wait_before_launch_does_not_count_as_runtime():
+    job = _job("update_github_stars")
+    active = {
+        **SYSTEMD_OK,
+        "service_active": True,
+        "last_started_at": (NOW - timedelta(minutes=63)).isoformat(),
+    }
+    history = {"runs": 3, "failures": 0, "consecutive_failures": 0, "lock_skips": 0}
+
+    waited = _evaluate(
+        job,
+        systemd_status=active,
+        launcher_history={
+            **history,
+            "last_launched_at": (NOW - timedelta(minutes=39)).isoformat(),
+        },
+    )
+    hung = _evaluate(
+        job,
+        systemd_status=active,
+        launcher_history={
+            **history,
+            "last_launched_at": (NOW - timedelta(minutes=125)).isoformat(),
+        },
+    )
+
+    assert waited["execution_health"]["status"] == "running"
+    assert hung["execution_health"]["status"] == "stuck"
 
 
 def test_failures_before_a_latest_success_still_show():

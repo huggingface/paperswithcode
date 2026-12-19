@@ -35,6 +35,7 @@ def _execution_health(
     systemd_status: Optional[Dict[str, Any]],
     schedule_enabled: bool | None,
     now: datetime,
+    launched_at: Optional[str] = None,
 ) -> ExecutionHealthResult:
     previous_expected, next_expected = job.schedule_slots(now) or (None, None)
     base = {
@@ -67,7 +68,9 @@ def _execution_health(
             "status": "broken",
             "reason": "systemd timer is disabled or inactive",
         }
-    active = _active_execution(job, base, evidence, running=running, now=now)
+    active = _active_execution(
+        job, base, evidence, running=running, now=now, launched_at=launched_at
+    )
     if active is not None:
         return active
     if evidence.get("service_result") not in {None, "", "success"} or evidence.get(
@@ -152,9 +155,18 @@ def _active_execution(
     *,
     running: bool,
     now: datetime,
+    launched_at: Optional[str] = None,
 ) -> Optional[ExecutionHealthResult]:
     if evidence.get("service_active") or running:
-        age = minutes_since(evidence.get("last_started_at"), now=now)
+        ages = [
+            age
+            for age in (
+                minutes_since(evidence.get("last_started_at"), now=now),
+                minutes_since(launched_at, now=now),
+            )
+            if age is not None
+        ]
+        age = min(ages) if ages else None
         if age is not None and age > job.expected_runtime_minutes:
             return {
                 **base,
