@@ -331,6 +331,7 @@ def evaluate_job_health(
         systemd_status=systemd_status,
         schedule_enabled=schedule_enabled,
         now=now,
+        launched_at=(launcher_history or {}).get("last_launched_at"),
     )
     if job.scheduler != "manual":
         execution_health = _launcher_history_health(

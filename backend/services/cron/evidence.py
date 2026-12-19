@@ -444,6 +444,9 @@ def fetch_launcher_history(
 ) -> Dict[str, Dict[str, Any]]:
     """Count recent launcher exits, failures, and lock skips per health job.
 
+    The latest launch is kept too: the launcher records it only after a
+    throttle slot is free, so it dates the run itself, not the wait.
+
     systemd keeps only the latest exit, so a job that fails every run but is
     running now, or a monitor that failed hundreds of times before its latest
     success, looks fine without this history.
@@ -464,6 +467,7 @@ def fetch_launcher_history(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if not isinstance(record, dict) or record.get("event") not in {
+                None,
                 "exit",
                 "lock_skipped",
             }:
@@ -486,8 +490,14 @@ def fetch_launcher_history(
                 "lock_skips": 0,
                 "consecutive_failures": 0,
                 "last_failure_at": None,
+                "last_launched_at": None,
             },
         )
+        if record.get("event") is None:
+            summary["last_launched_at"] = summary["last_launched_at"] or to_iso8601(
+                finished
+            )
+            continue
         if record["event"] == "lock_skipped":
             summary["lock_skips"] += 1
             continue
