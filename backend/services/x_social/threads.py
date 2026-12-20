@@ -2,7 +2,8 @@
 
 Previews come from X's public embed syndication endpoint, the same source the
 official embed widget uses, so no API credentials are needed. When syndication
-refuses a request, X's oEmbed endpoint supplies the author and text; the post
+refuses a request, the FxTwitter API supplies the same preview; when that is
+unavailable too, X's oEmbed endpoint supplies the author and text and the post
 time comes from the post ID. They are stored when a post is linked to a paper;
 paper pages never call X.
 """
@@ -22,6 +23,8 @@ from backend.services.catalog_errors import CatalogValidationError
 MAX_X_THREADS_PER_PAPER = 10
 SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result"
 OEMBED_URL = "https://publish.x.com/oembed"
+FXTWITTER_URL = "https://api.fxtwitter.com/status/{tweet_id}"
+FXTWITTER_HEADERS = {"User-Agent": "paperswithcode-x-previews/1.0"}
 SNOWFLAKE_EPOCH_MS = 1288834974657
 FIRST_SNOWFLAKE_ID = 10**11
 
@@ -192,6 +195,39 @@ def _snowflake_time(tweet_id: str) -> datetime | None:
     return datetime.fromtimestamp(milliseconds / 1000, UTC)
 
 
+def _fxtwitter_media(tweet: dict) -> tuple[str | None, str | None, str | None]:
+    for media in (tweet.get("media") or {}).get("all") or []:
+        if media.get("type") == "photo" and media.get("url"):
+            return media["url"].split("?")[0], "photo", None
+        if media.get("thumbnail_url"):
+            video = {"video_info": {"variants": media.get("variants") or []}}
+            return media["thumbnail_url"], "video", _video_url(video)
+    return None, None, None
+
+
+def preview_from_fxtwitter(payload: dict) -> XPostPreview:
+    """Normalize one FxTwitter `status` payload."""
+    tweet = payload["tweet"]
+    author = tweet["author"]
+    media_url, media_type, video_url = _fxtwitter_media(tweet)
+    timestamp = tweet.get("created_timestamp")
+    return XPostPreview(
+        tweet_id=tweet["id"],
+        url=f"https://x.com/{author['screen_name']}/status/{tweet['id']}",
+        author_name=author.get("name") or author["screen_name"],
+        author_handle=author["screen_name"],
+        author_avatar_url=author.get("avatar_url"),
+        text=html.unescape(tweet.get("text") or "").strip(),
+        posted_at=datetime.fromtimestamp(timestamp, UTC) if timestamp else None,
+        like_count=tweet.get("likes"),
+        reply_count=tweet.get("replies"),
+        media_url=media_url,
+        media_type=media_type,
+        video_url=video_url,
+        fetched_at=datetime.now(UTC),
+    )
+
+
 def preview_from_oembed(tweet_id: str, embed: dict) -> XPostPreview:
     """Normalize an oEmbed payload, which has no avatar, media, or counts."""
     handle = embed["author_url"].rstrip("/").rsplit("/", 1)[-1]
@@ -236,7 +272,26 @@ def fetch_x_post_preview(tweet_id: str) -> XPostPreview:
         return preview_from_syndication(response.json())
     if response.status_code == 404:
         raise CatalogValidationError(f"X post {tweet_id} was not found")
-    return fetch_x_post_oembed(tweet_id)
+    return fetch_x_post_fxtwitter(tweet_id) or fetch_x_post_oembed(tweet_id)
+
+
+def fetch_x_post_fxtwitter(tweet_id: str) -> XPostPreview | None:
+    """Fetch a full preview from FxTwitter, or None when it cannot serve one."""
+    try:
+        response = httpx.get(
+            FXTWITTER_URL.format(tweet_id=tweet_id),
+            headers=FXTWITTER_HEADERS,
+            timeout=10,
+            follow_redirects=True,
+        )
+    except httpx.HTTPError:
+        return None
+    if response.status_code != 200 or not _is_json(response):
+        return None
+    payload = response.json()
+    if payload.get("code") != 200 or not payload.get("tweet"):
+        return None
+    return preview_from_fxtwitter(payload)
 
 
 def fetch_x_post_oembed(tweet_id: str) -> XPostPreview:
