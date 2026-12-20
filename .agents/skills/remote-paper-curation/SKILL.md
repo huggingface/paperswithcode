@@ -227,12 +227,21 @@ board with `supports_harness = true`, the source's own agent harness, scaffold,
 reasoning effort, sampling settings, and tool or input setup (for example a
 text-only model reading extracted PDF text) are recorded in `harness` and
 `methodology`; they never make the result ineligible. Board descriptions that
-say a setting is "recorded per result" mean the same. When the comparison
-models in the source's own table already have rows on the board, as reported
-by their own releases, treat that as strong evidence the source's benchmark is
-the board's benchmark. Take the introduced model's score from the final
-evaluation table, not from a training curve, checkpoint average, or ablation
-of the same benchmark.
+say a setting is "recorded per result" mean the same.
+
+Check the comparison columns of the source's table against the board, since
+they are the best evidence of which set and scoring the source used. A
+comparator whose score in the source equals its existing row on the board (the
+same model and setting, from its own release) confirms the match. Comparators
+whose source scores clearly disagree with their rows on the board (for
+example 70.0, 65.3, and 64.9 in the source against 48.8, 25.1, and 39.8 on the
+board) are positive evidence of a different set or scoring: skip that board,
+and check sibling boards (public, private, third-party runs) the same way.
+A board whose description restricts it to one set or runner, such as a private
+held-out set only the maintainer evaluates or one third party's run, matches
+only a source that names that set or runner. Take the introduced model's score
+from the final evaluation table, not from a training curve, checkpoint average,
+or ablation of the same benchmark.
 
 For `add-evals`, follow the conservative rules in `add-evals/SKILL.md`, but
 write a JSON payload containing `evaluations` (each has this job's
