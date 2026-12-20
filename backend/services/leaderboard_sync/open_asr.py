@@ -21,7 +21,7 @@ MIN_EXPECTED_ENTRIES = 40
 MAX_EXPECTED_ENTRIES = 150
 
 MAIN_TABLE_API = "/_main_table_update"
-SHOWN_MODEL_GROUPS = ["Show proprietary (API) models", "Show ensemble models"]
+SHOWN_MODEL_GROUPS = ["Show proprietary (API) models", "Show (known) ensemble models"]
 LICENSE_COLUMN = "License"
 
 
