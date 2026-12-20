@@ -439,6 +439,13 @@ OPERATIONS_FRESHNESS_QUERIES: dict[str, str] = {
                       AND missing.generation_id = g.id
                      WHERE p.is_latest_version
                        AND missing.paper_id IS NULL
+                       AND p.created_at < COALESCE((
+                         SELECT max(run.started_at)
+                         FROM embedding_pipeline_runs AS run
+                         WHERE run.generation_id = g.id
+                           AND run.kind = 'import'
+                           AND run.status = 'complete'
+                       ), now())
                    ) AS missing_embeddings,
                    COALESCE((
                      SELECT (run.details ->> 'content_hash_mismatches')::bigint
