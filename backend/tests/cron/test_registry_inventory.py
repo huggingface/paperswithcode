@@ -227,3 +227,12 @@ def test_hot_job_has_dedicated_lock_and_operational_metrics():
     assert "p.date_published >= CURRENT_DATE - INTERVAL '365 days'" in (
         job.db_freshness_query
     )
+
+
+def test_hot_job_dates_null_scores_by_their_last_rescore():
+    query = " ".join(_job("update_hot_github_trending").db_freshness_query.split())
+    assert (
+        "AND ( p.trending_score_updated_at IS NULL "
+        "OR p.trending_score_updated_at < r.trending_score_updated_at )" in query
+    )
+    assert "p.trending_score IS NULL" not in query

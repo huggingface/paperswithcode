@@ -441,6 +441,9 @@ def calculate_paper_scores(session, paper_ids=None) -> dict:
         # otherwise stay frozen forever.
         clears.extend(get_aged_out_scored_paper_ids(session, cutoff))
     written, cleared = write_scores(session, updates, clears)
+    if paper_ids is not None:
+        changed = {update["id"] for update in updates} | set(clears)
+        stamp_unscored_papers(session, sorted(set(paper_ids) - changed))
     selected = len(population) if paper_ids is None else len(set(paper_ids))
     return {
         "population": len(population),
@@ -493,6 +496,25 @@ def write_scores(session, updates, clears):
         gc.collect()
 
     return written, cleared
+
+
+def stamp_unscored_papers(session, paper_ids):
+    """Record that a targeted rescore found no score for still-unscored papers.
+
+    Without the stamp, a paper that stays at zero looks like it was never
+    rescored, and the hot CRON probe cannot tell it from a missed paper.
+    """
+    for start in range(0, len(paper_ids), WRITE_CHUNK_SIZE):
+        session.execute(
+            text("""
+                UPDATE papers
+                SET trending_score_updated_at = NOW()
+                WHERE id = ANY(:ids)
+                  AND trending_score IS NULL
+            """),
+            {"ids": paper_ids[start : start + WRITE_CHUNK_SIZE]},
+        )
+        session.commit()
 
 
 def _load_pin_state() -> dict:

@@ -81,7 +81,7 @@ OPERATIONS_FRESHNESS_QUERIES: dict[str, str] = {
                   AND p.date_published >= CURRENT_DATE - INTERVAL '365 days'
                   AND r.trending_score > 0
                   AND (
-                    p.trending_score IS NULL
+                    p.trending_score_updated_at IS NULL
                     OR p.trending_score_updated_at < r.trending_score_updated_at
                   )
             )

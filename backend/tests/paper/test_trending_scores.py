@@ -355,6 +355,62 @@ def test_targeted_run_leaves_aged_out_scores_to_the_full_run(monkeypatch):
     aged_out.assert_not_called()
 
 
+def test_targeted_run_stamps_selected_papers_that_stay_unscored(monkeypatch):
+    cron = _load_module()
+    population = {
+        1: {
+            "github_raw": 10.0,
+            "existing": False,
+            "artifacts": [],
+            "x_raw": 0.0,
+            "stars": 0.0,
+            "hf_likes": 0.0,
+            "stored": (None, None, None),
+        },
+        2: {
+            "github_raw": 0.0,
+            "existing": False,
+            "artifacts": [],
+            "x_raw": 0.0,
+            "stars": 0.0,
+            "hf_likes": 0.0,
+            "stored": (None, None, None),
+        },
+    }
+    monkeypatch.setattr(cron, "load_population", lambda _session, _cutoff: population)
+    monkeypatch.setattr(
+        cron,
+        "write_scores",
+        lambda _session, updates, clears: (len(updates), len(clears)),
+    )
+    monkeypatch.setattr(
+        cron, "get_aged_out_scored_paper_ids", lambda _session, _cutoff: []
+    )
+    stamped = []
+    monkeypatch.setattr(
+        cron, "stamp_unscored_papers", lambda _session, ids: stamped.append(ids)
+    )
+
+    cron.calculate_paper_scores(Mock(), paper_ids=[1, 2, 9])
+    cron.calculate_paper_scores(Mock())
+
+    assert stamped == [[2, 9]]
+
+
+def test_stamp_unscored_papers_only_touches_null_scores():
+    cron = _load_module()
+    session = Mock()
+
+    cron.stamp_unscored_papers(session, [4, 5])
+
+    statement, params = session.execute.call_args.args
+    assert "SET trending_score_updated_at = NOW()" in str(statement)
+    assert "AND trending_score IS NULL" in str(statement)
+    assert "updated_at = NOW()," not in str(statement)
+    assert params == {"ids": [4, 5]}
+    session.commit.assert_called_once()
+
+
 def test_x_only_paper_stays_unscored_while_x_weight_is_zero():
     cron = _load_module()
     population = {
