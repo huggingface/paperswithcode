@@ -229,12 +229,10 @@ def test_hot_job_has_dedicated_lock_and_operational_metrics():
     )
 
 
-def test_hot_job_counts_null_composite_as_stale_only_with_star_gain():
+def test_hot_job_dates_null_scores_by_their_last_rescore():
     query = " ".join(_job("update_hot_github_trending").db_freshness_query.split())
-    assert "(p.trending_score IS NULL AND r.num_stars > base.num_stars)" in query
     assert (
-        "p.trending_score IS NOT NULL AND p.trending_score_updated_at "
-        "< r.trending_score_updated_at" in query
+        "AND ( p.trending_score_updated_at IS NULL "
+        "OR p.trending_score_updated_at < r.trending_score_updated_at )" in query
     )
-    assert "h.snapshot_at <= now() - INTERVAL '24 hours'" in query
-    assert "h.snapshot_at < now() - INTERVAL '30 minutes'" in query
+    assert "p.trending_score IS NULL" not in query
