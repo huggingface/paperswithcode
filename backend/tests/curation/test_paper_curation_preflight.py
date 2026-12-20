@@ -942,3 +942,43 @@ def test_external_preflight_adds_the_linked_report_pdf(monkeypatch, tmp_path):
         "url": "https://cdn.openai.com/papers/terra-appendix.pdf",
         "error": "HTTPError",
     } in result["errors"]
+
+
+def test_external_preflight_tries_later_report_links_and_keeps_images(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    context = _external_context(markdown_expected=True)
+    context["job"] = {"kind": "add-evals"}
+    context["paper"]["project_pages"] = [
+        {"url": f"https://example.org/p{index}", "is_official": True}
+        for index in range(25)
+    ]
+    pdf = _report_pdf()
+    page = (
+        RELEASE_PAGE.decode()
+        + "\n[Cover](https://openai.com/papers/cover.pdf)\n"
+        + "[Report](https://openai.com/papers/terra.pdf)\n"
+    ).encode()
+
+    def fetch(url: str, limit: int):
+        if url == "https://openai.com/papers/cover.pdf":
+            return b"%PDF-1.4 broken", url
+        if url == "https://openai.com/papers/terra.pdf":
+            assert limit == url_preflight.MAX_FRONT_MATTER_PDF_BYTES
+            return pdf, url
+        if url == "https://cdn.example/images/evals-table.original.png":
+            return b"\x89PNG\r\n\x1a\n", url
+        return _refused(url, limit)
+
+    result = url_preflight.extract_candidates(
+        context,
+        fetch=fetch,
+        fetch_external_markdown=lambda *_args, **_kwargs: (page, "bucket"),
+        source_cache_dir=tmp_path / "paper-sources",
+    )
+
+    documents = result["source_documents"]
+    assert documents[1]["url"] == "https://openai.com/papers/terra.pdf"
+    assert "local_path" in documents[1]
+    assert [item["kind"] for item in documents].count("results_image") == 1

@@ -42,6 +42,9 @@ RESULTS_IMAGE_HINT = re.compile(
 MAX_RESULTS_IMAGES = 8
 MARKDOWN_LINK_PATTERN = re.compile(r"(?<!!)\[[^\]]*\]\((?P<href>[^)\s]+)[^)]*\)")
 MAX_REPORT_PDFS = 2
+MAX_REPORT_PDF_LINKS = 6
+REPORT_PDF_TEXT_PAGES = 6
+MAX_SOURCE_DOCUMENTS = 20
 # Full-size results tables from release pages are often several megabytes.
 MAX_IMAGE_BYTES = 20_000_000
 
@@ -327,7 +330,7 @@ def report_pdf_links(markdown: str, base_url: str) -> list[str]:
             and url not in links
         ):
             links.append(url)
-    return links[:MAX_REPORT_PDFS]
+    return links[:MAX_REPORT_PDF_LINKS]
 
 
 def fetch_results_images(
@@ -548,10 +551,15 @@ def extract_candidates(
     report_pdfs: list[dict] = []
     if external_markdown_text and paper.get("source_url"):
         for url in report_pdf_links(external_markdown_text, paper["source_url"]):
+            if len(report_pdfs) == MAX_REPORT_PDFS:
+                break
             try:
-                pdf, final_url = fetch(url, MAX_PDF_BYTES)
+                pdf, final_url = fetch(url, MAX_FRONT_MATTER_PDF_BYTES)
                 reader = PdfReader(io.BytesIO(pdf), strict=False)
-                text = "\n".join(page.extract_text() or "" for page in reader.pages[:2])
+                text = "\n".join(
+                    page.extract_text() or ""
+                    for page in reader.pages[:REPORT_PDF_TEXT_PAGES]
+                )
                 validate_paper_text(text.encode())
             except Exception as exc:
                 errors.append(
@@ -735,10 +743,18 @@ def extract_candidates(
         elif source.get("source") == "paper_pdf":
             document("paper_pdf", source.get("url"))
 
+    report_position = 1
     for entry in report_pdfs:
-        if entry["url"] not in seen_documents:
+        existing = next(
+            (item for item in source_documents if item["url"] == entry["url"]), None
+        )
+        if existing is None:
             seen_documents.add(entry["url"])
-            source_documents.append(entry)
+            source_documents.insert(report_position, entry)
+            report_position += 1
+        elif "local_path" in entry and "local_path" not in existing:
+            existing["local_path"] = entry["local_path"]
+            existing["sha256"] = entry["sha256"]
 
     if front_matter is not None:
         source_documents.append(front_matter)
@@ -809,7 +825,10 @@ def extract_candidates(
         "awaiting_markdown": markdown_attempted and not paper_text_available,
         "candidates": list(candidates.values())[:50],
         "sources": sources[:20],
-        "source_documents": source_documents[:20],
+        "source_documents": [
+            item for item in source_documents if item["kind"] != "results_image"
+        ][:MAX_SOURCE_DOCUMENTS]
+        + [item for item in source_documents if item["kind"] == "results_image"],
         "errors": errors[:20],
     }
 
