@@ -40,7 +40,11 @@ card, or report with no arXiv text, so its manifest usually has no
 `paper_markdown` or `paper_pdf`. Then the `paper_source` document is the paper:
 read it in full, together with the `model_card`, `github_readme`, and
 `project_page` documents, and curate from them exactly as you would from paper
-text. The missing Markdown or PDF is not missing evidence. For `enrich-paper`:
+text. The missing Markdown or PDF is not missing evidence. When the release
+page links its own technical report, the manifest carries that PDF as a
+`paper_pdf` entry with a `local_path`: read it too, since it usually holds the
+evaluation protocol and results the page summarizes, and cite its `url` as
+paper evidence. For `enrich-paper`:
 
 - Tag the tasks and methods the release page states. Examples: a speech-only
   conversation model is speech-to-speech or spoken dialogue, and an action
@@ -210,6 +214,25 @@ or instruction-level accuracy for prompt-level accuracy because it is higher.
 Skip an unverified protocol match and scores known to include invalid trials;
 report the source evidence instead. A familiar baseline used as an experimental
 probe is not a model introduced by the paper.
+
+An unverified protocol match is one the source contradicts, not one it fails
+to restate. A result matches a configured board when the source names that benchmark (and
+version, when the board has one) and reports the board's metric on the
+board's scale. Release tables rarely restate a benchmark's split, task count,
+or aggregation; that silence is not a mismatch. Skip only on positive
+evidence of a different protocol: a named subset, split, or variant (such as
+`HLE-Diamond`, `text-only subset`, an audited or corrected re-release), a
+different metric or k, or a score that contradicts the board's scale. On a
+board with `supports_harness = true`, the source's own agent harness, scaffold,
+reasoning effort, sampling settings, and tool or input setup (for example a
+text-only model reading extracted PDF text) are recorded in `harness` and
+`methodology`; they never make the result ineligible. Board descriptions that
+say a setting is "recorded per result" mean the same. When the comparison
+models in the source's own table already have rows on the board, as reported
+by their own releases, treat that as strong evidence the source's benchmark is
+the board's benchmark. Take the introduced model's score from the final
+evaluation table, not from a training curve, checkpoint average, or ablation
+of the same benchmark.
 
 For `add-evals`, follow the conservative rules in `add-evals/SKILL.md`, but
 write a JSON payload containing `evaluations` (each has this job's

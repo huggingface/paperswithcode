@@ -866,3 +866,151 @@ def test_fetch_allows_large_images_but_keeps_html_on_the_text_budget(monkeypatch
     )
     with pytest.raises(ValueError, match="exceeds"):
         url_preflight._fetch("https://cdn.example/t.png", url_preflight.MAX_IMAGE_BYTES)
+
+
+def _report_pdf() -> bytes:
+    stream = b"BT /F1 8 Tf 20 720 Td (%s) Tj ET" % (
+        b"Technical report evaluation protocol and results. " * 20
+    )
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    body = b"%PDF-1.4\n"
+    offsets = []
+    for number, content in enumerate(objects, start=1):
+        offsets.append(len(body))
+        body += b"%d 0 obj\n%s\nendobj\n" % (number, content)
+    xref = len(body)
+    body += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    body += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    body += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return body
+
+
+REPORT_PAGE = (
+    PAPER_TEXT.decode()
+    + "\nRead the [technical report (PDF)](https://openai.com/papers/terra.pdf).\n"
+    + "- [Report again](https://openai.com/papers/terra.pdf)\n"
+    + "- [Appendix](https://cdn.openai.com/papers/terra-appendix.pdf)\n"
+    + "- [Cited work](https://arxiv.org/pdf/2401.00001.pdf)\n"
+    + "![figure](https://openai.com/papers/figure.pdf)\n"
+).encode()
+
+
+def test_report_pdf_links_keep_first_party_pdfs():
+    assert url_preflight.report_pdf_links(
+        REPORT_PAGE.decode(), "https://openai.com/index/introducing-gpt-6-1-terra"
+    ) == [
+        "https://openai.com/papers/terra.pdf",
+        "https://cdn.openai.com/papers/terra-appendix.pdf",
+    ]
+
+
+def test_external_preflight_adds_the_linked_report_pdf(monkeypatch, tmp_path):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    pdf = _report_pdf()
+
+    def fetch(url: str, _limit: int):
+        if url == "https://openai.com/papers/terra.pdf":
+            return pdf, url
+        return _refused(url, _limit)
+
+    result = url_preflight.extract_candidates(
+        _external_context(markdown_expected=True),
+        fetch=fetch,
+        fetch_external_markdown=lambda *_args, **_kwargs: (REPORT_PAGE, "bucket"),
+        source_cache_dir=tmp_path / "paper-sources",
+    )
+
+    reports = [
+        item for item in result["source_documents"] if item["kind"] == "paper_pdf"
+    ]
+    assert [item["url"] for item in reports] == ["https://openai.com/papers/terra.pdf"]
+    assert Path(reports[0]["local_path"]).read_bytes() == pdf
+    assert reports[0]["sha256"] == hashlib.sha256(pdf).hexdigest()
+    assert result["complete"] is True
+    assert {
+        "source": "report_pdf",
+        "url": "https://cdn.openai.com/papers/terra-appendix.pdf",
+        "error": "HTTPError",
+    } in result["errors"]
+
+
+def test_external_preflight_tries_later_report_links_and_keeps_images(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    context = _external_context(markdown_expected=True)
+    context["job"] = {"kind": "add-evals"}
+    context["paper"]["project_pages"] = [
+        {"url": f"https://example.org/p{index}", "is_official": True}
+        for index in range(25)
+    ]
+    pdf = _report_pdf()
+    page = (
+        RELEASE_PAGE.decode()
+        + "\n[Cover](https://openai.com/papers/cover.pdf)\n"
+        + "[Report](https://openai.com/papers/terra.pdf)\n"
+    ).encode()
+
+    def fetch(url: str, limit: int):
+        if url == "https://openai.com/papers/cover.pdf":
+            return b"%PDF-1.4 broken", url
+        if url == "https://openai.com/papers/terra.pdf":
+            assert limit == url_preflight.MAX_FRONT_MATTER_PDF_BYTES
+            return pdf, url
+        if url == "https://cdn.example/images/evals-table.original.png":
+            return b"\x89PNG\r\n\x1a\n", url
+        return _refused(url, limit)
+
+    result = url_preflight.extract_candidates(
+        context,
+        fetch=fetch,
+        fetch_external_markdown=lambda *_args, **_kwargs: (page, "bucket"),
+        source_cache_dir=tmp_path / "paper-sources",
+    )
+
+    documents = result["source_documents"]
+    assert documents[1]["url"] == "https://openai.com/papers/terra.pdf"
+    assert "local_path" in documents[1]
+    assert [item["kind"] for item in documents].count("results_image") == 1
+
+
+def test_external_preflight_moves_an_existing_report_entry_forward(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    context = _external_context(markdown_expected=True)
+    context["paper"]["project_pages"] = [
+        {"url": f"https://example.org/p{index}", "is_official": True}
+        for index in range(25)
+    ] + [{"url": "https://openai.com/papers/terra.pdf", "is_official": True}]
+    pdf = _report_pdf()
+
+    def fetch(url: str, limit: int):
+        if url == "https://openai.com/papers/terra.pdf":
+            return pdf, url
+        return _refused(url, limit)
+
+    result = url_preflight.extract_candidates(
+        context,
+        fetch=fetch,
+        fetch_external_markdown=lambda *_args, **_kwargs: (REPORT_PAGE, "bucket"),
+        source_cache_dir=tmp_path / "paper-sources",
+    )
+
+    documents = result["source_documents"]
+    assert [item["url"] for item in documents].count(
+        "https://openai.com/papers/terra.pdf"
+    ) == 1
+    assert documents[1]["url"] == "https://openai.com/papers/terra.pdf"
+    assert documents[1]["kind"] == "paper_pdf"
+    assert Path(documents[1]["local_path"]).read_bytes() == pdf

@@ -40,6 +40,11 @@ RESULTS_IMAGE_HINT = re.compile(
     re.IGNORECASE,
 )
 MAX_RESULTS_IMAGES = 8
+MARKDOWN_LINK_PATTERN = re.compile(r"(?<!!)\[[^\]]*\]\((?P<href>[^)\s]+)[^)]*\)")
+MAX_REPORT_PDFS = 2
+MAX_REPORT_PDF_LINKS = 6
+REPORT_PDF_TEXT_PAGES = 6
+MAX_SOURCE_DOCUMENTS = 20
 # Full-size results tables from release pages are often several megabytes.
 MAX_IMAGE_BYTES = 20_000_000
 
@@ -304,6 +309,30 @@ def results_image_links(markdown: str, base_url: str) -> list[tuple[str, list[st
     return list(images.values())[:MAX_RESULTS_IMAGES]
 
 
+def _same_site(url: str, base_url: str) -> bool:
+    host = (urllib.parse.urlsplit(url).hostname or "").removeprefix("www.")
+    base = (urllib.parse.urlsplit(base_url).hostname or "").removeprefix("www.")
+    return bool(host and base) and (
+        host == base or host.endswith(f".{base}") or base.endswith(f".{host}")
+    )
+
+
+def report_pdf_links(markdown: str, base_url: str) -> list[str]:
+    """Return first-party PDF links on a release page, such as its technical report."""
+    links: list[str] = []
+    for match in MARKDOWN_LINK_PATTERN.finditer(markdown):
+        url = urllib.parse.urljoin(base_url, match.group("href"))
+        path = urllib.parse.urlsplit(url).path
+        if (
+            url.startswith(("http://", "https://"))
+            and path.lower().endswith(".pdf")
+            and _same_site(url, base_url)
+            and url not in links
+        ):
+            links.append(url)
+    return links[:MAX_REPORT_PDF_LINKS]
+
+
 def fetch_results_images(
     markdown: str, base_url: str, cache_dir: Path, *, fetch=_fetch
 ) -> tuple[list[dict], list[dict]]:
@@ -492,6 +521,7 @@ def extract_candidates(
                 errors.append({"source": "ocr_markdown", "error": type(exc).__name__})
             check_liveness()
     external_markdown_available = False
+    external_markdown_text = ""
     if paper.get("source") == "external" and not arxiv_id and paper.get("id"):
         # First-party release sites often refuse the runner, so the backend's
         # prepared copy of the page is the readable source.
@@ -512,11 +542,40 @@ def extract_candidates(
                 for raw in _matches(markdown.decode("utf-8", "replace")):
                     add(raw, "external_markdown")
                 external_markdown_available = True
+                external_markdown_text = markdown.decode("utf-8", "replace")
             except Exception as exc:
                 errors.append(
                     {"source": "external_markdown", "error": type(exc).__name__}
                 )
             check_liveness()
+    report_pdfs: list[dict] = []
+    if external_markdown_text and paper.get("source_url"):
+        for url in report_pdf_links(external_markdown_text, paper["source_url"]):
+            if len(report_pdfs) == MAX_REPORT_PDFS:
+                break
+            try:
+                pdf, final_url = fetch(url, MAX_FRONT_MATTER_PDF_BYTES)
+                reader = PdfReader(io.BytesIO(pdf), strict=False)
+                text = "\n".join(
+                    page.extract_text() or ""
+                    for page in reader.pages[:REPORT_PDF_TEXT_PAGES]
+                )
+                validate_paper_text(text.encode())
+            except Exception as exc:
+                errors.append(
+                    {"source": "report_pdf", "url": url, "error": type(exc).__name__}
+                )
+                continue
+            fetched("report_pdf", url, pdf, final_url)
+            document_entry = {"kind": "paper_pdf", "url": url}
+            if source_cache_dir is not None:
+                source_cache_dir.mkdir(parents=True, exist_ok=True)
+                sha256 = hashlib.sha256(pdf).hexdigest()
+                cached = source_cache_dir / f"{sha256}.pdf"
+                cached.write_bytes(pdf)
+                document_entry["local_path"] = str(cached.resolve())
+                document_entry["sha256"] = sha256
+            report_pdfs.append(document_entry)
     paper_pdf_available = False
     if arxiv_id and not hf_markdown_available and not ocr_markdown_available:
         try:
@@ -684,6 +743,20 @@ def extract_candidates(
         elif source.get("source") == "paper_pdf":
             document("paper_pdf", source.get("url"))
 
+    report_position = 1
+    for entry in report_pdfs:
+        existing = next(
+            (item for item in source_documents if item["url"] == entry["url"]), None
+        )
+        if existing is not None:
+            if existing["kind"] == "paper_source":
+                continue
+            source_documents.remove(existing)
+            entry = {**existing, **entry}
+        seen_documents.add(entry["url"])
+        source_documents.insert(report_position, entry)
+        report_position += 1
+
     if front_matter is not None:
         source_documents.append(front_matter)
 
@@ -731,6 +804,8 @@ def extract_candidates(
         if source == "results_image":
             # The page Markdown still names the image; the agent can fetch it.
             return True
+        if source == "report_pdf":
+            return True
         if source == "project_page_html" and (
             error.get("http_status") in {404, 410}
             # A page over the byte budget (e.g. 23.6 MB of inlined images) is
@@ -751,7 +826,10 @@ def extract_candidates(
         "awaiting_markdown": markdown_attempted and not paper_text_available,
         "candidates": list(candidates.values())[:50],
         "sources": sources[:20],
-        "source_documents": source_documents[:20],
+        "source_documents": [
+            item for item in source_documents if item["kind"] != "results_image"
+        ][:MAX_SOURCE_DOCUMENTS]
+        + [item for item in source_documents if item["kind"] == "results_image"],
         "errors": errors[:20],
     }
 
