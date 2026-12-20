@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 from backend.services.cron.evidence import LAUNCHER_HISTORY_HOURS
 from backend.services.cron.output_policies import (
@@ -35,7 +35,7 @@ def _execution_health(
     systemd_status: Optional[Dict[str, Any]],
     schedule_enabled: bool | None,
     now: datetime,
-    launched_at: Optional[str] = None,
+    open_launches: Sequence[str] = (),
 ) -> ExecutionHealthResult:
     previous_expected, next_expected = job.schedule_slots(now) or (None, None)
     base = {
@@ -69,7 +69,7 @@ def _execution_health(
             "reason": "systemd timer is disabled or inactive",
         }
     active = _active_execution(
-        job, base, evidence, running=running, now=now, launched_at=launched_at
+        job, base, evidence, running=running, now=now, open_launches=open_launches
     )
     if active is not None:
         return active
@@ -148,6 +148,18 @@ def _disabled_execution(
     }
 
 
+def _active_run_started_at(
+    service_started_at: Optional[str], open_launches: Sequence[str]
+) -> Optional[datetime | str]:
+    service_start = parse_timestamp(service_started_at)
+    launches = sorted(
+        launch
+        for launch in map(parse_timestamp, open_launches)
+        if launch is not None and (service_start is None or launch >= service_start)
+    )
+    return launches[0] if launches else service_started_at
+
+
 def _active_execution(
     job: CronJobDefinition,
     base: Dict[str, Any],
@@ -155,18 +167,13 @@ def _active_execution(
     *,
     running: bool,
     now: datetime,
-    launched_at: Optional[str] = None,
+    open_launches: Sequence[str] = (),
 ) -> Optional[ExecutionHealthResult]:
     if evidence.get("service_active") or running:
-        ages = [
-            age
-            for age in (
-                minutes_since(evidence.get("last_started_at"), now=now),
-                minutes_since(launched_at, now=now),
-            )
-            if age is not None
-        ]
-        age = min(ages) if ages else None
+        age = minutes_since(
+            _active_run_started_at(evidence.get("last_started_at"), open_launches),
+            now=now,
+        )
         if age is not None and age > job.expected_runtime_minutes:
             return {
                 **base,
