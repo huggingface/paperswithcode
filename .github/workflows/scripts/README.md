@@ -704,7 +704,8 @@ production environment supplies the endpoint URL and `PWC_HF_TOKEN`.
 A job that sets `failure_alert_after` in `backend/services/cron/registry.py`
 shows a failure alert on the admin CRON dashboard, and is listed under its
 critical issues, once that many consecutive launcher exits failed.
-`refresh_paper_embeddings` opts in after 3 failures. The threshold counts exits
+`refresh_paper_embeddings` and every leaderboard sync opt in after 3 failures.
+The threshold counts exits
 from the last 24 hours, so only jobs that run at least that often can opt in.
 Nothing is pushed to Slack or email; `pwc-cron-health` audits report open
 alerts first.
