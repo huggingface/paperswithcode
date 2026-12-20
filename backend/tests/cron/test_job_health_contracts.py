@@ -555,14 +555,14 @@ def test_embedding_no_work_is_broken_when_eligible_rows_are_missing():
     assert "8 eligible embeddings" in evaluated["output_health"]["reason"]
 
 
-def test_embedding_missing_count_skips_papers_created_after_the_last_run_started():
+def test_embedding_missing_count_comes_from_the_latest_completed_run():
     query = _job("refresh_paper_embeddings").db_freshness_query
     missing = query.split("AS recent_writes,")[1].split("AS missing_embeddings")[0]
 
-    assert "p.created_at < COALESCE((" in missing
-    assert "SELECT max(run.started_at)" in missing
-    assert "run.status = 'complete'" in missing
-    assert "), now())" in missing
+    assert "details ->> 'missing_remaining'" in missing
+    assert "FROM latest_run" in missing
+    assert "FROM papers" not in query
+    assert "run.status = 'complete'" in query.split("latest_run AS")[1]
 
 
 def test_embedding_no_work_is_broken_when_content_hashes_are_stale():
