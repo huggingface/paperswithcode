@@ -444,6 +444,10 @@ def fetch_launcher_history(
 ) -> Dict[str, Dict[str, Any]]:
     """Count recent launcher exits, failures, and lock skips per health job.
 
+    Launches without a matching exit or lock skip are kept as open launches:
+    the launcher records a launch only after a throttle slot is free, so an
+    open launch dates a run that is still going, not its wait.
+
     systemd keeps only the latest exit, so a job that fails every run but is
     running now, or a monitor that failed hundreds of times before its latest
     success, looks fine without this history.
@@ -464,6 +468,7 @@ def fetch_launcher_history(
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if not isinstance(record, dict) or record.get("event") not in {
+                None,
                 "exit",
                 "lock_skipped",
             }:
@@ -475,6 +480,7 @@ def fetch_launcher_history(
     records.sort(key=lambda item: item[:2], reverse=True)
     history: Dict[str, Dict[str, Any]] = {}
     streak_closed: set[str] = set()
+    ended: Dict[str, set[str]] = {}
     for finished, _, record in records:
         job_id = str(record.get("job") or record.get("health_job") or "")
         summary = history.setdefault(
@@ -486,8 +492,14 @@ def fetch_launcher_history(
                 "lock_skips": 0,
                 "consecutive_failures": 0,
                 "last_failure_at": None,
+                "open_launches": [],
             },
         )
+        if record.get("event") is None:
+            if record.get("at") not in ended.get(job_id, set()):
+                summary["open_launches"].insert(0, to_iso8601(finished))
+            continue
+        ended.setdefault(job_id, set()).add(str(record.get("started_at")))
         if record["event"] == "lock_skipped":
             summary["lock_skips"] += 1
             continue

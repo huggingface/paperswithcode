@@ -150,6 +150,42 @@ def test_multi_unit_adapter_preserves_the_oldest_queued_lane_trigger():
     assert status["queued_since_at"] == "2026-08-14T08:30:00Z"
 
 
+def test_multi_unit_adapter_dates_activity_from_the_oldest_active_lane():
+    job = _job("preload_thumbnails")
+    common = {
+        "available": True,
+        "enabled": True,
+        "timer_active": True,
+        "service_result": "success",
+        "exec_main_status": 0,
+        "service_start_queued": False,
+        "next_trigger_at": None,
+        "last_trigger_at": None,
+        "boot_started_at": "2026-08-14T08:00:00Z",
+    }
+    starts = ["2026-08-14T09:00:00Z", "2026-08-14T07:00:00Z", "2026-08-14T11:00:00Z"]
+    statuses = [
+        {
+            **common,
+            "timer": timer,
+            "service": service,
+            "service_active": index < 2,
+            "last_started_at": starts[index] if index < 3 else "2026-08-14T06:00:00Z",
+            "last_completed_at": "2026-08-14T06:01:00Z",
+        }
+        for index, (timer, service) in enumerate(job.systemd_unit_pairs)
+    ]
+
+    with patch(
+        "backend.services.cron.scheduler_evidence._read_systemd_pair",
+        side_effect=statuses,
+    ):
+        status = fetch_systemd_status(job)
+
+    assert status["last_started_at"] == "2026-08-14T11:00:00Z"
+    assert status["active_started_at"] == "2026-08-14T07:00:00Z"
+
+
 def test_systemd_adapter_attaches_persistent_execution_when_boot_lost_timestamps():
     job = _job("mirror_thumbnails_to_disk")
     pair = {
