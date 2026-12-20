@@ -425,30 +425,26 @@ OPERATIONS_FRESHNESS_QUERIES: dict[str, str] = {
                 SELECT id
                 FROM paper_embedding_generations
                 WHERE status = 'active'
+            ),
+            latest_run AS (
+                SELECT run.details
+                FROM embedding_pipeline_runs AS run
+                JOIN active_generation AS g ON g.id = run.generation_id
+                WHERE run.kind = 'import'
+                  AND run.status = 'complete'
+                ORDER BY run.completed_at DESC NULLS LAST
+                LIMIT 1
             )
             SELECT max(e.created_at) AS last_write,
                    count(*) FILTER (
                      WHERE e.created_at > now() - interval '6 hours'
                    ) AS recent_writes,
-                   (
-                     SELECT count(*)
-                     FROM papers p
-                     CROSS JOIN active_generation g
-                     LEFT JOIN paper_embeddings missing
-                       ON missing.paper_id = p.id
-                      AND missing.generation_id = g.id
-                     WHERE p.is_latest_version
-                       AND missing.paper_id IS NULL
-                   ) AS missing_embeddings,
                    COALESCE((
-                     SELECT (run.details ->> 'content_hash_mismatches')::bigint
-                     FROM embedding_pipeline_runs AS run
-                     CROSS JOIN active_generation AS latest_generation
-                     WHERE run.generation_id = latest_generation.id
-                       AND run.kind = 'import'
-                       AND run.status = 'complete'
-                     ORDER BY run.completed_at DESC NULLS LAST
-                     LIMIT 1
+                     SELECT (details ->> 'missing_remaining')::bigint FROM latest_run
+                   ), 0) AS missing_embeddings,
+                   COALESCE((
+                     SELECT (details ->> 'content_hash_mismatches')::bigint
+                     FROM latest_run
                    ), 0) AS content_hash_mismatches
             FROM paper_embeddings e
             JOIN active_generation g ON g.id = e.generation_id
