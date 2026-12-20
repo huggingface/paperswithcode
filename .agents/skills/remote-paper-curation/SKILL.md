@@ -230,13 +230,18 @@ text-only model reading extracted PDF text) are recorded in `harness` and
 say a setting is "recorded per result" mean the same.
 
 Check the comparison columns of the source's table against the board, since
-they are the best evidence of which set and scoring the source used. A
-comparator whose score in the source equals its existing row on the board (the
-same model and setting, from its own release) confirms the match. Comparators
-whose source scores clearly disagree with their rows on the board (for
-example 70.0, 65.3, and 64.9 in the source against 48.8, 25.1, and 39.8 on the
-board) are positive evidence of a different set or scoring: skip that board,
-and check sibling boards (public, private, third-party runs) the same way.
+they are the best evidence of which set and scoring the source used. Compare
+only like with like: a comparator's board row counts when it is the same model
+and setting (mode, effort, and, on harness boards, harness) as the source
+column. Comparators the source says it re-ran in its own harness or setup count
+only through clear, consistent gaps on all of them, not one-off differences.
+Equal scores on comparable rows confirm the board. Clear, consistent gaps on
+several comparable rows with no equal score (for example 70.0, 65.3, and 64.9
+in the source against 48.8, 25.1, and 39.8 on the board) show a different set
+or scoring: skip that board, and check sibling boards (public, private,
+third-party runs) the same way. When comparable rows both match and clearly
+disagree, skip the board and report the conflict. No comparable rows is no
+evidence either way.
 A board whose description restricts it to one set or runner, such as a private
 held-out set only the maintainer evaluates or one third party's run, matches
 only a source that names that set or runner. Take the introduced model's score
