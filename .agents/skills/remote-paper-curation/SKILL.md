@@ -235,10 +235,10 @@ only like with like: a comparator's board row counts when it is the same model
 and setting (mode, effort, and, on harness boards, harness) as the source
 column. Comparators the source says it re-ran in its own harness or setup count
 only through clear, consistent gaps on all of them, not one-off differences.
-Equal scores on comparable rows confirm the board. Clear, consistent gaps on
-several comparable rows with no equal score (for example 70.0, 65.3, and 64.9
-in the source against 48.8, 25.1, and 39.8 on the board) show a different set
-or scoring: skip that board, and check sibling boards (public, private,
+Equal scores on comparable rows confirm the board. A clear gap on any
+comparable row with no equal score, or clear, consistent gaps across re-run
+comparators (for example 70.0, 65.3, and 64.9 in the source against 48.8,
+25.1, and 39.8 on the board), shows a different set or scoring: skip that board, and check sibling boards (public, private,
 third-party runs) the same way. When comparable rows both match and clearly
 disagree, skip the board and report the conflict. No comparable rows is no
 evidence either way.
