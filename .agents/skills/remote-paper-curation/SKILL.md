@@ -230,18 +230,22 @@ text-only model reading extracted PDF text) are recorded in `harness` and
 say a setting is "recorded per result" mean the same.
 
 Check the comparison columns of the source's table against the board, since
-they are the best evidence of which set and scoring the source used. Compare
-only like with like: a comparator's board row counts when it is the same model
-and setting (mode, effort, and, on harness boards, harness) as the source
-column. Comparators the source says it re-ran in its own harness or setup count
-only through clear, consistent gaps on all of them, not one-off differences.
-Equal scores on comparable rows confirm the board. A clear gap on any
-comparable row with no equal score, or clear, consistent gaps across re-run
-comparators (for example 70.0, 65.3, and 64.9 in the source against 48.8,
-25.1, and 39.8 on the board), shows a different set or scoring: skip that board, and check sibling boards (public, private,
-third-party runs) the same way. When comparable rows both match and clearly
-disagree, skip the board and report the conflict. No comparable rows is no
-evidence either way.
+they are the best evidence of which set and scoring the source used. A
+comparator column is comparable when its board row is the same model and
+setting (mode, effort, and, on harness boards, harness). Sort comparable
+columns into two kinds: copied (the source quotes the model's own release, or
+says nothing about re-running it) and re-run (the source says it evaluated the
+model itself). A re-run comparator needs only the same model and mode, since
+its harness and effort are the source's own.
+- Equal scores on comparable rows confirm the board.
+- A clear gap on one copied comparator, or clear gaps in the same direction on
+  every re-run comparator (for example 70.0, 65.3, and 64.9 in the source
+  against 48.8, 25.1, and 39.8 on the board), show a different set or scoring
+  when no comparable row matches: skip that board, and check sibling boards
+  (public, private, third-party runs) the same way. Isolated gaps among re-run
+  comparators are expected and prove nothing.
+- When comparable rows both match and clearly disagree, skip the board and
+  report the conflict. No comparable rows is no evidence either way.
 A board whose description restricts it to one set or runner, such as a private
 held-out set only the maintainer evaluates or one third party's run, matches
 only a source that names that set or runner. Take the introduced model's score
