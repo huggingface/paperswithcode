@@ -139,6 +139,11 @@ def fetch_systemd_status(
             key=lambda value: parse_timestamp(value)
             or datetime.max.replace(tzinfo=timezone.utc),
         )
+    active_starts = [
+        status["last_started_at"]
+        for status in statuses
+        if status["service_active"] and parse_timestamp(status.get("last_started_at"))
+    ]
     merged = dict(latest)
     merged.update(
         enabled=all(status["enabled"] for status in statuses),
@@ -151,6 +156,7 @@ def fetch_systemd_status(
         last_started_at=max(statuses, key=timestamp_key("last_started_at")).get(
             "last_started_at"
         ),
+        active_started_at=min(active_starts, key=parse_timestamp, default=None),
         next_trigger_at=min(
             (
                 status["next_trigger_at"]

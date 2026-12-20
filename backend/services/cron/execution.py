@@ -171,7 +171,10 @@ def _active_execution(
 ) -> Optional[ExecutionHealthResult]:
     if evidence.get("service_active") or running:
         age = minutes_since(
-            _active_run_started_at(evidence.get("last_started_at"), open_launches),
+            _active_run_started_at(
+                evidence.get("active_started_at") or evidence.get("last_started_at"),
+                open_launches,
+            ),
             now=now,
         )
         if age is not None and age > job.expected_runtime_minutes:

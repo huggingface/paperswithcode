@@ -111,12 +111,20 @@ def test_failure_streak_breaks_a_job_that_is_running_now():
     assert result["status"] == "broken"
 
 
-def _active_health(started_minutes_ago: int, *open_launch_minutes_ago: int) -> str:
+def _active_health(
+    started_minutes_ago: int,
+    *open_launch_minutes_ago: int,
+    active_started_minutes_ago: int | None = None,
+) -> str:
     active = {
         **SYSTEMD_OK,
         "service_active": True,
         "last_started_at": (NOW - timedelta(minutes=started_minutes_ago)).isoformat(),
     }
+    if active_started_minutes_ago is not None:
+        active["active_started_at"] = (
+            NOW - timedelta(minutes=active_started_minutes_ago)
+        ).isoformat()
     history = {
         "runs": 3,
         "failures": 0,
@@ -140,6 +148,10 @@ def test_throttle_wait_before_launch_does_not_count_as_runtime():
 
 def test_a_later_open_launch_does_not_hide_a_hung_run():
     assert _active_health(130, 125, 10) == "stuck"
+
+
+def test_a_later_lane_start_does_not_hide_an_earlier_lanes_hung_launch():
+    assert _active_health(10, 125, 8, active_started_minutes_ago=130) == "stuck"
 
 
 def test_open_launches_before_the_service_started_are_ignored():
