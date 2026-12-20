@@ -982,3 +982,35 @@ def test_external_preflight_tries_later_report_links_and_keeps_images(
     assert documents[1]["url"] == "https://openai.com/papers/terra.pdf"
     assert "local_path" in documents[1]
     assert [item["kind"] for item in documents].count("results_image") == 1
+
+
+def test_external_preflight_moves_an_existing_report_entry_forward(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    context = _external_context(markdown_expected=True)
+    context["paper"]["project_pages"] = [
+        {"url": f"https://example.org/p{index}", "is_official": True}
+        for index in range(25)
+    ] + [{"url": "https://openai.com/papers/terra.pdf", "is_official": True}]
+    pdf = _report_pdf()
+
+    def fetch(url: str, limit: int):
+        if url == "https://openai.com/papers/terra.pdf":
+            return pdf, url
+        return _refused(url, limit)
+
+    result = url_preflight.extract_candidates(
+        context,
+        fetch=fetch,
+        fetch_external_markdown=lambda *_args, **_kwargs: (REPORT_PAGE, "bucket"),
+        source_cache_dir=tmp_path / "paper-sources",
+    )
+
+    documents = result["source_documents"]
+    assert [item["url"] for item in documents].count(
+        "https://openai.com/papers/terra.pdf"
+    ) == 1
+    assert documents[1]["url"] == "https://openai.com/papers/terra.pdf"
+    assert documents[1]["kind"] == "paper_pdf"
+    assert Path(documents[1]["local_path"]).read_bytes() == pdf

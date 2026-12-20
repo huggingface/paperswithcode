@@ -748,13 +748,14 @@ def extract_candidates(
         existing = next(
             (item for item in source_documents if item["url"] == entry["url"]), None
         )
-        if existing is None:
-            seen_documents.add(entry["url"])
-            source_documents.insert(report_position, entry)
-            report_position += 1
-        elif "local_path" in entry and "local_path" not in existing:
-            existing["local_path"] = entry["local_path"]
-            existing["sha256"] = entry["sha256"]
+        if existing is not None:
+            if existing["kind"] == "paper_source":
+                continue
+            source_documents.remove(existing)
+            entry = {**existing, **entry}
+        seen_documents.add(entry["url"])
+        source_documents.insert(report_position, entry)
+        report_position += 1
 
     if front_matter is not None:
         source_documents.append(front_matter)
