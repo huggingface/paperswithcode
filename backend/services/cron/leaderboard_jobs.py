@@ -23,6 +23,7 @@ def _sync(
         "healthy_no_work_allowed": False,
         "output_evaluator": "generic",
         "dashboard_group": "leaderboard_sync",
+        "failure_alert_after": 3,
     }
     return CronJobDefinition(**(fields | overrides))
 

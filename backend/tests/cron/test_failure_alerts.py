@@ -1,4 +1,5 @@
 from backend.services.cron.health import failure_alert_status
+from backend.services.cron.leaderboard_jobs import LEADERBOARD_SYNC_JOBS
 from backend.services.cron.registry import get_cron_job
 
 JOB = get_cron_job("refresh_paper_embeddings")
@@ -16,6 +17,13 @@ def _runs(streak: int) -> dict:
 
 def test_embedding_refresh_opts_in_after_three_failures():
     assert JOB.failure_alert_after == 3
+
+
+def test_every_leaderboard_sync_alerts_after_three_failures():
+    assert {job.failure_alert_after for job in LEADERBOARD_SYNC_JOBS} == {3}
+    sync = get_cron_job("sync_open_asr")
+    assert failure_alert_status(sync, _runs(23))["alerting"] is True
+    assert failure_alert_status(sync, _runs(1))["alerting"] is False
 
 
 def test_alert_opens_at_threshold_and_closes_on_success():
