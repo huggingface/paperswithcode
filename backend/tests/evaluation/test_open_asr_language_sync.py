@@ -115,6 +115,41 @@ def test_fetch_requests_each_language_average_view():
     }
 
 
+def test_fetch_sends_the_spaces_renamed_french_choice():
+    space_choices = {
+        "🇨🇳 Chinese",
+        "🇩🇪 German",
+        "🇫🇷 French*",
+        "🇮🇹 Italian",
+        "🇪🇸 Spanish",
+        "🇵🇹 Portuguese",
+        "🇮🇳 Hindi",
+        "🇳🇱 Dutch",
+        "🇦🇲 Armenian",
+        "🇵🇰 Urdu",
+        "🇻🇳 Vietnamese",
+    }
+
+    class FakeClient:
+        def __init__(self, url, *, verbose):
+            pass
+
+        def predict(self, **kwargs):
+            choice = kwargs["selected"][0]
+            if choice not in space_choices:
+                raise ValueError(f"{choice!r} is not in the list of choices")
+            return {"value": _table(choice)}
+
+    boards = lang.fetch_open_asr_language_leaderboards(FakeClient)
+
+    assert "open-asr-leaderboard-french" in boards
+    assert [entry.model_id for entry in boards["open-asr-leaderboard-french"]] == [
+        "vendor/api-1",
+        "org/model-a",
+        "org/card-only",
+    ]
+
+
 def test_fetch_languages_builds_one_board_per_language(monkeypatch):
     from backend.services.leaderboard_sync import open_asr_board
 
