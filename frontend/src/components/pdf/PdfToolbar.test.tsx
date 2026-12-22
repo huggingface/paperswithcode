@@ -10,6 +10,7 @@ describe("PdfToolbar", () => {
     const onZoom = vi.fn();
     const onToggleSearch = vi.fn();
     const onCloseSearch = vi.fn();
+    const onPrint = vi.fn();
     const header = document.createElement("header");
     header.className = "app-header";
     const logo = document.createElement("span");
@@ -41,6 +42,8 @@ describe("PdfToolbar", () => {
         onCloseSearch={onCloseSearch}
         onSearchQuery={vi.fn()}
         onSearch={vi.fn()}
+        download={{ href: "/paper-assets/arxiv-pdf/2501.00001", fileName: "Example Paper.pdf" }}
+        onPrint={onPrint}
       /></MemoryRouter>);
 
     expect(view.container.querySelector(".pdf-toolbar")).toHaveStyle({
@@ -78,6 +81,48 @@ describe("PdfToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
     expect(onCloseSearch).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: "Open original" })).not.toBeInTheDocument();
+    const downloadLink = screen.getByRole("link", { name: "Download PDF" });
+    expect(downloadLink).toHaveAttribute("href", "/paper-assets/arxiv-pdf/2501.00001");
+    expect(downloadLink).toHaveAttribute("download", "Example Paper.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+    expect(onPrint).toHaveBeenCalledOnce();
     header.remove();
+  });
+
+  it("disables printing until the PDF loads and while it prints, and offers the original when it fails", () => {
+    const onDismissPrintError = vi.fn();
+    const props = {
+      paperTitle: "Example Paper",
+      paperHref: "/paper/2501.00001",
+      page: 1,
+      pages: 0,
+      zoomPercent: 100,
+      searchOpen: false,
+      searchQuery: "",
+      searchMatch: 0,
+      searchCount: 0,
+      searching: false,
+      onPage: vi.fn(),
+      onZoom: vi.fn(),
+      onZoomIn: vi.fn(),
+      onZoomOut: vi.fn(),
+      onToggleSearch: vi.fn(),
+      onCloseSearch: vi.fn(),
+      onSearchQuery: vi.fn(),
+      onSearch: vi.fn(),
+      download: { href: "https://openreview.net/pdf?id=abc" },
+      onDismissPrintError,
+    };
+    const view = render(<MemoryRouter><PdfToolbar {...props} /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Download PDF" })).not.toHaveAttribute("download");
+    expect(screen.getByRole("button", { name: "Print PDF" })).toBeDisabled();
+    view.rerender(<MemoryRouter><PdfToolbar {...props} pages={12} onPrint={vi.fn()} printing /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Print PDF" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print PDF" })).toHaveAttribute("aria-busy", "true");
+    view.rerender(<MemoryRouter><PdfToolbar {...props} pages={12} onPrint={vi.fn()} printFailedHref="https://openreview.net/pdf?id=abc" /></MemoryRouter>);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be prepared for printing");
+    expect(screen.getByRole("link", { name: "Open the PDF" })).toHaveAttribute("href", "https://openreview.net/pdf?id=abc");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismissPrintError).toHaveBeenCalledOnce();
   });
 });

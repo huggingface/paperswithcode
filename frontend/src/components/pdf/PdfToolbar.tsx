@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Github, Minus, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, Github, Minus, Plus, Printer, Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { clampZoom } from "./pdfZoom";
 
@@ -30,6 +30,14 @@ interface PdfToolbarProps {
   onCloseSearch: () => void;
   onSearchQuery: (query: string) => void;
   onSearch: (direction: 1 | -1) => void;
+  /** `fileName` makes a same-origin link download, named so unless the server names it. */
+  download: { href: string; fileName?: string };
+  printing?: boolean;
+  /** Offered to open the original PDF when printing failed. */
+  printFailedHref?: string;
+  /** Absent until the PDF has loaded. */
+  onPrint?: () => void;
+  onDismissPrintError?: () => void;
 }
 
 interface ReaderToolbarProps {
@@ -123,6 +131,11 @@ export function PdfToolbar({
   onCloseSearch,
   onSearchQuery,
   onSearch,
+  download,
+  printing = false,
+  printFailedHref,
+  onPrint,
+  onDismissPrintError,
 }: PdfToolbarProps) {
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -172,11 +185,25 @@ export function PdfToolbar({
           <Plus size={15} aria-hidden="true" />
         </button>
       </div>
+      <div className="pdf-toolbar-group">
+        <a href={download.href} download={download.fileName} target="_blank" rel="noopener noreferrer" aria-label="Download PDF" title="Download PDF">
+          <Download size={15} aria-hidden="true" />
+        </a>
+        <button type="button" onClick={onPrint} disabled={!onPrint || printing} aria-busy={printing} aria-label="Print PDF" title={printing ? "Preparing pages…" : "Print PDF"}>
+          <Printer size={15} aria-hidden="true" />
+        </button>
+      </div>
       <button type="button" className="pdf-toolbar-search" onClick={onToggleSearch} aria-label="Search" aria-expanded={searchOpen} aria-controls="pdf-search-controls">
         <Search size={14} strokeWidth={2} aria-hidden="true" />
         <span>Search</span>
       </button>
     </div>
+    {printFailedHref && <div className="pdf-print-error" role="alert">
+      <span>The paper could not be prepared for printing. <a href={printFailedHref} target="_blank" rel="noopener noreferrer">Open the PDF</a> to print it from there.</span>
+      <button type="button" onClick={onDismissPrintError} aria-label="Dismiss" title="Dismiss">
+        <X size={14} aria-hidden="true" />
+      </button>
+    </div>}
     {searchOpen && <div id="pdf-search-controls" className="pdf-search-controls">
       <label className="sr-only" htmlFor="pdf-search-input">Search document</label>
       <input

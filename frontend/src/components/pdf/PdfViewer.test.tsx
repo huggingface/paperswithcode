@@ -199,6 +199,18 @@ describe("PdfViewer resize rendering", () => {
     expect(onPageChange).not.toHaveBeenCalled();
   });
 
+  it("loads a PDF swapped in place, such as a new version, as a fresh document", () => {
+    const props = { paperKey: "2511.09554", paperTitle: "RF-DETR", paperHref: "/paper/2511.09554" };
+    const view = render(<PdfViewer url="https://arxiv.org/pdf/2511.09554v1" {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Load long PDF" }));
+    expect(screen.getByText("Page 1 of 13")).toBeInTheDocument();
+
+    view.rerender(<PdfViewer url="https://arxiv.org/pdf/2511.09554v2" {...props} />);
+
+    expect(screen.getByText("Page 1 of 0")).toBeInTheDocument();
+    expect(reactPdf.files.at(-1)).toBe("https://arxiv.org/pdf/2511.09554v2");
+  });
+
   it("renders pages ahead of the viewport and keeps them until they are far away", () => {
     intersecting = false;
     const view = render(<PdfViewer url="https://arxiv.org/pdf/2511.09554" paperKey="2511.09554" paperTitle="RF-DETR" paperHref="/paper/2511.09554" />);
