@@ -41,6 +41,7 @@ LANGUAGE_BOARDS = {
     "🇳🇱 Dutch": "nl",
     "🇦🇲 Armenian": "hy",
 }
+SPACE_CHOICES = {"🇫🇷 French": "🇫🇷 French*"}
 MIN_EXPECTED_ENTRIES = 3
 MAX_EXPECTED_ENTRIES = 150
 
@@ -127,15 +128,16 @@ def fetch_open_asr_language_leaderboards(
     client = client_factory(SPACE_APP_URL, verbose=False)
     leaderboards: dict[str, list[OpenAsrEntry]] = {}
     for label in LANGUAGE_BOARDS:
+        choice = SPACE_CHOICES.get(label, label)
         payload = client.predict(
             version_id="latest",
             search_query="",
             show_proprietary=SHOWN_MODEL_GROUPS,
-            selected=[label, RTFX_COLUMN],
+            selected=[choice, RTFX_COLUMN],
             zoom=AVERAGE_VIEW,
             api_name=MULTILINGUAL_TABLE_API,
         )
         leaderboards[language_dataset_slug(label)] = parse_language_table(
-            payload, label=label
+            payload, label=choice
         )
     return leaderboards
