@@ -28,6 +28,8 @@ export interface PdfViewerControls {
   search: PdfSearch;
   onPage: (page: number) => void;
   onZoom: (next: (zoom: number) => number) => void;
+  /** The whole PDF's bytes, once the document has loaded. */
+  getData?: () => Promise<Uint8Array>;
 }
 
 export interface PdfDocumentViewProps {
@@ -327,6 +329,7 @@ export function PdfDocumentView({
     internalLinkNavigation.current = jumpToPage;
     sectionNavigation.current = jumpToSection;
   });
+  const getData = useCallback(() => documentRef.current!.getData(), []);
   const pageNumbers = useMemo(() => Array.from({ length: pages }, (_, index) => index + 1), [pages]);
 
   const loadDocument = (pdf: PDFDocumentProxy) => {
@@ -372,7 +375,7 @@ export function PdfDocumentView({
   };
 
   return <div className="pdf-viewer">
-    {toolbar({ page: navigationPage ?? page, pages, zoom, search, onPage: jumpToPage, onZoom: setZoom })}
+    {toolbar({ page: navigationPage ?? page, pages, zoom, search, onPage: jumpToPage, onZoom: setZoom, getData: pages ? getData : undefined })}
     <div className="pdf-scroll-frame">
     <div ref={scrollRef} className="pdf-scroll" role="region" aria-label={label}>
       {error ? <div className="pdf-error" role="alert">

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Github, Minus, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, Github, Minus, Plus, Printer, Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { clampZoom } from "./pdfZoom";
 
@@ -30,6 +30,10 @@ interface PdfToolbarProps {
   onCloseSearch: () => void;
   onSearchQuery: (query: string) => void;
   onSearch: (direction: 1 | -1) => void;
+  exporting?: "download" | "print";
+  onDownload: () => void;
+  /** Absent until the PDF has loaded. */
+  onPrint?: () => void;
 }
 
 interface ReaderToolbarProps {
@@ -123,6 +127,9 @@ export function PdfToolbar({
   onCloseSearch,
   onSearchQuery,
   onSearch,
+  exporting,
+  onDownload,
+  onPrint,
 }: PdfToolbarProps) {
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -170,6 +177,14 @@ export function PdfToolbar({
         </form>
         <button type="button" onClick={onZoomIn} aria-label="Zoom in">
           <Plus size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="pdf-toolbar-group">
+        <button type="button" onClick={onDownload} disabled={Boolean(exporting)} aria-busy={exporting === "download"} aria-label="Download PDF" title="Download PDF">
+          <Download size={15} aria-hidden="true" />
+        </button>
+        <button type="button" onClick={onPrint} disabled={!onPrint || Boolean(exporting)} aria-busy={exporting === "print"} aria-label="Print PDF" title="Print PDF">
+          <Printer size={15} aria-hidden="true" />
         </button>
       </div>
       <button type="button" className="pdf-toolbar-search" onClick={onToggleSearch} aria-label="Search" aria-expanded={searchOpen} aria-controls="pdf-search-controls">

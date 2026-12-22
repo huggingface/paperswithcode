@@ -6,6 +6,7 @@ import type { PdfToolbarResources } from "./PdfToolbar";
 import type { PdfPaperAuthor } from "./PdfAuthorLink";
 import type { PdfHighlight } from "./pdfCitations";
 import { stepZoom } from "./pdfZoom";
+import { downloadPdf, pdfFileName, printPdf } from "./pdfExport";
 import { PdfDocumentView, type PdfViewerControls } from "./PdfDocumentView";
 
 interface PdfViewerProps {
@@ -55,6 +56,19 @@ export function PdfViewer({
 }: PdfViewerProps) {
   const [retry, setRetry] = useState(0);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [exporting, setExporting] = useState<"download" | "print">();
+  // Before the PDF loads, or if its bytes cannot be read, the original opens in a tab.
+  const exportPdf = (kind: "download" | "print", getData: PdfViewerControls["getData"]) => {
+    if (!getData) {
+      window.open(downloadUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setExporting(kind);
+    getData()
+      .then((data) => kind === "download" ? downloadPdf(data, pdfFileName(paperTitle, paperKey)) : printPdf(data))
+      .catch(() => window.open(downloadUrl, "_blank", "noopener,noreferrer"))
+      .finally(() => setExporting(undefined));
+  };
   const toolbar = (controls: PdfViewerControls) => <PdfToolbar
     paperTitle={paperTitle}
     paperHref={paperHref}
@@ -75,6 +89,9 @@ export function PdfViewer({
     onCloseSearch={controls.search.close}
     onSearchQuery={controls.search.setQuery}
     onSearch={controls.search.navigate}
+    exporting={exporting}
+    onDownload={() => exportPdf("download", controls.getData)}
+    onPrint={controls.getData ? () => exportPdf("print", controls.getData) : undefined}
   />;
 
   return <PdfDocumentView

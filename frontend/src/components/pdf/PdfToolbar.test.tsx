@@ -10,6 +10,8 @@ describe("PdfToolbar", () => {
     const onZoom = vi.fn();
     const onToggleSearch = vi.fn();
     const onCloseSearch = vi.fn();
+    const onDownload = vi.fn();
+    const onPrint = vi.fn();
     const header = document.createElement("header");
     header.className = "app-header";
     const logo = document.createElement("span");
@@ -41,6 +43,8 @@ describe("PdfToolbar", () => {
         onCloseSearch={onCloseSearch}
         onSearchQuery={vi.fn()}
         onSearch={vi.fn()}
+        onDownload={onDownload}
+        onPrint={onPrint}
       /></MemoryRouter>);
 
     expect(view.container.querySelector(".pdf-toolbar")).toHaveStyle({
@@ -78,6 +82,40 @@ describe("PdfToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
     expect(onCloseSearch).toHaveBeenCalledOnce();
     expect(screen.queryByRole("link", { name: "Open original" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(onDownload).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+    expect(onPrint).toHaveBeenCalledOnce();
     header.remove();
+  });
+
+  it("disables printing until the PDF loads and both exports while one runs", () => {
+    const props = {
+      paperTitle: "Example Paper",
+      paperHref: "/paper/2501.00001",
+      page: 1,
+      pages: 0,
+      zoomPercent: 100,
+      searchOpen: false,
+      searchQuery: "",
+      searchMatch: 0,
+      searchCount: 0,
+      searching: false,
+      onPage: vi.fn(),
+      onZoom: vi.fn(),
+      onZoomIn: vi.fn(),
+      onZoomOut: vi.fn(),
+      onToggleSearch: vi.fn(),
+      onCloseSearch: vi.fn(),
+      onSearchQuery: vi.fn(),
+      onSearch: vi.fn(),
+      onDownload: vi.fn(),
+    };
+    const view = render(<MemoryRouter><PdfToolbar {...props} /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Print PDF" })).toBeDisabled();
+    view.rerender(<MemoryRouter><PdfToolbar {...props} pages={12} onPrint={vi.fn()} exporting="print" /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print PDF" })).toHaveAttribute("aria-busy", "true");
   });
 });
