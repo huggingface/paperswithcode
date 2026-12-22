@@ -2,9 +2,9 @@
 
 Regression: on 2026-12-21 the protocol-match re-run for QVAC TranscribePsy2
 (paper 136506) removed the stored 4.48 WER Monsoon row 54170 and resubmitted
-TranscribePsy2-0.6B there at 4.34. Evaluations were applied before removals,
-so the resubmission updated row 54170 and the removal then deleted it, and the
-job failed post-write verification with no row left.
+TranscribePsy2-0.6B there at 4.34. The resubmission updated row 54170 and the
+removal then deleted it, so the job failed post-write verification with no row
+left. Such a removal is now a correction of the row in place.
 """
 
 from __future__ import annotations
@@ -44,12 +44,28 @@ def _stored():
     )
 
 
+def _matches(row, condition):
+    column = getattr(condition.left, "key", None)
+    value = getattr(condition.right, "value", None)
+    if column is None or value is None:
+        return True
+    if condition.operator.__name__ == "in_op":
+        return getattr(row, column) in value
+    return getattr(row, column) == value
+
+
 class _Query:
     def __init__(self, rows):
         self.rows = rows
 
-    def filter(self, *_args):
-        return self
+    def filter(self, *conditions):
+        return _Query(
+            {
+                key: row
+                for key, row in self.rows.items()
+                if all(_matches(row, condition) for condition in conditions)
+            }
+        )
 
     def with_for_update(self):
         return self
@@ -93,21 +109,25 @@ class _EvaluationService:
         self.refreshed.append(rank_scopes)
 
 
-def test_removed_row_resubmitted_on_its_lane_is_replaced_not_lost(monkeypatch):
-    catalog = _Catalog([_stored()])
+def _service(rows):
+    catalog = _Catalog(rows)
     service = CodexCurationCallbackService(
         catalog,
         evaluation_service=_EvaluationService(catalog),
         association_service=SimpleNamespace(),
     )
-    monkeypatch.setattr(service, "_removed_leaderboards", lambda _paper_id: {})
-    body = ApplyMutationRequest(
+    service._removed_leaderboards = lambda _paper_id: {}
+    return catalog, service
+
+
+def _body(**identity):
+    return ApplyMutationRequest(
         evaluations=[
             {
                 **IDENTITY,
+                **identity,
                 "metrics": {"WER": 4.34},
                 "is_open": True,
-                "source_url": "https://huggingface.co/blog/qvac/transcribepsy2",
             }
         ],
         evaluation_removals=[
@@ -122,10 +142,29 @@ def test_removed_row_resubmitted_on_its_lane_is_replaced_not_lost(monkeypatch):
         ],
     )
 
-    created, updated, removed, duplicates, skipped = service._apply_add_evals(
-        SimpleNamespace(paper_id=PAPER_ID), body
+
+def test_removed_row_resubmitted_on_its_lane_is_corrected_in_place():
+    catalog, service = _service([_stored()])
+
+    created, updated, removed, duplicates, skipped, replaced = service._apply_add_evals(
+        SimpleNamespace(paper_id=PAPER_ID), _body()
     )
 
-    assert (created, updated, removed, duplicates, skipped) == (1, 0, 1, [], [])
+    assert (created, updated, removed, duplicates, skipped) == (0, 1, 0, [], [])
+    assert replaced == {54170}
     (row,) = catalog.rows.values()
-    assert (row.id, row.metrics) == (90001, {"WER": 4.34})
+    assert (row.id, row.metrics) == (54170, {"WER": 4.34})
+    assert row.methodology == "Open ASR Leaderboard NeMo runner."
+
+
+def test_removed_row_is_still_deleted_when_another_lane_is_submitted():
+    catalog, service = _service([_stored()])
+
+    created, updated, removed, _duplicates, _skipped, replaced = (
+        service._apply_add_evals(
+            SimpleNamespace(paper_id=PAPER_ID), _body(model_name="TranscribePsy2-1B")
+        )
+    )
+
+    assert (created, updated, removed, replaced) == (1, 0, 1, set())
+    assert list(catalog.rows) == [90001]
