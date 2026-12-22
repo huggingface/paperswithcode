@@ -46,7 +46,7 @@ describe("pdfExport", () => {
       expect(document.head.textContent).toContain("@page { size: 612pt 792pt; margin: 0; }");
     });
 
-    await printPdf(fakePdf(3));
+    await printPdf(fakePdf(3), new AbortController().signal);
 
     expect(print).toHaveBeenCalledOnce();
     window.dispatchEvent(new Event("afterprint"));
@@ -60,8 +60,30 @@ describe("pdfExport", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(null));
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
 
-    await expect(printPdf(fakePdf(2))).rejects.toThrow("Page 1 could not be rendered");
+    await expect(printPdf(fakePdf(2), new AbortController().signal)).rejects.toThrow("Page 1 could not be rendered");
 
+    expect(print).not.toHaveBeenCalled();
+    expect(document.querySelector(".pdf-print-pages")).toBeNull();
+  });
+
+  it("frees rendered pages and never prints once aborted or failed partway", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    let rendered = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(++rendered > 2 ? null : new Blob(["png"])));
+    URL.createObjectURL = vi.fn(() => "blob:page");
+    URL.revokeObjectURL = vi.fn();
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+
+    await expect(printPdf(fakePdf(4), new AbortController().signal)).rejects.toThrow("Page 3 could not be rendered");
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+
+    rendered = 0;
+    vi.mocked(URL.revokeObjectURL).mockClear();
+    const job = new AbortController();
+    const printing = printPdf(fakePdf(2), job.signal);
+    job.abort();
+    await expect(printing).rejects.toThrow();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(print).not.toHaveBeenCalled();
     expect(document.querySelector(".pdf-print-pages")).toBeNull();
   });

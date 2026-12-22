@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PaperSelectionDraft } from "@/lib/chat";
 import { PdfToolbar } from "./PdfToolbar";
@@ -64,12 +64,23 @@ export function PdfViewer({
   const download = sameOriginHref(loadedUrl)
     ? { href: loadedUrl, fileName: pdfFileName(paperTitle, paperKey) }
     : { href: downloadUrl };
+  const printJob = useRef<AbortController>();
+  const documentKey = `${paperKey}-${retry}-${initialPage}-${usingFallback}`;
+  // A print still rendering belongs to the document it started from.
+  useEffect(() => () => {
+    printJob.current?.abort();
+    setPrinting(false);
+    setPrintFailed(false);
+  }, [documentKey]);
   const print = (getDocument: NonNullable<PdfViewerControls["getDocument"]>) => {
+    printJob.current?.abort();
+    const job = new AbortController();
+    printJob.current = job;
     setPrinting(true);
     setPrintFailed(false);
-    printPdf(getDocument())
-      .catch(() => setPrintFailed(true))
-      .finally(() => setPrinting(false));
+    printPdf(getDocument(), job.signal)
+      .catch(() => !job.signal.aborted && setPrintFailed(true))
+      .finally(() => !job.signal.aborted && setPrinting(false));
   };
   const toolbar = (controls: PdfViewerControls) => <PdfToolbar
     paperTitle={paperTitle}
@@ -99,7 +110,7 @@ export function PdfViewer({
   />;
 
   return <PdfDocumentView
-    key={`${paperKey}-${retry}-${initialPage}-${usingFallback}`}
+    key={documentKey}
     {...rest}
     url={loadedUrl}
     downloadUrl={downloadUrl}

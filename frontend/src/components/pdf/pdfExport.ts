@@ -39,12 +39,19 @@ async function renderPrintPage(pdf: PDFDocumentProxy, pageNumber: number): Promi
   return { url: URL.createObjectURL(blob), width, height };
 }
 
-/** Renders the whole paper and opens the print dialog for it alone. */
-export async function printPdf(pdf: PDFDocumentProxy): Promise<void> {
+/** Renders the whole paper and opens the print dialog for it alone, unless aborted first. */
+export async function printPdf(pdf: PDFDocumentProxy, signal: AbortSignal): Promise<void> {
   cleanupPrint?.();
   const pages: PrintPage[] = [];
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    pages.push(await renderPrintPage(pdf, pageNumber));
+  const revokePages = () => pages.forEach(({ url }) => URL.revokeObjectURL(url));
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      pages.push(await renderPrintPage(pdf, pageNumber));
+      signal.throwIfAborted();
+    }
+  } catch (error) {
+    revokePages();
+    throw error;
   }
   const container = document.createElement("div");
   container.className = "pdf-print-pages";
@@ -68,13 +75,13 @@ export async function printPdf(pdf: PDFDocumentProxy): Promise<void> {
     document.documentElement.classList.remove(PRINTING_CLASS);
     container.remove();
     pageSize.remove();
-    pages.forEach(({ url }) => URL.revokeObjectURL(url));
+    revokePages();
     cleanupPrint = undefined;
   };
   cleanupPrint = cleanup;
   document.head.append(pageSize);
   document.body.append(container);
-  await Promise.all(images.map((image) => image.decode())).catch((error: unknown) => {
+  await Promise.all(images.map((image) => image.decode())).then(() => signal.throwIfAborted()).catch((error: unknown) => {
     cleanup();
     throw error;
   });
