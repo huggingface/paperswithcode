@@ -28,6 +28,7 @@ from backend.services.curation.callback_rules import (
     CodexCurationPaperNotFoundError,
     _evaluation_harness_clause,
     _proposal_identity,
+    _row_identity,
     _requires_scheduled_dispatch_pause,
     _retryable_validation,
     as_catalog_validation_error,
@@ -174,23 +175,16 @@ class CurationCallbackApply:
             skipped_duplicates: list[dict[str, Any]] = []
             organization_links = None
             skipped_removed: list[dict[str, Any]] = []
+            replaced_removals: set[int] = set()
             if row.kind == "add-evals":
-                removed_leaderboards = self._removed_leaderboards(row.paper_id)
-                rank_scopes: RankScopes = set()
-                created, updated, skipped_duplicates, skipped_removed = (
-                    self._apply_evaluations(
-                        body,
-                        removed_leaderboards=removed_leaderboards,
-                        rank_scopes=rank_scopes,
-                    )
-                )
-                removed = self._apply_evaluation_removals(
-                    row,
-                    body,
-                    removed_leaderboards=removed_leaderboards,
-                    rank_scopes=rank_scopes,
-                )
-                self.evaluation_service.refresh_rank_scopes(rank_scopes)
+                (
+                    created,
+                    updated,
+                    removed,
+                    skipped_duplicates,
+                    skipped_removed,
+                    replaced_removals,
+                ) = self._apply_add_evals(row, body)
             else:
                 organization_links = self._apply_enrichment(row, body)
 
@@ -198,7 +192,11 @@ class CurationCallbackApply:
                 self.db.flush()
             after_state = self._mutation_projection(row, body)
             self._verify_after_state(
-                row, body, after_state, [*skipped_duplicates, *skipped_removed]
+                row,
+                body,
+                after_state,
+                [*skipped_duplicates, *skipped_removed],
+                replaced_removals,
             )
 
             before_evaluations = {
@@ -562,6 +560,45 @@ class CurationCallbackApply:
                         )
         return created, updated, skipped_duplicates, skipped_removed
 
+    def _apply_add_evals(
+        self, row, body: ApplyMutationRequest
+    ) -> tuple[int, int, int, list[dict[str, Any]], list[dict[str, Any]], set[int]]:
+        removed_leaderboards = self._removed_leaderboards(row.paper_id)
+        rank_scopes: RankScopes = set()
+        replaced = self._removals_replaced_in_place(row, body)
+        created, updated, skipped_duplicates, skipped_removed = self._apply_evaluations(
+            body,
+            removed_leaderboards=removed_leaderboards,
+            rank_scopes=rank_scopes,
+        )
+        removed = self._apply_evaluation_removals(
+            row,
+            body,
+            removed_leaderboards=removed_leaderboards,
+            rank_scopes=rank_scopes,
+            replaced=replaced,
+        )
+        self.evaluation_service.refresh_rank_scopes(rank_scopes)
+        return created, updated, removed, skipped_duplicates, skipped_removed, replaced
+
+    def _removals_replaced_in_place(self, row, body: ApplyMutationRequest) -> set[int]:
+        removal_ids = {item.evaluation_id for item in body.evaluation_removals}
+        if not removal_ids:
+            return set()
+        resubmitted = {
+            _proposal_identity(item.model_dump()) for item in body.evaluations
+        }
+        return {
+            int(existing.id)
+            for existing in self.db.query(Evaluation)
+            .filter(
+                Evaluation.id.in_(removal_ids),
+                Evaluation.paper_id == row.paper_id,
+            )
+            .all()
+            if _row_identity(existing) in resubmitted
+        }
+
     def _apply_evaluation_removals(
         self,
         row,
@@ -569,10 +606,13 @@ class CurationCallbackApply:
         *,
         removed_leaderboards: dict[tuple[int, int], int] | None = None,
         rank_scopes: RankScopes,
+        replaced: set[int] = frozenset(),
     ) -> int:
         removed = 0
         removed_leaderboards = removed_leaderboards or {}
         for removal in body.evaluation_removals:
+            if removal.evaluation_id in replaced:
+                continue
             existing = (
                 self.db.query(Evaluation)
                 .filter(

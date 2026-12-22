@@ -168,6 +168,12 @@ If a paper had a row deleted from a leaderboard, curators removed it as incompat
 
 Code: `backend/services/curation/callback_service.py::CodexCurationCallbackService._apply_evaluations`
 
+## Removing a row and resubmitting its lane corrects the row in place
+
+A proposal may replace a stored row by removing it and resubmitting the same task, dataset, model, harness and metric with the corrected score. Evaluations apply before removals, so the resubmission updated the stored row and the removal then deleted it; post-write verification found no row and rejected the job (papers 136506, 115971, 133620, 133313 and 83017 in the 2026-12-20 protocol-match re-run). Such a removal is now skipped and the resubmission updates the row in place. Deleting first and creating a new row was rejected: fields the proposal omits (methodology, source URL, evaluation date) would be lost, a cross-paper duplicate skip would commit the deletion without its replacement, and the deletion tombstone would then block the leaderboard for later curation.
+
+Code: `backend/services/curation/callback_apply.py::CurationCallbackApply._removals_replaced_in_place`
+
 ## Curation of external papers waits for prepared Markdown
 
 First-party release sites often refuse the curation runner's own fetches, so external (non-arXiv) papers are read from a prepared Markdown copy. Admin Markdown job kinds, including enrichment, wait until that Markdown is ready; otherwise enrichment would tag the paper without having read the page.

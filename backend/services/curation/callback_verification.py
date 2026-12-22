@@ -141,6 +141,7 @@ class CurationCallbackVerification:
         body: ApplyMutationRequest,
         after_state: dict[str, Any],
         skipped_duplicates: list[dict[str, Any]] | None = None,
+        replaced_removals: set[int] = frozenset(),
     ) -> None:
         if not hasattr(self.db, "flush"):
             return
@@ -164,7 +165,10 @@ class CurationCallbackVerification:
 
         states = {item["id"]: item for item in after_state["evaluations"]}
         for removal in body.evaluation_removals:
-            if removal.evaluation_id in states:
+            if (
+                removal.evaluation_id in states
+                and removal.evaluation_id not in replaced_removals
+            ):
                 raise ValueError("Post-write evaluation removal verification failed")
         all_rows = (
             self.db.query(Evaluation).filter(Evaluation.paper_id == row.paper_id).all()
