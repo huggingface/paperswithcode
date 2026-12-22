@@ -30,10 +30,14 @@ interface PdfToolbarProps {
   onCloseSearch: () => void;
   onSearchQuery: (query: string) => void;
   onSearch: (direction: 1 | -1) => void;
-  exporting?: "download" | "print";
-  onDownload: () => void;
+  /** `fileName` makes a same-origin link download, named so unless the server names it. */
+  download: { href: string; fileName?: string };
+  printing?: boolean;
+  /** Offered to open the original PDF when printing failed. */
+  printFailedHref?: string;
   /** Absent until the PDF has loaded. */
   onPrint?: () => void;
+  onDismissPrintError?: () => void;
 }
 
 interface ReaderToolbarProps {
@@ -127,9 +131,11 @@ export function PdfToolbar({
   onCloseSearch,
   onSearchQuery,
   onSearch,
-  exporting,
-  onDownload,
+  download,
+  printing = false,
+  printFailedHref,
   onPrint,
+  onDismissPrintError,
 }: PdfToolbarProps) {
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -180,10 +186,10 @@ export function PdfToolbar({
         </button>
       </div>
       <div className="pdf-toolbar-group">
-        <button type="button" onClick={onDownload} disabled={Boolean(exporting)} aria-busy={exporting === "download"} aria-label="Download PDF" title="Download PDF">
+        <a href={download.href} download={download.fileName} target="_blank" rel="noopener noreferrer" aria-label="Download PDF" title="Download PDF">
           <Download size={15} aria-hidden="true" />
-        </button>
-        <button type="button" onClick={onPrint} disabled={!onPrint || Boolean(exporting)} aria-busy={exporting === "print"} aria-label="Print PDF" title="Print PDF">
+        </a>
+        <button type="button" onClick={onPrint} disabled={!onPrint || printing} aria-busy={printing} aria-label="Print PDF" title={printing ? "Preparing pages…" : "Print PDF"}>
           <Printer size={15} aria-hidden="true" />
         </button>
       </div>
@@ -192,6 +198,12 @@ export function PdfToolbar({
         <span>Search</span>
       </button>
     </div>
+    {printFailedHref && <div className="pdf-print-error" role="alert">
+      <span>The paper could not be prepared for printing. <a href={printFailedHref} target="_blank" rel="noopener noreferrer">Open the PDF</a> to print it from there.</span>
+      <button type="button" onClick={onDismissPrintError} aria-label="Dismiss" title="Dismiss">
+        <X size={14} aria-hidden="true" />
+      </button>
+    </div>}
     {searchOpen && <div id="pdf-search-controls" className="pdf-search-controls">
       <label className="sr-only" htmlFor="pdf-search-input">Search document</label>
       <input

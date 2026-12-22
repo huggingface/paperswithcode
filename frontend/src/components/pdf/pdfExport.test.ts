@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PDFDocumentProxy } from "pdfjs-dist/types/src/display/api";
 
-import { downloadPdf, pdfFileName, printPdf } from "./pdfExport";
+import { pdfFileName, printPdf, sameOriginHref } from "./pdfExport";
+
+function fakePdf(numPages: number): PDFDocumentProxy {
+  return {
+    numPages,
+    getPage: async () => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: () => ({ promise: Promise.resolve() }),
+      cleanup: vi.fn(),
+    }),
+  } as unknown as PDFDocumentProxy;
+}
 
 describe("pdfExport", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    document.querySelectorAll(".pdf-print-frame").forEach((frame) => frame.remove());
+    window.dispatchEvent(new Event("afterprint"));
   });
 
   it("names the file after the paper title", () => {
@@ -15,38 +27,42 @@ describe("pdfExport", () => {
     expect(pdfFileName("x".repeat(300), "id")).toHaveLength(124);
   });
 
-  it("downloads the bytes under the file name", () => {
-    URL.createObjectURL = vi.fn(() => "blob:pdf");
+  it("knows which links can name the saved file", () => {
+    expect(sameOriginHref("/paper-assets/arxiv-pdf/1706.03762")).toBe(true);
+    expect(sameOriginHref(`${window.location.origin}/paper-assets/external/7/paper.pdf`)).toBe(true);
+    expect(sameOriginHref("https://arxiv.org/pdf/1706.03762")).toBe(false);
+  });
+
+  it("prints every rendered page alone, then cleans up", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(new Blob(["png"])));
+    HTMLImageElement.prototype.decode = vi.fn().mockResolvedValue(undefined);
+    let page = 0;
+    URL.createObjectURL = vi.fn(() => `blob:page-${++page}`);
     URL.revokeObjectURL = vi.fn();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      expect(this.href).toBe("blob:pdf");
-      expect(this.download).toBe("Paper.pdf");
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.documentElement).toHaveClass("is-printing-pdf");
+      expect(document.querySelectorAll(".pdf-print-page img")).toHaveLength(3);
+      expect(document.head.textContent).toContain("@page { size: 612pt 792pt; margin: 0; }");
     });
-    downloadPdf(new Uint8Array([37, 80, 68, 70]), "Paper.pdf");
-    expect(click).toHaveBeenCalledOnce();
-  });
 
-  it("prints from one frame at a time", () => {
-    URL.createObjectURL = vi.fn(() => "blob:pdf");
-    URL.revokeObjectURL = vi.fn();
-    printPdf(new Uint8Array([1]));
-    const first = document.querySelector<HTMLIFrameElement>(".pdf-print-frame")!;
-    const print = vi.fn();
-    Object.defineProperty(first, "contentWindow", { value: { focus: vi.fn(), print } });
-    first.dispatchEvent(new Event("load"));
+    await printPdf(fakePdf(3));
+
     expect(print).toHaveBeenCalledOnce();
-    printPdf(new Uint8Array([2]));
-    expect(document.querySelectorAll(".pdf-print-frame")).toHaveLength(1);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pdf");
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.documentElement).not.toHaveClass("is-printing-pdf");
+    expect(document.querySelector(".pdf-print-pages")).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
   });
 
-  it("opens the PDF in a tab when its frame cannot print", () => {
-    URL.createObjectURL = vi.fn(() => "blob:pdf");
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    printPdf(new Uint8Array([1]));
-    const frame = document.querySelector<HTMLIFrameElement>(".pdf-print-frame")!;
-    Object.defineProperty(frame, "contentWindow", { value: { focus: vi.fn(), print: () => { throw new DOMException("blocked", "SecurityError"); } } });
-    frame.dispatchEvent(new Event("load"));
-    expect(open).toHaveBeenCalledWith("blob:pdf", "_blank", "noopener");
+  it("leaves nothing behind when a page cannot be rendered", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => callback(null));
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+
+    await expect(printPdf(fakePdf(2))).rejects.toThrow("Page 1 could not be rendered");
+
+    expect(print).not.toHaveBeenCalled();
+    expect(document.querySelector(".pdf-print-pages")).toBeNull();
   });
 });

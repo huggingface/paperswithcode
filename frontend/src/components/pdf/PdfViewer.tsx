@@ -6,7 +6,7 @@ import type { PdfToolbarResources } from "./PdfToolbar";
 import type { PdfPaperAuthor } from "./PdfAuthorLink";
 import type { PdfHighlight } from "./pdfCitations";
 import { stepZoom } from "./pdfZoom";
-import { downloadPdf, pdfFileName, printPdf } from "./pdfExport";
+import { pdfFileName, printPdf, sameOriginHref } from "./pdfExport";
 import { PdfDocumentView, type PdfViewerControls } from "./PdfDocumentView";
 
 interface PdfViewerProps {
@@ -56,18 +56,20 @@ export function PdfViewer({
 }: PdfViewerProps) {
   const [retry, setRetry] = useState(0);
   const [usingFallback, setUsingFallback] = useState(false);
-  const [exporting, setExporting] = useState<"download" | "print">();
-  // Before the PDF loads, or if its bytes cannot be read, the original opens in a tab.
-  const exportPdf = (kind: "download" | "print", getData: PdfViewerControls["getData"]) => {
-    if (!getData) {
-      window.open(downloadUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-    setExporting(kind);
-    getData()
-      .then((data) => kind === "download" ? downloadPdf(data, pdfFileName(paperTitle, paperKey)) : printPdf(data))
-      .catch(() => window.open(downloadUrl, "_blank", "noopener,noreferrer"))
-      .finally(() => setExporting(undefined));
+  const [printing, setPrinting] = useState(false);
+  const [printFailed, setPrintFailed] = useState(false);
+  const loadedUrl = usingFallback && fallbackUrl ? fallbackUrl : url;
+  // A same-origin copy downloads in place, under its server-given name or else
+  // the paper's title; browsers open a cross-origin original instead.
+  const download = sameOriginHref(loadedUrl)
+    ? { href: loadedUrl, fileName: pdfFileName(paperTitle, paperKey) }
+    : { href: downloadUrl };
+  const print = (getDocument: NonNullable<PdfViewerControls["getDocument"]>) => {
+    setPrinting(true);
+    setPrintFailed(false);
+    printPdf(getDocument())
+      .catch(() => setPrintFailed(true))
+      .finally(() => setPrinting(false));
   };
   const toolbar = (controls: PdfViewerControls) => <PdfToolbar
     paperTitle={paperTitle}
@@ -89,15 +91,17 @@ export function PdfViewer({
     onCloseSearch={controls.search.close}
     onSearchQuery={controls.search.setQuery}
     onSearch={controls.search.navigate}
-    exporting={exporting}
-    onDownload={() => exportPdf("download", controls.getData)}
-    onPrint={controls.getData ? () => exportPdf("print", controls.getData) : undefined}
+    download={download}
+    printing={printing}
+    printFailedHref={printFailed ? downloadUrl : undefined}
+    onPrint={controls.getDocument ? () => print(controls.getDocument!) : undefined}
+    onDismissPrintError={() => setPrintFailed(false)}
   />;
 
   return <PdfDocumentView
     key={`${paperKey}-${retry}-${initialPage}-${usingFallback}`}
     {...rest}
-    url={usingFallback && fallbackUrl ? fallbackUrl : url}
+    url={loadedUrl}
     downloadUrl={downloadUrl}
     paperKey={paperKey}
     initialPage={initialPage}
