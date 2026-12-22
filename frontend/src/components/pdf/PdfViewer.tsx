@@ -65,13 +65,14 @@ export function PdfViewer({
     ? { href: loadedUrl, fileName: pdfFileName(paperTitle, paperKey) }
     : { href: downloadUrl };
   const printJob = useRef<AbortController>();
-  const documentKey = `${paperKey}-${retry}-${initialPage}-${usingFallback}`;
+  // Each PDF load is its own PdfDocumentView, including a version swapped in place.
+  const documentKey = `${paperKey}-${retry}-${initialPage}-${usingFallback}-${loadedUrl}`;
   // A print still rendering belongs to the document it started from.
   useEffect(() => () => {
     printJob.current?.abort();
     setPrinting(false);
     setPrintFailed(false);
-  }, [documentKey, loadedUrl]);
+  }, [documentKey]);
   const print = (getDocument: NonNullable<PdfViewerControls["getDocument"]>) => {
     printJob.current?.abort();
     const job = new AbortController();
