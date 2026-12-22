@@ -71,7 +71,7 @@ export function PdfViewer({
     printJob.current?.abort();
     setPrinting(false);
     setPrintFailed(false);
-  }, [documentKey]);
+  }, [documentKey, loadedUrl]);
   const print = (getDocument: NonNullable<PdfViewerControls["getDocument"]>) => {
     printJob.current?.abort();
     const job = new AbortController();
