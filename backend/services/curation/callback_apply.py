@@ -175,22 +175,9 @@ class CurationCallbackApply:
             organization_links = None
             skipped_removed: list[dict[str, Any]] = []
             if row.kind == "add-evals":
-                removed_leaderboards = self._removed_leaderboards(row.paper_id)
-                rank_scopes: RankScopes = set()
-                created, updated, skipped_duplicates, skipped_removed = (
-                    self._apply_evaluations(
-                        body,
-                        removed_leaderboards=removed_leaderboards,
-                        rank_scopes=rank_scopes,
-                    )
+                created, updated, removed, skipped_duplicates, skipped_removed = (
+                    self._apply_add_evals(row, body)
                 )
-                removed = self._apply_evaluation_removals(
-                    row,
-                    body,
-                    removed_leaderboards=removed_leaderboards,
-                    rank_scopes=rank_scopes,
-                )
-                self.evaluation_service.refresh_rank_scopes(rank_scopes)
             else:
                 organization_links = self._apply_enrichment(row, body)
 
@@ -561,6 +548,25 @@ class CurationCallbackApply:
                             duplicate.id, commit=False, rank_scopes=rank_scopes
                         )
         return created, updated, skipped_duplicates, skipped_removed
+
+    def _apply_add_evals(
+        self, row, body: ApplyMutationRequest
+    ) -> tuple[int, int, int, list[dict[str, Any]], list[dict[str, Any]]]:
+        removed_leaderboards = self._removed_leaderboards(row.paper_id)
+        rank_scopes: RankScopes = set()
+        removed = self._apply_evaluation_removals(
+            row,
+            body,
+            removed_leaderboards=removed_leaderboards,
+            rank_scopes=rank_scopes,
+        )
+        created, updated, skipped_duplicates, skipped_removed = self._apply_evaluations(
+            body,
+            removed_leaderboards=removed_leaderboards,
+            rank_scopes=rank_scopes,
+        )
+        self.evaluation_service.refresh_rank_scopes(rank_scopes)
+        return created, updated, removed, skipped_duplicates, skipped_removed
 
     def _apply_evaluation_removals(
         self,
