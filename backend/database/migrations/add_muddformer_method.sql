@@ -81,13 +81,13 @@ INSERT INTO paper_methods (paper_id, method_id)
 SELECT p.id, m.id
 FROM papers p
 CROSS JOIN methods m
-WHERE p.arxiv_id = '2611.30634' AND m.slug = 'muddformer'
+WHERE p.arxiv_id = '2611.30634' AND p.is_latest_version AND m.slug = 'muddformer'
 ON CONFLICT (paper_id, method_id) DO NOTHING;
 
 INSERT INTO paper_method_evidence (paper_id, method_id, evidence_type)
 SELECT p.id, m.id, 'manual'
 FROM papers p
 CROSS JOIN methods m
-WHERE p.arxiv_id = '2611.30634' AND m.slug = 'muddformer'
+WHERE p.arxiv_id = '2611.30634' AND p.is_latest_version AND m.slug = 'muddformer'
 ON CONFLICT (paper_id, method_id, evidence_type) DO UPDATE SET
     last_seen_at = now();
