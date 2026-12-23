@@ -22,7 +22,7 @@ VALUES (
     'Engram',
     'Engram (Conditional Memory via Scalable Lookup)',
     'Engram is a conditional memory module for large language models that complements the conditional computation of [Mixture-of-Experts (MoE)](/methods/mixture-of-experts) with a second sparsity axis: static knowledge lookup. It modernizes classic N-gram embeddings: the suffix N-grams of the current token are hashed with multiple heads into large embedding tables, retrieved in O(1), and fused into the hidden state of a [Transformer](/methods/transformer) block through a context-aware gate and a short convolution. Because addressing is deterministic, the tables can be prefetched from host memory with negligible overhead. Framing the split of parameters between experts and memory as a sparsity allocation problem reveals a U-shaped scaling law; a 27B-parameter Engram model beats an iso-parameter, iso-FLOPs MoE baseline on knowledge (MMLU +3.4), reasoning (BBH +5.0), code and math (HumanEval +3.0) and long-context retrieval (Multi-Query NIAH 84.2 to 97.0).',
-    'Engram, Engram module, conditional memory, N-gram embedding, Engram-27B',
+    'Engram, Engram module, Engram-27B, Engram-40B',
     (
         SELECT id
         FROM areas
