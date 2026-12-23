@@ -39,7 +39,7 @@ MAX_EXPECTED_MODELS = 60
 MIN_SELECTED_ENTRIES = 3
 
 _DATA_BUNDLE = re.compile(r"""["'](?:\./|/)?(assets/data\.[0-9a-f]+\.js)["']""")
-_LEADERBOARD_KEY = re.compile(r"""\bleaderboard\s*:\s*(?=\{)""")
+_LEADERBOARD_KEY = re.compile(r"""\bleaderboard["']?\s*:\s*(?=\{)""")
 COMPOSITE_MEMBERS = ("pp", "eo", "sc", "so", "hd", "e2e")
 
 

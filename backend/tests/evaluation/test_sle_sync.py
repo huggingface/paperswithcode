@@ -191,6 +191,13 @@ def test_provisional_scores_and_their_composites_are_skipped():
     assert "Gemini 4 Argon" in _values(_boards(finished)["science-s-last-exam-sle"])
 
 
+@pytest.mark.parametrize("key", ['"leaderboard"', "'leaderboard'"])
+def test_parse_reads_a_quoted_leaderboard_key(key):
+    quoted = FIXTURE_TEXT.replace("leaderboard: {", f"{key}: {{", 1)
+    assert quoted != FIXTURE_TEXT
+    assert _boards(quoted) == _boards()
+
+
 def test_data_bundle_url_finds_the_hashed_bundle():
     page = f'<script src="{BUNDLE}"></script><script src="assets/site.1.js">'
     assert data_bundle_url(page) == f"https://sciences-last-exam.org/{BUNDLE}"
