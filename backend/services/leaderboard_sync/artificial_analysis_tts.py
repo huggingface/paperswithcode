@@ -23,6 +23,7 @@ DATASET_SLUG = "artificial-analysis-provider-voice-tts-arena"
 METRIC_NAME = "Quality Elo"
 MIN_EXPECTED_MODELS = 80
 MAX_EXPECTED_MODELS = 200
+MIN_SCORED_REVIEWED_MODELS = 10
 
 
 MODEL_PAPER_IDENTITIES: dict[str, PaperIdentity] = {
@@ -135,6 +136,8 @@ def parse_artificial_analysis_tts_leaderboard(
         is_open = model.get("isOpenWeights")
         if not isinstance(name, str) or not name or len(name) > 255:
             raise ValueError(f"Artificial Analysis TTS name is invalid for {slug}")
+        if raw_score is None:
+            continue
         if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
             raise TypeError(
                 f"Artificial Analysis TTS Quality Elo is invalid for {slug}"
@@ -214,7 +217,7 @@ BOARD = LiveLeaderboard(
         )
         for slug, paper in MODEL_PAPER_IDENTITIES.items()
     },
-    min_selected=len(MODEL_PAPER_IDENTITIES),
+    min_selected=MIN_SCORED_REVIEWED_MODELS,
     adopt_unmanaged=False,
     effort_in_model_name=True,
     legacy_key=legacy_slug,
