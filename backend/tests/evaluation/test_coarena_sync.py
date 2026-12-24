@@ -106,9 +106,32 @@ def test_parser_rejects_truncated_duplicate_or_unrated_data():
         parse_coarena_leaderboard({"entries": rows})
 
     rows = [_payload_row(index) for index in range(5)]
+    rows[-1]["hasRuns"] = False
+    with pytest.raises(ValueError, match="unrated"):
+        parse_coarena_leaderboard({"entries": rows})
+
+    rows = [_payload_row(index) for index in range(5)]
     rows[-1]["ratingStatus"] = "pending"
     with pytest.raises(ValueError, match="rating status is invalid"):
         parse_coarena_leaderboard({"entries": rows})
+
+
+def test_parser_skips_placeholders_without_runs():
+    rows = [_payload_row(index) for index in range(5)]
+    rows.append(
+        {
+            "id": "model-0",
+            "name": "Model 0",
+            "elo": 1000,
+            "rated": False,
+            "hasRuns": False,
+            "ratingStatus": None,
+        }
+    )
+
+    entries = parse_coarena_leaderboard({"entries": rows})
+
+    assert [entry.id for entry in entries] == [f"model-{i}" for i in range(5)]
 
 
 def test_fetch_coarena_returns_entries_keyed_by_upstream_id():

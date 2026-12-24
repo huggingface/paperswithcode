@@ -82,6 +82,8 @@ Code: `backend/services/leaderboard_sync/coarena.py::VALID_RATING_STATUSES`
 
 CoArena may omit company for a rated model. Company is used only for display and release-radar attribution, so a missing value is accepted, while stable ids, ratings and paper mappings remain mandatory and invalid ones abort the parse.
 
+CoArena also lists announced models before they play, with `rated: false`, `hasRuns: false` and a default Elo of 1000. The parser skips these placeholders without validating them. An entry that is rated but has no runs, or has runs but is not rated, still aborts the parse.
+
 Code: `backend/services/leaderboard_sync/coarena.py::parse_coarena_leaderboard`
 
 ## CoArena maps exact upstream ids to reviewed paper identities
