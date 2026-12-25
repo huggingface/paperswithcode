@@ -215,6 +215,8 @@ def parse_coarena_leaderboard(payload: Any) -> list[CoArenaEntry]:
     for raw in rows:
         if not isinstance(raw, dict):
             raise TypeError("CoArena entries must be JSON objects")
+        if raw.get("rated") is False and raw.get("hasRuns") is False:
+            continue
         model_id = raw.get("id")
         name = raw.get("name")
         effort = raw.get("effort")
