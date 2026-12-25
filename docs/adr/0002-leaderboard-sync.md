@@ -606,9 +606,15 @@ Code: `backend/services/leaderboard_sync/model_matching.py::LeaderboardModelMatc
 
 ## Retired Artificial Analysis TTS slugs delete their managed rows
 
-The TTS sync parses only reviewed slugs and requires every one, so a slug removed from MODEL_PAPER_IDENTITIES is no longer listed and the engine retires its managed row. st260629 was retired this way on 2026-09-09 while the separate step-audio-2.5-tts version remains live and must not inherit it; vibe-voice-7b was retired on 2026-11-19 while vibe-voice-1-5b keeps its own row.
+The TTS sync parses only reviewed slugs and requires every one to be listed, so a slug removed from MODEL_PAPER_IDENTITIES is no longer listed and the engine retires its managed row. st260629 was retired this way on 2026-09-09 while the separate step-audio-2.5-tts version remains live and must not inherit it; vibe-voice-7b was retired on 2026-11-19 while vibe-voice-1-5b keeps its own row.
 
 Code: `backend/services/leaderboard_sync/artificial_analysis_tts.py::MODEL_PAPER_IDENTITIES`
+
+## Artificial Analysis TTS skips a listed model without a Quality Elo
+
+On 2026-12-24 the TTS page listed step-audio-2.5-tts with `qualityElo: null`, and the whole run aborted. Every reviewed slug must still be listed, but a model listed with a null Elo is skipped, so the engine retires its managed row until a score is published again. This matches the index boards, which retire a row whose model is listed without a score. A score of any other non-numeric type still aborts the parse. Because of the skip, `min_selected` is a floor (MIN_SCORED_REVIEWED_MODELS) rather than the full reviewed count.
+
+Code: `backend/services/leaderboard_sync/artificial_analysis_tts.py::parse_artificial_analysis_tts_leaderboard`
 
 ## Reviewed paper bindings override carried-over rows
 

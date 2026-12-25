@@ -262,8 +262,32 @@ def test_managed_rows_of_retired_slugs_are_deleted(commit):
     assert stats.deleted == ["Retired managed"]
 
 
-def test_board_is_registered_and_requires_every_reviewed_model():
+def test_reviewed_model_without_published_elo_is_skipped():
+    catalog = _current_reviewed_catalog()
+    for model in catalog:
+        if model["slug"] == "step-audio-2.5-tts":
+            model["qualityElo"] = None
+
+    entries = tts.parse_artificial_analysis_tts_leaderboard(_next_html(catalog))
+
+    assert len(entries) == 12
+    assert "step-audio-2.5-tts" not in {entry.slug for entry in entries}
+    assert len(entries) >= tts.BOARD.min_selected
+
+
+def test_reviewed_model_with_non_numeric_elo_still_aborts():
+    catalog = _current_reviewed_catalog()
+    for model in catalog:
+        if model["slug"] == "step-audio-2.5-tts":
+            model["qualityElo"] = "1178"
+
+    with pytest.raises(TypeError, match="Quality Elo is invalid"):
+        tts.parse_artificial_analysis_tts_leaderboard(_next_html(catalog))
+
+
+def test_board_is_registered_with_a_reviewed_model_floor():
     sync = BOARD_SYNCS["sync_artificial_analysis"]
     assert tts.BOARD in sync.boards
-    assert tts.BOARD.min_selected == len(tts.MODEL_PAPER_IDENTITIES)
+    assert tts.BOARD.min_selected == tts.MIN_SCORED_REVIEWED_MODELS
+    assert tts.BOARD.min_selected < len(tts.MODEL_PAPER_IDENTITIES)
     assert set(tts.BOARD.identities) == set(tts.MODEL_PAPER_IDENTITIES)
