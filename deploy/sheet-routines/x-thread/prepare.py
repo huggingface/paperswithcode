@@ -25,8 +25,8 @@ XLSX = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 
 
-def get(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "curl/8.5.0"})
+def get(url, user_agent="curl/8.5.0"):
+    request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.load(response)
@@ -36,8 +36,33 @@ def get(url):
         return {"_error": str(error)}
 
 
+def fxtwitter_post(tweet_id):
+    data = get(
+        f"https://api.fxtwitter.com/status/{tweet_id}",
+        "paperswithcode-x-thread-import/1.0",
+    )
+    tweet = data.get("tweet")
+    if not tweet:
+        return None
+    author = tweet.get("author") or {}
+    quoted = tweet.get("quote") or {}
+    return {
+        "handle": author.get("screen_name"),
+        "name": author.get("name"),
+        "text": tweet.get("text"),
+        "reply_to_handle": tweet.get("replying_to"),
+        "reply_to_id": tweet.get("replying_to_status"),
+        "quoted_handle": (quoted.get("author") or {}).get("screen_name"),
+        "quoted_id": quoted.get("id"),
+    }
+
+
 def post(tweet_id):
     data = get(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=a")
+    if "_error" in data and "404" not in data["_error"]:
+        fallback = fxtwitter_post(tweet_id)
+        if fallback:
+            return fallback
     user = data.get("user") or {}
     quoted = data.get("quoted_tweet") or {}
     return {

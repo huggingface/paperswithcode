@@ -3,7 +3,9 @@
 Two root systemd timers on the production host read Google Sheets with a
 headless `claude -p` run and write the results to Papers with Code through the
 admin API. Neither uses the paid X API: posts are read through X's free embed
-syndication endpoint (`cdn.syndication.twimg.com/tweet-result`).
+syndication endpoint (`cdn.syndication.twimg.com/tweet-result`), falling back to
+the public FxTwitter API (`api.fxtwitter.com/status/<id>`) when syndication
+refuses the request, as the backend's X-thread previews do.
 
 | Routine | Timer | Sheet | Writes |
 |---|---|---|---|

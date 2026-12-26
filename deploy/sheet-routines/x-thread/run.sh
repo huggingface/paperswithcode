@@ -23,6 +23,7 @@ uv run --env-file backend/keys.env python handoffs/export_sheet.py \
       "Bash(python3 -I handoffs/x-thread-routine/prepare.py *)" \
       "Bash(uv run --env-file backend/keys.env python handoffs/x-thread-routine/apply.py *)" \
       "Bash(curl -s -A curl/8.5.0 \"https://cdn.syndication.twimg.com/*)" \
+      "Bash(curl -s -A paperswithcode-x-thread-import/1.0 \"https://api.fxtwitter.com/*)" \
     > "$RUN_DIR/claude.log" 2>&1
 
 # claude -p exits 0 even when a denied tool call left nothing applied; fail the unit instead.
