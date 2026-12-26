@@ -255,108 +255,23 @@ class CurationScheduledPolicy:
                 "original source cell before conversion. Missing [task_id, "
                 f"dataset_id, metric]: {[list(key) for key in missing_score_keys]}"
             )
+        errors: list[tuple[Any, ValueError]] = []
         for item in body.evaluations:
-            leaderboard = (
-                self.db.query(TaskDataset)
-                .filter(
-                    TaskDataset.task_id == item.task_id,
-                    TaskDataset.dataset_id == item.dataset_id,
+            try:
+                self._validate_scheduled_evaluation(
+                    item, expected_source, score_evidence, evidence_by_id
                 )
-                .one_or_none()
+            except ValueError as exc:
+                errors.append((item, exc))
+        if len(errors) == 1:
+            raise errors[0][1]
+        if errors:
+            raise ValueError(
+                f"{len(errors)} evaluation errors; fix all before retrying: "
+                + "; ".join(
+                    f"[{item.task_id}, {item.dataset_id}] {exc}" for item, exc in errors
+                )
             )
-            if leaderboard is None:
-                raise ValueError(
-                    "Evaluation targets an unconfigured task/dataset leaderboard"
-                )
-            configured_rows = (
-                self.db.query(Metric)
-                .join(TaskDatasetMetric, TaskDatasetMetric.metric_id == Metric.id)
-                .filter(
-                    TaskDatasetMetric.task_id == item.task_id,
-                    TaskDatasetMetric.dataset_id == item.dataset_id,
-                )
-                .all()
-            )
-            configured = {metric.name: metric for metric in configured_rows}
-            if item.best_metric not in configured or set(item.metrics) - set(
-                configured
-            ):
-                raise ValueError("Evaluation contains an unconfigured metric")
-            if item.harness and not leaderboard.supports_harness:
-                raise ValueError("Harness is not supported by this leaderboard")
-            item.source_url = expected_source
-            item.external_source_url = expected_source
-            for metric_name, value in item.metrics.items():
-                try:
-                    numeric = float(str(value).rstrip("%"))
-                except ValueError as exc:
-                    raise ValueError("Evaluation metric must be numeric") from exc
-                if not math.isfinite(numeric):
-                    raise ValueError("Evaluation metric must be finite")
-                self._validate_metric_scale(configured[metric_name].scale, numeric)
-                evidence = score_evidence[(item.task_id, item.dataset_id, metric_name)]
-                validate_source_score(configured[metric_name].scale, numeric, evidence)
-                validate_board_scale(
-                    configured[metric_name].scale,
-                    evidence,
-                    lambda: self._board_metric_values(item, metric_name),
-                )
-            matches = self._matching_evaluations(item)
-            if matches:
-                canonical = self._canonical_evaluation(matches)
-                changes = self._evaluation_changes(canonical, item)
-                if not changes and len(matches) == 1:
-                    continue
-                audit = evidence_by_id.get(canonical.id)
-                if not audit:
-                    raise ValueError(
-                        "Existing evaluation updates require matched-row evidence"
-                    )
-                before = audit.get("before_state")
-                if before != self._evaluation_state(canonical):
-                    raise ValueError(
-                        "Existing evaluation changed after proposal context was read"
-                    )
-                supplied_diff = dict(audit.get("field_diff") or {})
-                for field in ("source_url", "external_source_url"):
-                    if field in changes:
-                        supplied_diff[field] = changes[field]
-                audit["field_diff"] = supplied_diff
-                if audit.get("field_diff") != changes or not audit.get("evidence"):
-                    raise ValueError(
-                        "Evaluation update requires the exact field diff and primary "
-                        f"evidence; expected field_diff for evaluation {canonical.id}: "
-                        f"{json.dumps(changes, sort_keys=True, default=str)}"
-                    )
-                if len(matches) > 1:
-                    duplicate_ids = sorted(
-                        int(value)
-                        for value in audit.get("duplicate_evaluation_ids", [])
-                    )
-                    if duplicate_ids != sorted(value.id for value in matches):
-                        raise ValueError(
-                            "Duplicate consolidation requires every matched row ID"
-                        )
-                    if not audit.get("canonical_selection_reason"):
-                        raise ValueError(
-                            "Duplicate consolidation requires a selection reason"
-                        )
-                    duplicate_states = audit.get("duplicate_before_states")
-                    if not isinstance(duplicate_states, list):
-                        raise ValueError(
-                            "Duplicate consolidation requires every before-state"
-                        )
-                    states_by_id = {
-                        value.get("id"): value
-                        for value in duplicate_states
-                        if isinstance(value, dict)
-                    }
-                    if states_by_id != {
-                        value.id: self._evaluation_state(value) for value in matches
-                    }:
-                        raise ValueError(
-                            "Duplicate consolidation before-states are incomplete or stale"
-                        )
         for removal in body.evaluation_removals:
             existing = self.db.get(Evaluation, removal.evaluation_id)
             if removal.before_state != self._evaluation_state(existing):
@@ -369,6 +284,114 @@ class CurationScheduledPolicy:
             "policy": "scheduled-add-evals-v1",
             "evaluations": len(body.evaluations),
         }
+
+    def _validate_scheduled_evaluation(
+        self, item, expected_source: str, score_evidence: dict, evidence_by_id: dict
+    ) -> None:
+        scale_errors: list[str] = []
+        leaderboard = (
+            self.db.query(TaskDataset)
+            .filter(
+                TaskDataset.task_id == item.task_id,
+                TaskDataset.dataset_id == item.dataset_id,
+            )
+            .one_or_none()
+        )
+        if leaderboard is None:
+            raise ValueError(
+                "Evaluation targets an unconfigured task/dataset leaderboard"
+            )
+        configured_rows = (
+            self.db.query(Metric)
+            .join(TaskDatasetMetric, TaskDatasetMetric.metric_id == Metric.id)
+            .filter(
+                TaskDatasetMetric.task_id == item.task_id,
+                TaskDatasetMetric.dataset_id == item.dataset_id,
+            )
+            .all()
+        )
+        configured = {metric.name: metric for metric in configured_rows}
+        if item.best_metric not in configured or set(item.metrics) - set(configured):
+            raise ValueError("Evaluation contains an unconfigured metric")
+        if item.harness and not leaderboard.supports_harness:
+            raise ValueError("Harness is not supported by this leaderboard")
+        item.source_url = expected_source
+        item.external_source_url = expected_source
+        for metric_name, value in item.metrics.items():
+            try:
+                numeric = float(str(value).rstrip("%"))
+            except ValueError as exc:
+                raise ValueError("Evaluation metric must be numeric") from exc
+            if not math.isfinite(numeric):
+                raise ValueError("Evaluation metric must be finite")
+            self._validate_metric_scale(configured[metric_name].scale, numeric)
+            evidence = score_evidence[(item.task_id, item.dataset_id, metric_name)]
+            try:
+                validate_source_score(configured[metric_name].scale, numeric, evidence)
+                validate_board_scale(
+                    configured[metric_name].scale,
+                    evidence,
+                    lambda: self._board_metric_values(item, metric_name),
+                )
+            except ValueError as exc:
+                scale_errors.append(str(exc))
+        if scale_errors:
+            raise ValueError("; ".join(scale_errors))
+        matches = self._matching_evaluations(item)
+        if matches:
+            canonical = self._canonical_evaluation(matches)
+            changes = self._evaluation_changes(canonical, item)
+            if not changes and len(matches) == 1:
+                return
+            audit = evidence_by_id.get(canonical.id)
+            if not audit:
+                raise ValueError(
+                    "Existing evaluation updates require matched-row evidence"
+                )
+            before = audit.get("before_state")
+            if before != self._evaluation_state(canonical):
+                raise ValueError(
+                    "Existing evaluation changed after proposal context was read"
+                )
+            supplied_diff = dict(audit.get("field_diff") or {})
+            for field in ("source_url", "external_source_url"):
+                if field in changes:
+                    supplied_diff[field] = changes[field]
+            audit["field_diff"] = supplied_diff
+            if audit.get("field_diff") != changes or not audit.get("evidence"):
+                raise ValueError(
+                    "Evaluation update requires the exact field diff and primary "
+                    f"evidence; expected field_diff for evaluation {canonical.id}: "
+                    f"{json.dumps(changes, sort_keys=True, default=str)}"
+                )
+            if len(matches) > 1:
+                duplicate_ids = sorted(
+                    int(value) for value in audit.get("duplicate_evaluation_ids", [])
+                )
+                if duplicate_ids != sorted(value.id for value in matches):
+                    raise ValueError(
+                        "Duplicate consolidation requires every matched row ID"
+                    )
+                if not audit.get("canonical_selection_reason"):
+                    raise ValueError(
+                        "Duplicate consolidation requires a selection reason"
+                    )
+                duplicate_states = audit.get("duplicate_before_states")
+                if not isinstance(duplicate_states, list):
+                    raise ValueError(
+                        "Duplicate consolidation requires every before-state"
+                    )
+                states_by_id = {
+                    value.get("id"): value
+                    for value in duplicate_states
+                    if isinstance(value, dict)
+                }
+                if states_by_id != {
+                    value.id: self._evaluation_state(value) for value in matches
+                }:
+                    raise ValueError(
+                        "Duplicate consolidation before-states are incomplete or stale"
+                    )
 
     def _validate_scheduled_capability_boundary(
         self, row, body: ApplyMutationRequest
