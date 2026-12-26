@@ -36,13 +36,18 @@ def get(url, user_agent="curl/8.5.0"):
         return {"_error": str(error)}
 
 
+def oembed_not_found(tweet_id):
+    data = get(f"https://publish.x.com/oembed?url=https://x.com/i/status/{tweet_id}")
+    return "404" in data.get("_error", "")
+
+
 def fxtwitter_post(tweet_id):
     data = get(
         f"https://api.fxtwitter.com/status/{tweet_id}",
         "paperswithcode-x-thread-import/1.0",
     )
     tweet = data.get("tweet")
-    if not tweet and "404" in data.get("_error", ""):
+    if not tweet and "404" in data.get("_error", "") and oembed_not_found(tweet_id):
         tweet = {}
     if tweet is None:
         return None
