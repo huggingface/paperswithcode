@@ -255,6 +255,7 @@ class CurationScheduledPolicy:
                 "original source cell before conversion. Missing [task_id, "
                 f"dataset_id, metric]: {[list(key) for key in missing_score_keys]}"
             )
+        scale_errors: list[str] = []
         for item in body.evaluations:
             leaderboard = (
                 self.db.query(TaskDataset)
@@ -295,12 +296,19 @@ class CurationScheduledPolicy:
                     raise ValueError("Evaluation metric must be finite")
                 self._validate_metric_scale(configured[metric_name].scale, numeric)
                 evidence = score_evidence[(item.task_id, item.dataset_id, metric_name)]
-                validate_source_score(configured[metric_name].scale, numeric, evidence)
-                validate_board_scale(
-                    configured[metric_name].scale,
-                    evidence,
-                    lambda: self._board_metric_values(item, metric_name),
-                )
+                try:
+                    validate_source_score(
+                        configured[metric_name].scale, numeric, evidence
+                    )
+                    validate_board_scale(
+                        configured[metric_name].scale,
+                        evidence,
+                        lambda: self._board_metric_values(item, metric_name),
+                    )
+                except ValueError as exc:
+                    scale_errors.append(
+                        f"[{item.task_id}, {item.dataset_id}, {metric_name}] {exc}"
+                    )
             matches = self._matching_evaluations(item)
             if matches:
                 canonical = self._canonical_evaluation(matches)
@@ -357,6 +365,11 @@ class CurationScheduledPolicy:
                         raise ValueError(
                             "Duplicate consolidation before-states are incomplete or stale"
                         )
+        if scale_errors:
+            raise ValueError(
+                f"{len(scale_errors)} score scale error(s); fix all before "
+                "retrying: " + "; ".join(scale_errors)
+            )
         for removal in body.evaluation_removals:
             existing = self.db.get(Evaluation, removal.evaluation_id)
             if removal.before_state != self._evaluation_state(existing):

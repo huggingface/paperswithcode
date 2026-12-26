@@ -1013,6 +1013,68 @@ def test_scheduled_evaluation_accepts_configured_metric_names(
     assert result == {"policy": "scheduled-add-evals-v1", "evaluations": 1}
 
 
+def test_scheduled_evaluation_reports_every_scale_error_at_once():
+    from backend.models.database import Metric, Paper, TaskDataset
+
+    paper = SimpleNamespace(
+        id=42, source="arxiv", source_url=None, arxiv_id="2601.00001"
+    )
+    leaderboard = SimpleNamespace(supports_harness=False)
+    metric = SimpleNamespace(name="GenEval Score", scale="0-100")
+
+    class Query:
+        def __init__(self, model):
+            self.model = model
+
+        def join(self, *_args):
+            return self
+
+        def filter(self, *_args):
+            return self
+
+        def one_or_none(self):
+            return leaderboard if self.model is TaskDataset else None
+
+        def all(self):
+            return [metric] if self.model is Metric else []
+
+    class Database:
+        def get(self, model, _key):
+            return paper if model is Paper else None
+
+        def query(self, model):
+            return Query(model)
+
+    row = job_row(
+        kind="add-evals",
+        paper_id=42,
+        trigger="hf-daily-cron",
+        trace_status="preapply_stored",
+    )
+    first = _evaluation(model_name="Useful Model")
+    second = _evaluation(model_name="Useful Model")
+    second.dataset_id = 341
+    for evaluation in (first, second):
+        evaluation.metrics = {"GenEval Score": 90}
+    body = ApplyMutationRequest(
+        evaluations=[first, second],
+        evaluation_removals=[],
+        benchmark_gaps=[],
+        validation_evidence=[],
+        score_evidence=[
+            _score_evidence(source_scale="native"),
+            _score_evidence(dataset_id=341, source_scale="native"),
+        ],
+    )
+    service = _service(Database(), SimpleNamespace())
+    with pytest.raises(ValueError) as error:
+        _scheduled_policy(service, row, body)
+    message = str(error.value)
+    assert message.startswith("2 score scale error(s)")
+    assert "[19, 340, GenEval Score] Rate metric" in message
+    assert "[19, 341, GenEval Score] Rate metric" in message
+
+
 @pytest.mark.parametrize(
     "board,source_value,source_scale,stored,error",
     [
