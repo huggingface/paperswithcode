@@ -42,7 +42,9 @@ def fxtwitter_post(tweet_id):
         "paperswithcode-x-thread-import/1.0",
     )
     tweet = data.get("tweet")
-    if not tweet:
+    if not tweet and "404" in data.get("_error", ""):
+        tweet = {}
+    if tweet is None:
         return None
     author = tweet.get("author") or {}
     quoted = tweet.get("quote") or {}
@@ -50,7 +52,7 @@ def fxtwitter_post(tweet_id):
         "fetch_failed": False,
         "handle": author.get("screen_name"),
         "name": author.get("name"),
-        "text": tweet.get("text"),
+        "text": tweet.get("text") or data.get("_error"),
         "reply_to_handle": tweet.get("replying_to"),
         "reply_to_id": tweet.get("replying_to_status"),
         "quoted_handle": (quoted.get("author") or {}).get("screen_name"),
