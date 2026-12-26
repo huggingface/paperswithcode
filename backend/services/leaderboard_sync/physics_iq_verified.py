@@ -35,13 +35,19 @@ METRIC_BY_TRACK = {
     "v2v": "Physics-IQ Verified Score (V2V)",
 }
 TRACK_BY_INPUT_TYPE = {"i2v": "i2v", "multiframe (v2v)": "v2v"}
+NON_VIDEO_MODEL_INPUT_TYPES = frozenset(
+    {
+        "i2misc (programmatically rendered control video)",
+        "v2misc (fully rendered physics simulation)",
+    }
+)
 LEADERBOARD_HEADING = "### Physics-IQ Verified Leaderboard"
 TABLE_HEADER = (
     "#",
     "Model",
-    "input type",
-    "Physics-IQ verified",
-    "date added (YYYY-MM-DD)",
+    "Submission type",
+    "Physics-IQ Verified",
+    "Date added (YYYY-MM-DD)",
 )
 MIN_EXPECTED_ROWS = 30
 MAX_EXPECTED_ROWS = 300
@@ -318,6 +324,8 @@ def parse_physics_iq_leaderboard(markdown: str) -> list[PhysicsIqEntry]:
     for line in lines[header_index + 2 :]:
         if not line.strip().startswith("|"):
             break
+        if any(cell in NON_VIDEO_MODEL_INPUT_TYPES for cell in _cells(line)):
+            continue
         entry = _entry(line)
         if entry.key in seen:
             raise ValueError(f"Physics-IQ README repeats {entry.key!r}")

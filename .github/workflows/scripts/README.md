@@ -616,7 +616,7 @@ categories or the 27-task count change, on an unreviewed harness label, a model
 run in two setups, or a board outside 5–100 rows.
 
 `sync_rsi_inference.py` keeps three benchmarks on task `auto-research` equal to
-Apple's RSI-Inference Bench leaderboard (`docs/leaderboard.html` in
+Apple's RSI-Inference Bench leaderboard (`docs/index.html` in
 `apple-aiml-research/ml-rsi-inference-bench`, read from
 raw.githubusercontent.com): `rsi-inference-bench` (joint Bradley-Terry rating
 on the Elo scale, metric Elo), `rsi-inference-bench-model-support` (Day-0
