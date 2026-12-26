@@ -1013,7 +1013,7 @@ def test_scheduled_evaluation_accepts_configured_metric_names(
     assert result == {"policy": "scheduled-add-evals-v1", "evaluations": 1}
 
 
-def test_scheduled_evaluation_reports_every_scale_error_at_once():
+def test_scheduled_evaluation_reports_every_evaluation_error_at_once():
     from backend.models.database import Metric, Paper, TaskDataset
 
     paper = SimpleNamespace(
@@ -1054,25 +1054,30 @@ def test_scheduled_evaluation_reports_every_scale_error_at_once():
     first = _evaluation(model_name="Useful Model")
     second = _evaluation(model_name="Useful Model")
     second.dataset_id = 341
-    for evaluation in (first, second):
+    third = _evaluation(model_name="Useful Model")
+    third.dataset_id = 342
+    third.harness = "Custom harness"
+    for evaluation in (first, second, third):
         evaluation.metrics = {"GenEval Score": 90}
     body = ApplyMutationRequest(
-        evaluations=[first, second],
+        evaluations=[first, second, third],
         evaluation_removals=[],
         benchmark_gaps=[],
         validation_evidence=[],
         score_evidence=[
             _score_evidence(source_scale="native"),
             _score_evidence(dataset_id=341, source_scale="native"),
+            _score_evidence(dataset_id=342),
         ],
     )
     service = _service(Database(), SimpleNamespace())
     with pytest.raises(ValueError) as error:
         _scheduled_policy(service, row, body)
     message = str(error.value)
-    assert message.startswith("2 score scale error(s)")
-    assert "[19, 340, GenEval Score] Rate metric" in message
-    assert "[19, 341, GenEval Score] Rate metric" in message
+    assert message.startswith("3 evaluation errors")
+    assert "[19, 340] Rate metric 'GenEval Score'" in message
+    assert "[19, 341] Rate metric 'GenEval Score'" in message
+    assert "[19, 342] Harness is not supported" in message
 
 
 @pytest.mark.parametrize(
