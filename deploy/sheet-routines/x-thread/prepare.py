@@ -47,6 +47,7 @@ def fxtwitter_post(tweet_id):
     author = tweet.get("author") or {}
     quoted = tweet.get("quote") or {}
     return {
+        "fetch_failed": False,
         "handle": author.get("screen_name"),
         "name": author.get("name"),
         "text": tweet.get("text"),
@@ -59,13 +60,15 @@ def fxtwitter_post(tweet_id):
 
 def post(tweet_id):
     data = get(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=a")
-    if "_error" in data and "404" not in data["_error"]:
+    fetch_failed = "_error" in data and "404" not in data["_error"]
+    if fetch_failed:
         fallback = fxtwitter_post(tweet_id)
         if fallback:
             return fallback
     user = data.get("user") or {}
     quoted = data.get("quoted_tweet") or {}
     return {
+        "fetch_failed": fetch_failed,
         "handle": user.get("screen_name"),
         "name": user.get("name"),
         "text": data.get("text") or data.get("_error") or data.get("__typename"),
