@@ -173,6 +173,11 @@ def test_fetch_reads_the_raw_repository_page():
     assert fetch_rsi_inference_boards(client) == parse_rsi_inference(FIXTURE_TEXT)
 
 
+def test_rating_without_a_method_label_is_accepted_when_name_and_weights_match():
+    text = _with(lambda data: data["rating"].pop("method"))
+    assert parse_rsi_inference(text) == parse_rsi_inference(FIXTURE_TEXT)
+
+
 def test_incomplete_rows_are_skipped():
     text = _with(lambda data: data["joint"][0].update(complete=False))
     rating = parse_rsi_inference(text)[0][1]
@@ -184,6 +189,15 @@ def test_incomplete_rows_are_skipped():
     [
         (lambda d: d.update(schema="rsi-inference-leaderboard/2"), "schema changed"),
         (lambda d: d["rating"].update(method="bt-elo-v3"), "rating method"),
+        (
+            lambda d: d["rating"].pop("method") and d["rating"].update(name="Elo"),
+            "rating method",
+        ),
+        (
+            lambda d: d["rating"].pop("method")
+            and d["rating"]["weights"].update(regression=0.5),
+            "rating method",
+        ),
         (lambda d: d["release"].update(tasks=40), "release has 40 tasks"),
         (lambda d: d["tracks"][0].update(tasks_released=12), "tracks changed"),
         (lambda d: d["joint"][1].update(rank=3), "joint rank 3 at row 2"),

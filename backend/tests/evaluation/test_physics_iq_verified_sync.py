@@ -235,7 +235,7 @@ def test_parse_and_fetch_readme_table():
     "old, new, message",
     [
         ("### Physics-IQ Verified Leaderboard", "### Leaderboard", "no Verified"),
-        ("| Physics-IQ verified |", "| Score |", "header changed"),
+        ("| Physics-IQ Verified |", "| Score |", "header changed"),
         ("| i2v | 25.3", "| t2v | 25.3", "input type is unknown"),
         ("| 25.3 <small>", "| 125.3 <small>", "outside 0-100"),
         ("| 25.3 <small>", "| n/a <small>", "score is invalid"),
@@ -252,6 +252,22 @@ def test_parser_fails_loudly_on_layout_changes(old, new, message):
     assert old in README
     with pytest.raises(ValueError, match=message):
         parse_physics_iq_leaderboard(README.replace(old, new, 1))
+
+
+def test_rows_rendered_without_a_video_model_are_skipped():
+    lines = README.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("| 1 |"))
+    misc = [
+        "| 0 | [Laplace](https://github.com/InviscidAI/laplace) reported "
+        "[here](https://github.com/InviscidAI/laplace) | "
+        "v2misc (fully rendered physics simulation) | 69.30 <small>± 0.50</small> "
+        "| 2026-12-23 |",
+        "| 0 | [Program2Video](https://arxiv.org/abs/2612.13678) reported "
+        "[here](https://arxiv.org/abs/2612.13678) | "
+        "i2misc (programmatically rendered control video) | 44.2 | 2026-12-23 |",
+    ]
+    readme = "\n".join(lines[:first] + misc + lines[first:])
+    assert parse_physics_iq_leaderboard(readme) == parse_physics_iq_leaderboard(README)
 
 
 def test_parser_enforces_row_bounds_and_uniqueness():

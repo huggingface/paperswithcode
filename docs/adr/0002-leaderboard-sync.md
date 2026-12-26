@@ -288,6 +288,10 @@ Each new JevBench scoring method restates every score on a different scale. The 
 
 Code: `backend/services/leaderboard_sync/jevbench.py`
 
+Since 2026-12-22 the API marks systems re-measured in a v1.8 release with `method: null` and `remeasured_in` set, while rescored older runs keep `method: "v1.7"`. Both are ranked on the same v1.7 board, so a row is accepted when its method is METHOD or when its method is null and `remeasured_in` names a release. Any other method still aborts the parse.
+
+Code: `backend/services/leaderboard_sync/jevbench.py::_scored_with_method`
+
 ## Leaderboard model-cell badges are display markers, not identity
 
 Since 2026-11-14 the Open TTS leaderboard appends display badges such as 'NEW' after the model link. The model-link pattern allows trailing span and sup markers so they neither break parsing nor change the model identity.
@@ -568,6 +572,10 @@ physics-iq-verified.anates.ai renders its table from data compiled into its Next
 
 Code: `backend/services/leaderboard_sync/physics_iq_verified.py::PHYSICS_IQ_README_URL`
 
+On 2026-12-23 the README added two submission types, `i2misc (programmatically rendered control video)` and `v2misc (fully rendered physics simulation)`, for entries that render physics without a video generation model. They do not belong on a video generation leaderboard, so the parser skips those rows; any other unknown submission type still aborts the parse.
+
+Code: `backend/services/leaderboard_sync/physics_iq_verified.py::NON_VIDEO_MODEL_INPUT_TYPES`
+
 ## Physics-IQ sync refuses tracks whose reviewed subset collapses
 
 Besides overall row-count bounds, the Physics-IQ Verified sync requires at least 20 reviewed i2v rows and 5 reviewed v2v rows before it updates that track. If upstream relabels rows so the reviewed subset collapses, the track is left untouched rather than having most of its leaderboard deleted.
@@ -585,6 +593,12 @@ Code: `backend/services/leaderboard_sync/physics_iq_verified.py::MODEL_IDENTITIE
 Qwen3.6-Max only shipped as a preview release, so the board's 'Qwen 3.6 Max' row is linked to the Qwen3.6-Max-Preview identity and its blog post. Creating a non-preview Qwen3.6-Max model would invent a release that does not exist.
 
 Code: `backend/services/leaderboard_sync/board_identities.py::IDENTITIES`
+
+## RSI-Inference sync pins the rating by method, name and weights
+
+On 2026-12-21 Apple moved the RSI-Inference leaderboard from `docs/leaderboard.html` to `docs/index.html`, served by GitHub Pages, and the old file became a redirect stub. The 2026-12-18 snapshot also dropped the `rating.method` label (`weighted-bt-elo-v2`) while keeping the rating name, mean and category weights. The parser now reads `docs/index.html` and accepts a missing method label only when the rating name and weights equal the reviewed ones; a different method label, name or weighting still aborts the parse.
+
+Code: `backend/services/leaderboard_sync/rsi_inference.py::_check_release`
 
 ## RSI-Exam sync is pinned to one reviewed release
 

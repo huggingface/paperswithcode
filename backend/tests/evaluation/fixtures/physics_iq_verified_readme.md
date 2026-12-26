@@ -42,7 +42,7 @@ The leaderboard is also hosted at: [physics-iq-verified.anates.ai](https://physi
 
 Note: the test data must under no circumstances be used to improve a submission score - not for BoN selection, and not by a prompt rewriter. E.g., we've seen frontier models independently download the test data when asked to optimize prompts. If using a frontier LLM prompt rewriter, disable internet access and make sure it doesn't have or gain access to the test data.
 
-| # | Model | input type | Physics-IQ verified | date added (YYYY-MM-DD) |
+| # | Model | Submission type | Physics-IQ Verified | Date added (YYYY-MM-DD) |
 |---|---|---|---|---|
 | 1 | [Odyssey-3 Pro](https://odyssey.systems) + best-of-8 ([WMReward](https://arxiv.org/abs/2601.10553) + MBR consensus, rank-sum) <small>(custom prompts)</small> reported [here](https://github.com/google-deepmind/physics-IQ-benchmark/pull/90) | multiframe (v2v) | **66.10** <br> 🥇 v2v | 2026-10-08 |
 | 2 | [Odyssey-3](https://odyssey.systems) + best-of-8 ([WMReward](https://arxiv.org/abs/2601.10553) + MBR consensus, rank-sum) <small>(custom prompts)</small> reported [here](https://github.com/google-deepmind/physics-IQ-benchmark/pull/90) | multiframe (v2v) | **64.43** <br> 🥈 v2v | 2026-10-08 |

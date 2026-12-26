@@ -158,6 +158,17 @@ def _axis(system: dict, name: str) -> str:
     return "n/a" if value is None else f"{value:.1f}"
 
 
+def _scored_with_method(system: dict) -> bool:
+    if system.get("method") == METHOD:
+        return True
+    remeasured_in = system.get("remeasured_in")
+    return (
+        system.get("method") is None
+        and isinstance(remeasured_in, str)
+        and bool(remeasured_in)
+    )
+
+
 def parse_jevbench(text: str) -> list[LeaderboardEntry]:
     """Parse the official API board, failing on any method or layout change."""
     try:
@@ -199,7 +210,7 @@ def parse_jevbench(text: str) -> list[LeaderboardEntry]:
         if (
             system.get("ranked") is not True
             or system.get("listing") not in RANKED_LISTINGS
-            or system.get("method") != METHOD
+            or not _scored_with_method(system)
         ):
             raise ValueError(f"JevBench ranks an unranked or stale row: {name}")
         if isinstance(score, bool) or not isinstance(score, (int, float)):

@@ -200,6 +200,10 @@ def _broken(change) -> str:
             "unranked or stale row: Drex Max",
         ),
         (
+            _broken(lambda p: _system(p, "drex-max").update(method=None)),
+            "unranked or stale row: Drex Max",
+        ),
+        (
             _broken(lambda p: _system(p, "drex-max").update(composite_score=99)),
             "out of rank order: Drex Max",
         ),
@@ -223,6 +227,13 @@ def test_parser_keeps_ranked_rows_over_the_quality_view_cap():
     _system(payload, "drex-max")["listing"] = "ranked_over_cap"
     entries = {entry.name: entry for entry in parse_jevbench(json.dumps(payload))}
     assert len(entries) == 48
+    assert entries["Drex Max"].value == Decimal("75.38")
+
+
+def test_parser_keeps_rows_remeasured_under_the_current_method():
+    payload = _payload()
+    _system(payload, "drex-max").update(method=None, remeasured_in="v1.8.40")
+    entries = {entry.name: entry for entry in parse_jevbench(json.dumps(payload))}
     assert entries["Drex Max"].value == Decimal("75.38")
 
 

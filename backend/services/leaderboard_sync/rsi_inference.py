@@ -1,7 +1,7 @@
 """Live boards for the official RSI-Inference Bench leaderboard.
 
 Apple's RSI-Inference Bench publishes its leaderboard as
-``docs/leaderboard.html`` in the ``apple-aiml-research/ml-rsi-inference-bench``
+``docs/index.html`` (GitHub Pages) in the ``apple-aiml-research/ml-rsi-inference-bench``
 repository; the page renders from a plain-data ``window.RSI_LEADERBOARD``
 object. Three PwC benchmarks on ``auto-research`` mirror it: the joint
 category-weighted Bradley-Terry rating on the Elo scale, the Day-0 Model
@@ -28,17 +28,20 @@ from backend.services.leaderboard_sync.engine import (
     js_literal,
 )
 
-RSI_INFERENCE_URL = (
-    "https://htmlpreview.github.io/?https://github.com/apple-aiml-research/"
-    "ml-rsi-inference-bench/blob/main/docs/leaderboard.html"
-)
+RSI_INFERENCE_URL = "https://apple-aiml-research.github.io/ml-rsi-inference-bench/"
 RSI_INFERENCE_DATA_URL = (
     "https://raw.githubusercontent.com/apple-aiml-research/"
-    "ml-rsi-inference-bench/main/docs/leaderboard.html"
+    "ml-rsi-inference-bench/main/docs/index.html"
 )
 TASK_SLUG = "auto-research"
 SCHEMA = "rsi-inference-leaderboard/1"
 RATING_METHOD = "weighted-bt-elo-v2"
+RATING_NAME = "Category-weighted Bradley-Terry rating on the Elo scale"
+RATING_WEIGHTS = {
+    "model_support": 0.25,
+    "throughput_optimization": 0.5,
+    "regression": 0.25,
+}
 RELEASE_TASKS = 37
 TRACK_TASKS = {"model_support": 10, "optimization": 27}
 MIN_EXPECTED_ENTRIES = 5
@@ -187,8 +190,13 @@ def _lab(name: str) -> str:
 def _check_release(data: dict[str, Any]) -> None:
     if data.get("schema") != SCHEMA:
         raise ValueError(f"RSI-Inference schema changed: {data.get('schema')!r}")
-    method = (data.get("rating") or {}).get("method")
-    if method != RATING_METHOD:
+    rating = data.get("rating") or {}
+    method = rating.get("method", RATING_METHOD)
+    if (
+        method != RATING_METHOD
+        or rating.get("name") != RATING_NAME
+        or rating.get("weights") != RATING_WEIGHTS
+    ):
         raise ValueError(f"RSI-Inference rating method changed: {method!r}")
     tasks = (data.get("release") or {}).get("tasks")
     if tasks != RELEASE_TASKS:
