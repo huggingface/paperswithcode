@@ -3,6 +3,8 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 
+import pytest
+
 from backend.services.cron.health import WORK_METRICS_PROVIDERS, evaluate_job_health
 from backend.services.cron.registry import get_cron_job, list_cron_jobs
 
@@ -63,6 +65,40 @@ def test_hot_github_policy_owns_rate_limit_reserve_rule():
 
     assert result["output_health"]["status"] == "broken"
     assert "reserve violated" in result["output_health"]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("is_running", "oldest_wait", "expected"),
+    [(True, 31, "running"), (True, 46, "broken"), (False, 31, "broken")],
+)
+def test_hot_github_policy_allows_queue_wait_while_a_run_drains_it(
+    is_running, oldest_wait, expected
+):
+    job = _job_with_alias("update_hot_github_trending")
+    now = datetime(2026, 12, 29, 7, 3, tzinfo=timezone.utc)
+
+    result = evaluate_job_health(
+        job,
+        {
+            "status": "success",
+            "last_run": now,
+            "is_running": is_running,
+            "work_metrics": {},
+        },
+        db_metrics={
+            "last_write": now,
+            "recent_writes": 1,
+            "hot_repository_count": 876,
+            "oldest_eligible_wait_minutes": oldest_wait,
+            "stale_paper_scores": 0,
+            "one_snapshot_over_30m": 0,
+        },
+        lock_state={"exists": False, "held": False, "stale": False},
+        process_running=is_running,
+        now=now,
+    )
+
+    assert result["output_health"]["status"] == expected
 
 
 def test_github_stars_policy_owns_failed_queue_rule():
