@@ -288,7 +288,7 @@ def _hot_github_trending_contract(
         if context.db_reason:
             reasons = [reason for reason in reasons if reason != context.db_reason]
 
-    if oldest_wait > 30:
+    if oldest_wait > (45 if context.running else 30):
         status = _worse_output(status, "broken")
         reasons.append(f"oldest eligible hot repository has waited {oldest_wait}m")
     if stale_scores:
