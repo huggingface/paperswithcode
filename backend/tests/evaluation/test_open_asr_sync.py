@@ -35,7 +35,7 @@ from backend.services.leaderboard_sync.open_asr import (
     OpenAsrEntry,
     _model_identity_matches_paper,
     best_runtime_variants,
-    default_table_columns,
+    default_table_inputs,
     display_model_names,
     fetch_open_asr_leaderboard,
     hub_model_id,
@@ -75,16 +75,27 @@ def _payload(count: int = 40):
     }
 
 
-SPACE_DEFAULT_COLUMNS = ["RTFx ⬆️️", "AMI-Cleaned", "SPGISpeech"]
+SPACE_DEFAULT_COLUMNS = ["AMI-Cleaned", "SPGISpeech"]
 
 
-def _view_api(*, return_format, print_info, default=SPACE_DEFAULT_COLUMNS):
+def _view_api(*, return_format, print_info, metadata=None):
     assert (return_format, print_info) == ("dict", False)
+    defaults = {
+        "version_id": "latest",
+        "search": None,
+        "types": ["Show proprietary (API) models"],
+        "llm": False,
+        "wer": list(SPACE_DEFAULT_COLUMNS),
+        "entity": ["Average Entity Match ⬆️"],
+        "metadata": ["RTFx ⬆️️"] if metadata is None else metadata,
+        "size": 99.9,
+        "by_entity": False,
+    }
     parameters = [
-        {"parameter_name": "version_id", "parameter_default": "latest"},
-        {"parameter_name": "selected_columns", "parameter_default": list(default)},
+        {"parameter_name": name, "parameter_default": value}
+        for name, value in defaults.items()
     ]
-    return {"named_endpoints": {"/_main_table_update": {"parameters": parameters}}}
+    return {"named_endpoints": {"/_update_grouped_table": {"parameters": parameters}}}
 
 
 def _hub_error() -> HfHubHTTPError:
@@ -162,18 +173,33 @@ def _legacy(paper_id: int, model_id: str, rank: int = 1, **fields) -> Evaluation
     )
 
 
-def test_default_columns_follow_space_and_keep_license_once():
+def test_default_inputs_follow_space_and_keep_license_once():
     class Client:
         view_api = staticmethod(_view_api)
 
-    assert default_table_columns(Client()) == [*SPACE_DEFAULT_COLUMNS, "License"]
+    inputs = default_table_inputs(Client())
+    assert inputs["wer"] == SPACE_DEFAULT_COLUMNS
+    assert inputs["metadata"] == ["RTFx ⬆️️", "License"]
 
     class LicensedClient:
         @staticmethod
         def view_api(**kwargs):
-            return _view_api(**kwargs, default=["License", "AMI-Cleaned"])
+            return _view_api(**kwargs, metadata=["License", "RTFx ⬆️️"])
 
-    assert default_table_columns(LicensedClient()) == ["License", "AMI-Cleaned"]
+    assert default_table_inputs(LicensedClient())["metadata"] == [
+        "License",
+        "RTFx ⬆️️",
+    ]
+
+
+def test_default_inputs_reject_a_malformed_column_default():
+    class Client:
+        @staticmethod
+        def view_api(**kwargs):
+            return _view_api(**kwargs, metadata="RTFx")
+
+    with pytest.raises(TypeError, match="metadata"):
+        default_table_inputs(Client())
 
 
 def test_parse_and_fetch_public_leaderboard_contract():
@@ -186,24 +212,22 @@ def test_parse_and_fetch_public_leaderboard_contract():
 
         view_api = staticmethod(_view_api)
 
-        def predict(
-            self,
-            *,
-            version_id,
-            search_query,
-            show_proprietary,
-            show_llm,
-            selected_columns,
-            api_name,
-        ):
-            assert version_id == "latest"
-            assert (search_query, show_proprietary, show_llm) == (
-                "",
-                ["Show proprietary (API) models", "Show (known) ensemble models"],
-                False,
-            )
-            assert selected_columns == [*SPACE_DEFAULT_COLUMNS, "License"]
-            assert api_name == "/_main_table_update"
+        def predict(self, *, api_name, **inputs):
+            assert api_name == "/_update_grouped_table"
+            assert inputs == {
+                "version_id": "latest",
+                "search": "",
+                "types": [
+                    "Show proprietary (API) models",
+                    "Show (known) ensemble models",
+                ],
+                "llm": False,
+                "wer": SPACE_DEFAULT_COLUMNS,
+                "entity": ["Average Entity Match ⬆️"],
+                "metadata": ["RTFx ⬆️️", "License"],
+                "size": 99.9,
+                "by_entity": False,
+            }
             return {
                 "datatype": ["str", "str", "markdown", "number", "number"],
                 "value": payload,
