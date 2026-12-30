@@ -21,6 +21,9 @@ from PyPDF2.errors import PdfReadError
 GITHUB_URL_PATTERN = r"\bhttps?:\/\/github\.com[^\s]*\b"
 PROJECT_PAGE_URL_PATTERN = r"\bhttps?:\/\/[^\s\/]+\.github\.io[^\s]*\b"
 MAX_TEXT_BYTES = 2_000_000
+# Matches the backend's PAPER_MARKDOWN_MAX_BYTES, which releases a paper to
+# curation once its bucket Markdown is ready; long surveys exceed 2 MB.
+MAX_PAPER_MARKDOWN_BYTES = 64 * 1024 * 1024
 MAX_PDF_BYTES = 20_000_000
 # Image-heavy technical reports often exceed MAX_PDF_BYTES; only page 1 is read.
 MAX_FRONT_MATTER_PDF_BYTES = 60_000_000
@@ -504,7 +507,7 @@ def extract_candidates(
         if token:
             try:
                 markdown, final_url = fetch_ocr_markdown(
-                    arxiv_id, MAX_TEXT_BYTES, token=token
+                    arxiv_id, MAX_PAPER_MARKDOWN_BYTES, token=token
                 )
                 validate_paper_text(markdown)
                 fetched(
@@ -530,7 +533,7 @@ def extract_candidates(
         if token:
             try:
                 markdown, final_url = fetch_external_markdown(
-                    paper["id"], MAX_TEXT_BYTES, token=token
+                    paper["id"], MAX_PAPER_MARKDOWN_BYTES, token=token
                 )
                 validate_paper_text(markdown)
                 fetched(

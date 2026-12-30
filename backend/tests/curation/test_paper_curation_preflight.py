@@ -448,6 +448,33 @@ def test_preflight_marks_missing_public_and_ocr_markdown_as_awaiting(monkeypatch
     assert result["markdown_available"] is False
 
 
+def test_preflight_reads_ocr_markdown_larger_than_the_text_budget(monkeypatch):
+    monkeypatch.setenv(url_preflight.OCR_MARKDOWN_TOKEN_ENV, "hf-test")
+    monkeypatch.setattr(
+        url_preflight.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: _HeadResponse(),
+    )
+    survey = PAPER_TEXT + b"x" * 3_176_543
+
+    def unavailable(url: str, _limit: int):
+        raise urllib.error.HTTPError(url, 404, "not found", {}, None)
+
+    def ocr_markdown(_arxiv_id: str, limit: int, *, token: str):
+        if len(survey) > limit:
+            raise url_preflight.ResponseTooLarge(f"response exceeds {limit} bytes")
+        return survey, "https://huggingface.co/buckets/ocr.md"
+
+    context = _context(project_page=False)
+    context["paper"]["repositories"] = []
+    result = url_preflight.extract_candidates(
+        context, fetch=unavailable, fetch_ocr_markdown=ocr_markdown
+    )
+
+    assert result["awaiting_markdown"] is False
+    assert result["markdown_available"] is True
+
+
 def test_fetch_ocr_markdown_uses_authenticated_bucket_download(monkeypatch):
     captured = {}
 
