@@ -264,6 +264,8 @@ On 2026-10-22 the Open ASR Space added a leading version_id input, which misalig
 
 Code: `backend/services/leaderboard_sync/open_asr.py::fetch_open_asr_leaderboard`
 
+On 2026-12-29 the Space replaced `/_main_table_update` with `/_update_grouped_table`, which splits the column selection into `wer`, `entity` and `metadata` inputs. The sync reads every default input from the endpoint, so Average WER still covers the public default WER columns, and overrides only the version (`latest`), the empty search, the shown model groups, `llm` and `by_entity` (both false), adding License to `metadata`.
+
 ## Intelligence Index sanity floor allows partial re-scoring
 
 The sync refuses Intelligence Index responses with fewer than 50 scored models. The floor is set this low because Index v5 (2026-10-27) re-scored only 77 models at launch; a higher floor would reject legitimate responses after a version bump.
@@ -489,6 +491,12 @@ Code: `backend/services/leaderboard_sync/open_asr_board.py`
 The Open ASR leaderboard's License column is requested so the sync can mark each model open or proprietary. It is a text column, so it never enters the computed WER average over the numeric dataset columns.
 
 Code: `backend/services/leaderboard_sync/open_asr.py::LICENSE_COLUMN`
+
+## Open TTS verifies filters through the Space's summary line
+
+On 2026-12-29 the Space stopped echoing the language, dataset and cloning inputs in its `/partial` response and moved the table to output 3. The parser now checks the summary line ("evaluated on all of <languages> across every selected dataset — averaged over <datasets>, without voice cloning"): its languages must equal the requested set, its datasets must be a non-empty subset of DEFAULT_DATASETS (the Space averages a language only over the datasets that cover it, for example French without Seed-TTS), and cloning must be off. Language choices come from the `langs` input's enum in the API schema. The sync passes `category="all"` explicitly and leaves `max_size` at its default, which equals the slider maximum and filters nothing.
+
+Code: `backend/services/leaderboard_sync/open_tts.py::_table_value`
 
 ## Open TTS all-languages board averages only the core languages
 

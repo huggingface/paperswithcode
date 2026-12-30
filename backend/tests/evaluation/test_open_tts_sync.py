@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import BigInteger, create_engine
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.ext.compiler import compiles
@@ -89,44 +90,36 @@ def _payload(count: int = 15):
     }
 
 
-def _response(
-    payload, *, language=None, datasets=None, clone=False, language_choices=None
-):
+def _response(payload, *, language=None, datasets=None, clone=False):
     selected_language = language or [DEFAULT_LANGUAGE]
     selected_datasets = datasets or DEFAULT_DATASETS
-    language_choices = language_choices or [
-        ["🇬🇧 English", "🇬🇧 English"],
-        ["🇨🇳 Chinese", "🇨🇳 Chinese"],
-    ]
-    dataset_choices = [["Seed-TTS", "Seed-TTS"], ["CV3-Eval", "CV3-Eval"]]
+    cloning = "with" if clone else "without"
+    summary = (
+        f"**{len(payload['data'])} model(s)** evaluated on **all** of "
+        f"{', '.join(selected_language)} across **every** selected dataset — "
+        f"averaged over {', '.join(selected_datasets)}, {cloning} voice cloning."
+    )
     return (
         {"__type__": "update"},
         {"__type__": "update"},
         {"__type__": "update"},
-        {
-            "choices": language_choices,
-            "value": selected_language,
-            "__type__": "update",
-        },
-        {
-            "choices": dataset_choices,
-            "value": selected_datasets,
-            "__type__": "update",
-        },
-        {"value": clone, "__type__": "update"},
-        {
-            "choices": language_choices,
-            "value": selected_language,
-            "__type__": "update",
-        },
-        {
-            "choices": dataset_choices,
-            "value": selected_datasets,
-            "__type__": "update",
-        },
-        {"value": clone, "__type__": "update"},
         {"datatype": ["number"], "value": payload},
+        *[{"__type__": "update"}] * 11,
+        summary,
+        "",
     )
+
+
+def _view_api(languages=("🇬🇧 English", *tts.CORE_LANGUAGES, *tts.LANGUAGE_BOARDS)):
+    def view_api(*, return_format, print_info):
+        assert (return_format, print_info) == ("dict", False)
+        langs = {
+            "parameter_name": "langs",
+            "type": {"items": {"enum": list(dict.fromkeys(languages))}},
+        }
+        return {"named_endpoints": {"/partial": {"parameters": [langs]}}}
+
+    return staticmethod(view_api)
 
 
 def test_parse_accepts_footnote_markers_after_model_link():
@@ -161,12 +154,15 @@ def test_parse_and_fetch_default_public_leaderboard_contract():
             assert url == SPACE_APP_URL
             assert verbose is False
 
-        def predict(self, *, version, search, langs, datasets, clone, api_name):
+        def predict(
+            self, *, version, search, langs, datasets, clone, category, api_name
+        ):
             assert version == "latest"
             assert search == ""
             assert langs == [DEFAULT_LANGUAGE]
             assert datasets == DEFAULT_DATASETS
             assert clone is False
+            assert category == "all"
             assert api_name == "/partial"
             return _response(payload)
 
@@ -183,39 +179,62 @@ def test_parse_and_fetch_default_public_leaderboard_contract():
     assert entries[1].model_id == "org/model-2"
 
 
-def test_fetch_rejects_nondefault_or_missing_filter_echoes():
+def test_fetch_rejects_nondefault_or_missing_filter_summary():
     class WrongDatasetClient:
         def __init__(self, _url, *, verbose):
             assert verbose is False
 
         def predict(self, *_args, **_kwargs):
-            return _response(_payload(), datasets=["Seed-TTS"])
+            return _response(_payload(), datasets=["Seed-TTS", "Gradium-hard"])
 
-    try:
+    with pytest.raises(ValueError, match="did not apply the requested default"):
         fetch_open_tts_leaderboard(WrongDatasetClient)
-    except ValueError as exc:
-        assert "did not echo the requested default filters" in str(exc)
-    else:
-        raise AssertionError("non-default filter echo was accepted")
 
-    class MissingEchoClient:
+    class CloningClient:
+        def __init__(self, _url, *, verbose):
+            assert verbose is False
+
+        def predict(self, *_args, **_kwargs):
+            return _response(_payload(), clone=True)
+
+    with pytest.raises(ValueError, match="did not apply the requested default"):
+        fetch_open_tts_leaderboard(CloningClient)
+
+    class MissingSummaryClient:
         def __init__(self, _url, *, verbose):
             assert verbose is False
 
         def predict(self, *_args, **_kwargs):
             return ({"datatype": ["number"], "value": _payload()},)
 
-    try:
-        fetch_open_tts_leaderboard(MissingEchoClient)
-    except TypeError as exc:
-        assert "default filter echoes" in str(exc)
-    else:
-        raise AssertionError("missing filter echoes were accepted")
+    with pytest.raises(TypeError, match="filter summary"):
+        fetch_open_tts_leaderboard(MissingSummaryClient)
+
+
+def test_fetch_accepts_a_language_averaged_over_a_subset_of_the_datasets():
+    class FrenchClient:
+        def __init__(self, _url, *, verbose):
+            assert verbose is False
+
+        def predict(self, *_args, **_kwargs):
+            return _response(_payload(), datasets=DEFAULT_DATASETS[1:])
+
+    assert len(fetch_open_tts_leaderboard(FrenchClient)) == 15
+
+
+def test_fetch_requires_the_expected_language_choices():
+    class MissingLanguageClient:
+        view_api = _view_api(languages=tts.CORE_LANGUAGES)
+
+        def __init__(self, _url, *, verbose):
+            assert verbose is False
+
+    with pytest.raises(ValueError, match="missing expected language choices"):
+        tts.fetch_open_tts_leaderboards(MissingLanguageClient)
 
 
 def test_fetches_english_core_language_and_per_language_views():
     languages = [*tts.CORE_LANGUAGES, "🇭🇰 Cantonese", *tts.LANGUAGE_BOARDS]
-    choices = [[language, language] for language in dict.fromkeys(languages)]
     multilingual_payload = _payload()
     for row in multilingual_payload["data"][5:]:
         row[0] = None
@@ -224,26 +243,31 @@ def test_fetches_english_core_language_and_per_language_views():
     requested = []
 
     class FakeClient:
+        view_api = _view_api(languages=languages)
+
         def __init__(self, url, *, verbose):
             assert url == SPACE_APP_URL
             assert verbose is False
 
-        def predict(self, *, version, search, langs, datasets, clone, api_name):
-            assert (version, search, datasets, clone, api_name) == (
+        def predict(
+            self, *, version, search, langs, datasets, clone, category, api_name
+        ):
+            assert (version, search, datasets, clone, category, api_name) == (
                 "latest",
                 "",
                 DEFAULT_DATASETS,
                 False,
+                "all",
                 "/partial",
             )
             requested.append(langs)
             if langs == [DEFAULT_LANGUAGE]:
-                return _response(_payload(), language_choices=choices)
+                return _response(_payload())
             if langs == list(tts.CORE_LANGUAGES):
                 payload = multilingual_payload
             else:
                 payload = _payload(4)
-            return _response(payload, language=langs, language_choices=choices)
+            return _response(payload, language=langs)
 
     leaderboards = tts.fetch_open_tts_leaderboards(FakeClient)
 

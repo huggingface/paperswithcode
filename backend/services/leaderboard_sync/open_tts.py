@@ -168,26 +168,30 @@ def _number(value: Any, *, field: str, model_id: str) -> float:
     return parsed
 
 
+_FILTER_SUMMARY_RE = re.compile(
+    r" of (?P<languages>.+?) across \*\*every\*\* selected dataset — "
+    r"averaged over (?P<datasets>.+?), without voice cloning\."
+)
+
+
 def _table_value(payload: Any, *, languages: list[str]) -> Any:
-    if not isinstance(payload, (list, tuple)) or len(payload) < 10:
-        raise TypeError("Open TTS response is missing default filter echoes")
-    echoed = []
-    for index in (3, 4, 5, 6, 7, 8):
-        update = payload[index]
-        if not isinstance(update, dict) or "value" not in update:
-            raise TypeError("Open TTS response is missing default filter echoes")
-        echoed.append(update["value"])
-    expected = [
-        languages,
-        DEFAULT_DATASETS,
-        False,
-        languages,
-        DEFAULT_DATASETS,
-        False,
-    ]
-    if echoed != expected:
-        raise ValueError("Open TTS did not echo the requested default filters")
-    table_update = payload[9]
+    if (
+        not isinstance(payload, (list, tuple))
+        or len(payload) < 16
+        or not isinstance(payload[15], str)
+    ):
+        raise TypeError("Open TTS response is missing the filter summary")
+    summary = _FILTER_SUMMARY_RE.search(payload[15])
+    if (
+        summary is None
+        or set(summary.group("languages").split(", ")) != set(languages)
+        or not set(summary.group("datasets").split(", ")) <= set(DEFAULT_DATASETS)
+    ):
+        raise ValueError(
+            "Open TTS did not apply the requested default filters: "
+            f"{payload[15][:300]!r}"
+        )
+    table_update = payload[3]
     table = table_update.get("value") if isinstance(table_update, dict) else None
     if not isinstance(table, dict) or "headers" not in table or "data" not in table:
         raise TypeError("Open TTS response does not contain the default dataframe")
@@ -198,23 +202,18 @@ def _default_table_value(payload: Any) -> Any:
     return _table_value(payload, languages=[DEFAULT_LANGUAGE])
 
 
-def _available_languages(payload: Any) -> list[str]:
-    if not isinstance(payload, (list, tuple)) or len(payload) < 4:
+def _available_languages(client: Any) -> list[str]:
+    endpoint = client.view_api(return_format="dict", print_info=False)[
+        "named_endpoints"
+    ]["/partial"]
+    langs = next(
+        (p for p in endpoint["parameters"] if p["parameter_name"] == "langs"), {}
+    )
+    languages = ((langs.get("type") or {}).get("items") or {}).get("enum")
+    if not isinstance(languages, list) or not all(
+        isinstance(language, str) and language for language in languages
+    ):
         raise TypeError("Open TTS response is missing language choices")
-    update = payload[3]
-    choices = update.get("choices") if isinstance(update, dict) else None
-    if not isinstance(choices, list):
-        raise TypeError("Open TTS response is missing language choices")
-    languages: list[str] = []
-    for choice in choices:
-        if (
-            not isinstance(choice, (list, tuple))
-            or len(choice) != 2
-            or not isinstance(choice[1], str)
-            or not choice[1]
-        ):
-            raise TypeError("Open TTS response contains invalid language choices")
-        languages.append(choice[1])
     if len(languages) != len(set(languages)) or not {
         *CORE_LANGUAGES,
         *LANGUAGE_BOARDS,
@@ -314,6 +313,7 @@ def fetch_open_tts_leaderboard(
         langs=[DEFAULT_LANGUAGE],
         datasets=DEFAULT_DATASETS,
         clone=False,
+        category="all",
         api_name="/partial",
     )
     return parse_open_tts_leaderboard(_default_table_value(payload))
@@ -324,6 +324,7 @@ def fetch_open_tts_leaderboards(
 ) -> dict[str, list[OpenTtsEntry]]:
     """Fetch the English, core-language, and per-language comparable views."""
     client = client_factory(SPACE_APP_URL, verbose=False)
+    _available_languages(client)
 
     def fetch(languages: list[str], min_ranked_entries: int) -> list[OpenTtsEntry]:
         payload = client.predict(
@@ -332,10 +333,9 @@ def fetch_open_tts_leaderboards(
             langs=languages,
             datasets=DEFAULT_DATASETS,
             clone=False,
+            category="all",
             api_name="/partial",
         )
-        if languages == [DEFAULT_LANGUAGE]:
-            _available_languages(payload)
         return parse_open_tts_leaderboard(
             _table_value(payload, languages=languages),
             min_ranked_entries=min_ranked_entries,

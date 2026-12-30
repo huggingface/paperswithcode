@@ -20,7 +20,7 @@ RTFX_METRIC = "RTFx"
 MIN_EXPECTED_ENTRIES = 40
 MAX_EXPECTED_ENTRIES = 150
 
-MAIN_TABLE_API = "/_main_table_update"
+MAIN_TABLE_API = "/_update_grouped_table"
 SHOWN_MODEL_GROUPS = ["Show proprietary (API) models", "Show (known) ensemble models"]
 LICENSE_COLUMN = "License"
 
@@ -303,8 +303,8 @@ def parse_open_asr_leaderboard(payload: Any) -> list[OpenAsrEntry]:
     return sorted(entries, key=lambda entry: entry.rank)
 
 
-def default_table_columns(client: Any) -> list[str]:
-    """Return the Space's default column selection plus the License column.
+def default_table_inputs(client: Any) -> dict[str, Any]:
+    """Return the Space's default table inputs with the License column shown.
 
     Average WER covers only the selected dataset columns, so a pinned list
     drifts from the public default whenever the Space changes it (on
@@ -313,16 +313,19 @@ def default_table_columns(client: Any) -> list[str]:
     endpoint = client.view_api(return_format="dict", print_info=False)[
         "named_endpoints"
     ][MAIN_TABLE_API]
-    columns = next(
-        parameter["parameter_default"]
+    defaults = {
+        parameter["parameter_name"]: parameter["parameter_default"]
         for parameter in endpoint["parameters"]
-        if parameter["parameter_name"] == "selected_columns"
-    )
-    if not isinstance(columns, list) or not all(
-        isinstance(column, str) for column in columns
-    ):
-        raise TypeError("Open ASR default columns must be a list of names")
-    return columns if LICENSE_COLUMN in columns else [*columns, LICENSE_COLUMN]
+    }
+    for name in ("wer", "metadata"):
+        columns = defaults.get(name)
+        if not isinstance(columns, list) or not all(
+            isinstance(column, str) for column in columns
+        ):
+            raise TypeError(f"Open ASR default {name} columns must be a list of names")
+    if LICENSE_COLUMN not in defaults["metadata"]:
+        defaults["metadata"] = [*defaults["metadata"], LICENSE_COLUMN]
+    return defaults
 
 
 def fetch_open_asr_leaderboard(
@@ -330,12 +333,13 @@ def fetch_open_asr_leaderboard(
 ) -> list[OpenAsrEntry]:
     """Fetch the Space's exact default English leaderboard table."""
     client = client_factory(SPACE_APP_URL, verbose=False)
-    payload = client.predict(
-        version_id="latest",
-        search_query="",
-        show_proprietary=SHOWN_MODEL_GROUPS,
-        show_llm=False,
-        selected_columns=default_table_columns(client),
-        api_name=MAIN_TABLE_API,
-    )
+    inputs = {
+        **default_table_inputs(client),
+        "version_id": "latest",
+        "search": "",
+        "types": SHOWN_MODEL_GROUPS,
+        "llm": False,
+        "by_entity": False,
+    }
+    payload = client.predict(**inputs, api_name=MAIN_TABLE_API)
     return parse_open_asr_leaderboard(_leaderboard_value(payload))
