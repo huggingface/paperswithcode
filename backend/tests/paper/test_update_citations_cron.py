@@ -192,8 +192,8 @@ def test_requests_rotate_across_distinct_keys_including_429_retries(monkeypatch)
     job.api_keys = ["primary", "secondary"]
     monkeypatch.setattr(MODULE.asyncio, "sleep", AsyncMock())
 
-    asyncio.run(job.fetch_citation_data("2601.00001", "One"))
-    asyncio.run(job.fetch_citation_data("2601.00001", "One"))
+    asyncio.run(job.fetch_citation_data("2601.00001", "One", []))
+    asyncio.run(job.fetch_citation_data("2601.00001", "One", []))
 
     keys = [call.kwargs["headers"] for call in job.client.get.await_args_list]
     assert keys == [
@@ -236,7 +236,7 @@ def test_rate_limit_retries_same_paper_and_honors_retry_after(monkeypatch):
     )
     sleep = AsyncMock()
     monkeypatch.setattr(MODULE.asyncio, "sleep", sleep)
-    assert asyncio.run(job.fetch_citation_data("2601.00001", "One")) == data
+    assert asyncio.run(job.fetch_citation_data("2601.00001", "One", [])) == data
     assert job.stats["api_calls"] == 2
     assert job.stats["api_errors"] == 0
     assert job.stats["rate_limit_hits"] == 1
@@ -252,7 +252,7 @@ def test_rate_limit_does_not_retry_beyond_deadline(monkeypatch):
     sleep = AsyncMock()
     monkeypatch.setattr(MODULE.asyncio, "sleep", sleep)
     with pytest.raises(RuntimeError, match="deadline"):
-        asyncio.run(job.fetch_citation_data("2601.00001", "One"))
+        asyncio.run(job.fetch_citation_data("2601.00001", "One", []))
     assert job.stats["deadline_reached"] is True
     sleep.assert_not_awaited()
     assert job.client.get.await_count == 1
@@ -286,3 +286,38 @@ def test_batch_write_raises_when_retry_also_fails():
     else:
         raise AssertionError("second failure must propagate")
     assert job.citations.update_batch.call_count == 2
+
+
+def _retitled_record(**overrides):
+    return {
+        "paperId": "s2",
+        "title": "Another name for the published version",
+        "citationCount": 38,
+        "externalIds": {"ArXiv": "2601.00001"},
+        "authors": [{"name": "J. Müller"}, {"name": "Ada Lovelace"}],
+        **overrides,
+    }
+
+
+def _fetch_retitled(record):
+    job = _fetch_job([SimpleNamespace(status_code=200, json=lambda: record)])
+    return asyncio.run(
+        job.fetch_citation_data(
+            "2601.00001", "Original preprint title", ["Jan Muller", "Grace Hopper"]
+        )
+    )
+
+
+def test_retitled_paper_with_the_same_arxiv_id_and_authors_is_accepted():
+    record = _retitled_record()
+
+    assert _fetch_retitled(record) == record
+
+
+def test_mismatched_title_needs_both_the_arxiv_id_and_shared_authors():
+    assert _fetch_retitled(_retitled_record(externalIds=None)) is None
+    assert (
+        _fetch_retitled(_retitled_record(externalIds={"ArXiv": "2601.00002"})) is None
+    )
+    assert _fetch_retitled(_retitled_record(authors=[{"name": "Someone Else"}])) is None
+    assert _fetch_retitled(_retitled_record(authors=[])) is None

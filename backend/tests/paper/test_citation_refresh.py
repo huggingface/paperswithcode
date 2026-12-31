@@ -201,6 +201,12 @@ def test_cron_selection_projection_and_statistics_contract(tmp_path):
                 ),
             ]
         )
+        db.add_all(
+            [
+                Author(id=1, name="Ada Lovelace"),
+                PaperAuthor(paper_id=1, author_id=1, author_order=0),
+            ]
+        )
         db.commit()
         service = PaperCitationRefreshService(db)
 
@@ -211,6 +217,7 @@ def test_cron_selection_projection_and_statistics_contract(tmp_path):
             "id": 1,
             "arxiv_id": "2601.00001",
             "title": "Paper 1",
+            "authors": ["Ada Lovelace"],
             "citation_count": 5,
             "citation_updated_at": None,
             "date_published": date(2025, 1, 1),

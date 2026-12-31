@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, or_
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from backend.models.database import Paper as DBPaper
 from backend.services.semantic_scholar_service import SemanticScholarService
@@ -15,6 +17,37 @@ from backend.utils.exceptions import DatabaseError
 
 
 RECENT_PAPER_DAYS = 365
+MIN_SHARED_AUTHORS = 0.5
+
+
+def _surnames(names: list[str]) -> set[str]:
+    surnames = set()
+    for name in names:
+        ascii_name = (
+            unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        )
+        if words := re.findall(r"[a-z]+", ascii_name.lower()):
+            surnames.add(words[-1])
+    return surnames
+
+
+def is_retitled_paper(
+    arxiv_id: str, authors: list[str], candidate: dict[str, Any]
+) -> bool:
+    """Whether a Semantic Scholar record is this paper under another title.
+
+    The record must carry the same arXiv ID and share at least half of the
+    shorter author list, compared by surname.
+    """
+    if (candidate.get("externalIds") or {}).get("ArXiv") != arxiv_id:
+        return False
+    ours = _surnames(authors)
+    theirs = _surnames(
+        [author.get("name") or "" for author in candidate.get("authors") or []]
+    )
+    if not ours or not theirs:
+        return False
+    return len(ours & theirs) / min(len(ours), len(theirs)) >= MIN_SHARED_AUTHORS
 
 
 class PaperCitationRefreshService:
@@ -79,6 +112,7 @@ class PaperCitationRefreshService:
         )
         papers = (
             self.db.query(DBPaper)
+            .options(selectinload(DBPaper.authors))
             .filter(DBPaper.is_latest_version)
             .filter(DBPaper.arxiv_id.is_not(None))
             .filter(DBPaper.citation_updated_at >= threshold_date)
@@ -106,6 +140,7 @@ class PaperCitationRefreshService:
             )
             papers = (
                 self.db.query(DBPaper)
+                .options(selectinload(DBPaper.authors))
                 .filter(DBPaper.is_latest_version)
                 .filter(DBPaper.arxiv_id.is_not(None))
                 .filter(
@@ -135,6 +170,7 @@ class PaperCitationRefreshService:
             "id": paper.id,
             "arxiv_id": paper.arxiv_id,
             "title": paper.title,
+            "authors": [author.name for author in paper.authors],
             "citation_count": paper.citation_count or 0,
             "citation_updated_at": paper.citation_updated_at,
             "date_published": paper.date_published,

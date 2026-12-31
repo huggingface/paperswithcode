@@ -52,7 +52,9 @@ Code: `backend/services/author_service.py::_org_key`
 
 Semantic Scholar lookups by ID, arXiv ID or title search can return a different paper. Before writing citation_count and semantic_scholar_id, the returned title must match the catalog title after normalization; on mismatch the stored Semantic Scholar ID is cleared and the citation count left unchanged.
 
-Code: `backend/services/semantic_scholar_service.py::SemanticScholarService.update_paper_citation_count`
+The hourly refresh (`update_citations`) compares titles by word overlap and has one exception. Authors often rename a paper between arXiv versions or at publication, so a record under another title is still accepted when it carries the same arXiv ID and shares at least half of the shorter author list, compared by surname. On 2026-12-31 the title rule alone left about 3,100 papers older than 60 days at zero citations. In a sample of 476 of those, 472 pass the exception; the other 4 have another arXiv ID or no common author.
+
+Code: `backend/services/semantic_scholar_service.py::SemanticScholarService.update_paper_citation_count`, `backend/services/papers/citation_refresh.py::is_retitled_paper`
 
 ## Citation pages use Semantic Scholar's 1000-row maximum
 
