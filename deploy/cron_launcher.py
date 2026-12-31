@@ -359,6 +359,12 @@ COMMANDS: dict[str, Job] = {
         timeout="30m",
         idempotency="replace managed TabArena evaluation rows from validated live data",
     ),
+    "sync_tabular_benchmarks": job(
+        "-m",
+        "scripts.hourly.sync_tabular_benchmarks",
+        timeout="30m",
+        idempotency="replace managed TALENT, MulTaBench and STRABLE evaluation rows from validated live data",
+    ),
     "sync_open_asr": job(
         "-m",
         "scripts.hourly.sync_open_asr",

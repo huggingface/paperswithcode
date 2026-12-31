@@ -48,6 +48,7 @@ from backend.services.leaderboard_sync import surge_chartography
 from backend.services.leaderboard_sync import sle
 from backend.services.leaderboard_sync import swe_marathon
 from backend.services.leaderboard_sync import tabarena
+from backend.services.leaderboard_sync import tabular_benchmarks
 from backend.services.leaderboard_sync import three_d_arena
 from backend.services.leaderboard_sync import vals_finance_agent
 from backend.services.leaderboard_sync.board_identities import IDENTITIES
@@ -951,6 +952,14 @@ BOARD_SYNCS: dict[str, BoardSync | LaneSync | FeedSync] = {
         ),
     ),
     "sync_tabarena": BoardSync(tabarena.BOARD, tabarena.fetch_tabarena),
+    "sync_tabular_benchmarks": FeedSync(
+        boards=tabular_benchmarks.BOARDS,
+        feeds=(
+            tabular_benchmarks.fetch_talent,
+            tabular_benchmarks.fetch_multabench,
+            tabular_benchmarks.fetch_strable,
+        ),
+    ),
     "sync_3d_arena": BoardSync(
         three_d_arena.BOARD,
         three_d_arena.fetch_3d_arena,

@@ -48,6 +48,7 @@ Generated from `deploy/cron_schedules.py`; update this table when you change it.
 | `pwc-cron-sync-parsebench.timer` | `*-*-* *:20:00` | `sync_parsebench` | `.github/workflows/scripts/hourly/sync_parsebench.py` |
 | `pwc-cron-sync-parsebench-2.timer` | `*-*-* *:24:00` | `sync_parsebench_2` | `.github/workflows/scripts/hourly/sync_parsebench_2.py` |
 | `pwc-cron-sync-deepswe.timer` | `*-*-* *:25:00` | `sync_deepswe` | `.github/workflows/scripts/hourly/sync_deepswe.py` |
+| `pwc-cron-sync-tabular-benchmarks.timer` | `*-*-* *:31:00` | `sync_tabular_benchmarks` | `.github/workflows/scripts/hourly/sync_tabular_benchmarks.py` |
 | `pwc-cron-sync-extractbench.timer` | `*-*-* *:32:00` | `sync_extractbench` | `.github/workflows/scripts/hourly/sync_extractbench.py` |
 | `pwc-cron-sync-vals-finance-agent.timer` | `*-*-* *:47:00` | `sync_vals_finance_agent` | `.github/workflows/scripts/hourly/sync_vals_finance_agent.py` |
 | `pwc-cron-sync-surge-chartography.timer` | `*-*-* *:38:00` | `sync_surge_chartography` | `.github/workflows/scripts/hourly/sync_surge_chartography.py` |
@@ -581,6 +582,14 @@ site marks with a status ("in progress") is skipped, and so is that model's
 composite. The job fails when an assessment metric changes, the composite stops
 averaging exactly the six current assessments, or the board lists fewer than 3
 or more than 60 models. End-to-end research (0 for every model) has no board.
+
+`sync_tabular_benchmarks.py` keeps four benchmarks on task `tabular-learning`
+equal to their official leaderboards: `talent` (Elo, overall TALENT-300 view),
+`multabench-text` and `multabench-image` (Elo, core datasets), and `strable`
+(median score over both task families). MulTaBench and STRABLE rank pipelines of
+an encoder plus a model, so each model keeps its best pipeline and the
+methodology names the encoder. Runs with missing datasets or folds are skipped.
+The feeds run in order, so a failing feed also stops the ones after it.
 
 `sync_hfe.py` keeps the Family Pass^4 board of the `humanitys-first-exam-hfe`
 benchmark on task `reasoning` equal to the official Kaggle HFE leaderboard

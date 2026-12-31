@@ -259,6 +259,11 @@ TIMERS: tuple[TimerSpec, ...] = (
         description="Sync DeepSWE leaderboard hourly",
     ),
     TimerSpec(
+        job="sync_tabular_benchmarks",
+        on_calendar=("*-*-* *:31:00",),
+        description="Sync TALENT, MulTaBench and STRABLE leaderboards hourly",
+    ),
+    TimerSpec(
         job="sync_extractbench",
         on_calendar=("*-*-* *:32:00",),
         description="Sync ExtractBench leaderboard hourly",

@@ -38,6 +38,20 @@ LEADERBOARD_FRESHNESS_QUERIES: dict[str, str] = {
               AND e.source_url =
                   'https://huggingface.co/spaces/TabArena/leaderboard'
         """,
+    "sync_tabular_benchmarks": """
+            SELECT max(e.updated_at) AS last_write,
+                   count(*) FILTER (
+                     WHERE e.updated_at > now() - interval '2 hours 30 minutes'
+                   ) AS recent_writes,
+                   count(*) AS matched_evaluations,
+                   count(DISTINCT d.slug) AS matched_benchmarks
+            FROM evaluations e
+            JOIN datasets d ON d.id = e.dataset_id
+            WHERE d.slug IN (
+                'talent', 'multabench-text', 'multabench-image', 'strable'
+            )
+              AND e.methodology LIKE 'Managed by the Papers with Code % live sync.%'
+        """,
     "sync_open_asr": """
             SELECT max(e.updated_at) AS last_write,
                    count(*) FILTER (

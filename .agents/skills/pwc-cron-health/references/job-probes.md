@@ -68,6 +68,11 @@ For every managed leaderboard sync, fetch the current upstream source read-only 
 - **Contract:** `tabarena-v0-1`, `Elo`, official TabArena HF CSV; typically 50–200 rows.
 - **Proof:** Apply the shared leaderboard procedure, including complete upstream-vs-owned-row set comparison and rank recomputation.
 
+## `sync_tabular_benchmarks`
+
+- **Contract:** task `tabular-learning`; `talent` (Elo), `multabench-text` and `multabench-image` (Elo) and `strable` (Median Score), one row per model at its best encoder setup, complete runs only; typically 20–60 rows per board.
+- **Proof:** Compare each board with its official page (default view); confirm all four boards have fresh rows, since a failing feed stops the later ones. Unreviewed MulTaBench names become radar signals; TALENT and STRABLE publish no lab, so give their new models an identity in `tabular_benchmarks.py`.
+
 ## `sync_open_asr`
 
 - **Contract:** `open-asr-leaderboard`, WER plus optional RTFx, official HF Space; typically 40–150 rows.

@@ -840,6 +840,12 @@ Vals periodically relabels the cost and duration columns of the Finance Agent v2
 
 Code: `backend/services/leaderboard_sync/vals_finance_agent.py::TABLE_HEADER`
 
+## Tabular benchmarks keep each model's best encoder setup
+
+MulTaBench and STRABLE rank pipelines: one tabular model appears once per text or image encoder it was paired with. The sync publishes one row per model, its best pipeline, and records the encoder in the methodology, because catalog leaderboards compare models. MulTaBench Text and Image are separate benchmarks since both rank by Elo and Elo pools are not comparable. Pipelines that miss datasets or folds are skipped; their scores cover an easier or different subset. TALENT's generic baselines (dummy, kNN, SVM, MLP) and STRABLE's Ridge have no introducing paper and are excluded so their short names never auto-match an unrelated title.
+
+Code: `backend/services/leaderboard_sync/tabular_benchmarks.py`
+
 ## Vals model labels map to papers only through an explicit identity table
 
 A Vals leaderboard row is linked to its introducing paper only via an exact match on the Vals model label in a reviewed identity table, with display names following the PwC catalog rather than Vals' spelling. Other labels are linked automatically only when the catalog names them unambiguously; anything else is handed to the model release radar instead of being guessed.
