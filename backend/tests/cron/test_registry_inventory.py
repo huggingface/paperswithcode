@@ -25,8 +25,8 @@ def test_registry_covers_workflows_systemd_and_allowlist_exactly():
     summary = _dashboard_job_summary(
         [{"category": job.category, "status": "healthy"} for job in jobs]
     )
-    assert summary["total_jobs"] == 83
-    assert summary["scheduled_jobs"] == 82
+    assert summary["total_jobs"] == 84
+    assert summary["scheduled_jobs"] == 83
     assert summary["manual_jobs"] == 1
     assert len(by_id) == len(jobs), "duplicate dashboard job IDs"
 
@@ -90,6 +90,7 @@ def test_registry_includes_hf_artifacts_embeddings_and_method_backfills():
     assert "sync_hf_author_profiles" in job_ids
     assert "sync_3d_arena" in job_ids
     assert "sync_tabarena" in job_ids
+    assert "sync_tabular_benchmarks" in job_ids
     assert "sync_open_asr" in job_ids
     assert "sync_open_tts" in job_ids
     assert "sync_mmteb_overall" in job_ids
@@ -170,6 +171,7 @@ def test_registry_classifies_only_recurring_leaderboard_syncs():
     assert leaderboard_jobs == {
         "sync_3d_arena",
         "sync_tabarena",
+        "sync_tabular_benchmarks",
         "sync_open_asr",
         "sync_open_tts",
         "sync_mmteb_overall",

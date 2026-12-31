@@ -407,6 +407,7 @@ def test_every_board_has_identities_and_a_configured_fetcher():
         "sync_hfe",
         "sync_coarena",
         "sync_tabarena",
+        "sync_tabular_benchmarks",
         "sync_3d_arena",
         "sync_deepswe",
         "sync_programbench",

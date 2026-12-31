@@ -44,6 +44,7 @@ def _two_hourly_sync(
 LEADERBOARD_SYNC_JOBS: tuple[CronJobDefinition, ...] = (
     _sync("sync_3d_arena", "Sync 3D Arena", 5),
     _sync("sync_tabarena", "Sync TabArena", 55, output_evaluator="tabarena"),
+    _sync("sync_tabular_benchmarks", "Sync TALENT, MulTaBench and STRABLE", 31),
     _sync("sync_open_asr", "Sync Open ASR Leaderboard", 15),
     _sync("sync_open_tts", "Sync Open TTS Leaderboards", 18),
     _sync(
