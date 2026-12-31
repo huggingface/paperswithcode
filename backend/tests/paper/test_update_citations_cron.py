@@ -329,6 +329,7 @@ def test_author_overlap_ignores_suffixes_and_counts_repeated_surnames():
         return MODULE.is_retitled_paper("2601.00001", ours, record)
 
     assert retitled(["Frank Harrell Jr."], ["F. Harrell"])
+    assert retitled(["Naosuke Ii"], ["N. Ii"])
     assert not retitled(["Frank Harrell Jr."], ["Martin King Jr."])
     assert not retitled(
         ["Wei Zhang", "Li Zhang", "Bo Zhang", "Ada Lovelace"],

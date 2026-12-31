@@ -29,7 +29,7 @@ def _surnames(names: list[str]) -> Counter[str]:
             unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
         )
         words = re.findall(r"[a-z]+", ascii_name.lower())
-        while len(words) > 1 and words[-1] in NAME_SUFFIXES:
+        while len(words) > 2 and words[-1] in NAME_SUFFIXES:
             words.pop()
         if words:
             surnames[words[-1]] += 1
