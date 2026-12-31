@@ -127,6 +127,10 @@ _MODELS = {
         _external(
             "TabPFN-4", "https://priorlabs.ai/blog-posts/tabpfn-4", is_open=False
         ),
+        _external(
+            "TabPFN-4-Plus", "https://priorlabs.ai/blog-posts/tabpfn-4", is_open=False
+        ),
+        _external("TabPOINT", "https://github.com/rgklab/tabpoint"),
         _paper("TabR", "2307.14338"),
         _external(
             "TabSil 1.5",
@@ -192,6 +196,7 @@ TALENT_IDENTITIES = _identities(
         "tabpfn_v2_6": "TabPFN-2.6",
         "tabpfn_v3": "TabPFN-3",
         "tabpfn_v3_5_ens_default": "TabPFN-3.5",
+        "tabpoint": "TabPOINT",
         "tabr": "TabR",
         "tabtransformer": "TabTransformer",
         "xgboost": "XGBoost",
@@ -221,6 +226,7 @@ MULTABENCH_IDENTITIES = _identities(
         "TabPFN-3.5",
         "TabPFN-3.5-Fast",
         "TabPFN-4",
+        "TabPOINT",
         "TabSTAR-v1.1",
         "TabSil 1.5",
         "XGBoost",
@@ -254,6 +260,7 @@ STRABLE_IDENTITIES = _identities(
         "TabPFN-3",
         "TabPFN-3.5",
         "TabPFN-4",
+        "TabPFN-4-Plus",
         "TabSTAR",
         "TabSil 1.5",
         "XGBoost",

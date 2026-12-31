@@ -850,7 +850,7 @@ Code: `backend/services/leaderboard_sync/vals_finance_agent.py::TABLE_HEADER`
 
 ## Tabular benchmarks keep each model's best encoder setup
 
-MulTaBench and STRABLE rank pipelines: one tabular model appears once per text or image encoder it was paired with. The sync publishes one row per model, its best pipeline, and records the encoder in the methodology, because catalog leaderboards compare models. MulTaBench Text and Image are separate benchmarks since both rank by Elo and Elo pools are not comparable. Pipelines that miss datasets or folds are skipped; their scores cover an easier or different subset. TALENT's generic baselines (dummy, kNN, SVM, MLP) and STRABLE's Ridge have no introducing paper and are excluded so their short names never auto-match an unrelated title.
+MulTaBench and STRABLE rank pipelines: one tabular model appears once per text or image encoder it was paired with. The sync publishes one row per model, its best pipeline, and records the encoder in the methodology, because catalog leaderboards compare models. MulTaBench Text and Image are separate benchmarks since both rank by Elo and Elo pools are not comparable. Pipelines that miss datasets or folds are skipped; their scores cover an easier or different subset. TALENT's generic baselines (dummy, kNN, SVM, MLP) and STRABLE's Ridge have no introducing paper and are excluded so their short names never auto-match an unrelated title. STRABLE's TabPFN-4-Plus is TabPFN-4 with the hosted API's own text processing (Prior Labs' TabPFN-4 technical report), so it is a separate row on the TabPFN-4 paper rather than another encoder setup of TabPFN-4.
 
 Code: `backend/services/leaderboard_sync/tabular_benchmarks.py`
 

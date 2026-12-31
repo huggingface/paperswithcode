@@ -74,6 +74,15 @@ def _strable(folds: int = 324, expected: int = 324, score: float = 0.8373) -> st
     return json.dumps({"version": "v0.1.40", "pipelines": pipelines})
 
 
+def test_boards_map_their_upstream_leaders():
+    talent = tb.TALENT_IDENTITIES["tabpoint"]
+    assert talent.source_url == "https://github.com/rgklab/tabpoint"
+    assert tb.MULTABENCH_IDENTITIES["TabPOINT"] == talent
+    plus = tb.STRABLE_IDENTITIES["TabPFN-4-Plus"]
+    assert plus.source_url == tb.STRABLE_IDENTITIES["TabPFN-4"].source_url
+    assert not plus.is_open
+
+
 def test_talent_reads_the_overall_view_and_skips_incomplete_models():
     entries = {entry.key: entry for entry in tb.parse_talent(*_talent())}
     assert entries["causilo_1_5"].value == 1945.6
