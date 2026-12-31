@@ -218,6 +218,35 @@ def test_current_unmatched_model_keeps_its_legacy_row():
     assert rows_by_name(session)["Mystery (default)"].metrics == {METRIC_NAME: 1500.0}
 
 
+def test_causilo_1_5_is_left_to_its_paper_reported_row():
+    session = _session()
+    session.add(
+        Paper(
+            id=3,
+            title="Causilo 1.5 Technical Report",
+            arxiv_id="2612.08668",
+            source="arxiv",
+            version="v1",
+            is_latest_version=True,
+        )
+    )
+    add_release_evidence(session, 3)
+    session.commit()
+    entries = leaderboard_entries(
+        [
+            _entry("TabPFN-3.5 (default)", TABPFN_URL, 0, 1720.0),
+            _entry(
+                "Causilo 1.5 (default)", "https://github.com/nums-ai/causilo", 1, 2022
+            ),
+        ]
+    )
+
+    stats = LiveLeaderboardSyncService(session, TEST_BOARD).sync(entries)
+
+    assert stats.excluded == 1
+    assert session.query(Evaluation).filter(Evaluation.paper_id == 3).count() == 0
+
+
 def test_unknown_models_match_by_bare_name_or_become_radar_signals():
     session = _session()
     session.add(

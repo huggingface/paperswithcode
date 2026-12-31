@@ -404,6 +404,9 @@ BOARD = LiveLeaderboard(
     metric=METRIC_NAME,
     identities=MODEL_IDENTITIES,
     min_selected=MIN_SELECTED_ENTRIES,
+    excluded={
+        "Causilo 1.5 (default)": "duplicates the Elo its own report (arXiv 2612.08668) gives",
+    },
     protocol=(
         "Canonical default Space view: models only, all 51 datasets, all tasks "
         "and splits, imputation enabled."
