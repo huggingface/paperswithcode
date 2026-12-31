@@ -39,6 +39,7 @@ from scripts.utils.cron_helpers import DatabaseCronJob
 from backend.config import get_settings
 from backend.services.papers.citation_refresh import (
     PaperCitationRefreshService,
+    is_retitled_paper,
 )
 from backend.database.connection import get_database_session
 from backend.utils.exceptions import DatabaseError
@@ -386,7 +387,9 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
             )
 
         # Fetch citation data from Semantic Scholar API
-        citation_data = await self.fetch_citation_data(arxiv_id, title)
+        citation_data = await self.fetch_citation_data(
+            arxiv_id, title, paper.get("authors", [])
+        )
 
         if citation_data:
             new_citation_count = citation_data.get("citationCount", 0)
@@ -430,11 +433,11 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
         return {"x-api-key": key}
 
     async def fetch_citation_data(
-        self, arxiv_id: str, title: str
+        self, arxiv_id: str, title: str, authors: List[str]
     ) -> Optional[Dict[str, Any]]:
         """Fetch citation data from Semantic Scholar API with optimized error handling."""
         url = f"{self.base_url}/paper/arXiv:{arxiv_id}"
-        params = {"fields": "paperId,title,citationCount,year"}
+        params = {"fields": "paperId,title,citationCount,year,externalIds,authors.name"}
 
         try:
             for attempt in range(3):
@@ -475,8 +478,9 @@ class CitationHourlyUpdateJob(DatabaseCronJob):
                 self.stats["api_successes"] += 1
                 data = response.json()
 
-                # Verify title match for accuracy
-                if self.titles_match(title, data.get("title", "")):
+                if self.titles_match(
+                    title, data.get("title") or ""
+                ) or is_retitled_paper(arxiv_id, authors, data):
                     self.logger.debug(
                         f"Found citations for {arxiv_id}: {data.get('citationCount', 0)}"
                     )
