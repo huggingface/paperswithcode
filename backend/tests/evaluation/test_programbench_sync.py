@@ -50,6 +50,7 @@ def _html(count: int = 15) -> str:
             "provider": "Example AI",
             "slug": f"model-{index}",
             "score": 0.5 + index / 100,
+            "near": index / 100,
             "date": 1785628800000,
         }
         for index in range(count)
@@ -60,7 +61,7 @@ def _html(count: int = 15) -> str:
           <td><span class="model-name">Model {index}</span></td>
           <td class="col-agent">{HARNESS_NAME}</td>
           <td class="col-num resolved-highlight">{index / 10}%</td>
-          <td class="col-num col-almost">{index}%</td>
+          <td class="col-num col-cost">$1.00</td>
         </tr>
         """
         for index in range(count)
@@ -147,6 +148,12 @@ def test_parser_rejects_truncated_boards_but_not_new_runs():
     with pytest.raises(ValueError, match="expected 15-60"):
         parse_programbench_leaderboard(_html(14))
     assert len(parse_programbench_leaderboard(_html())) == 15
+
+
+def test_parser_requires_the_payload_almost_resolved_rate():
+    html = _html().replace('"near": 0.03, ', "")
+    with pytest.raises(TypeError, match="near is invalid for model-3"):
+        parse_programbench_leaderboard(html)
 
 
 def test_effort_suffix_is_dropped_only_for_catalog_matching():
