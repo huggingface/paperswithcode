@@ -28,7 +28,7 @@ from backend.services.leaderboard_sync.open_asr import (
 )
 
 MULTILINGUAL_TABLE_API = "/_render_multilingual_combined"
-AVERAGE_VIEW = "Language averages"
+LANGUAGE_MODEL_GROUPS = [*SHOWN_MODEL_GROUPS, "Show single language models"]
 RTFX_COLUMN = "RTFx ⬆️️"
 ERROR_RATE_COLUMNS = ("Average ER ⬇️", "Average WER ⬇️")
 LANGUAGE_BOARDS = {
@@ -124,7 +124,7 @@ def parse_language_table(payload: Any, *, label: str) -> list[OpenAsrEntry]:
 def fetch_open_asr_language_leaderboards(
     client_factory: Callable[..., Any] = Client,
 ) -> dict[str, list[OpenAsrEntry]]:
-    """Fetch each language's average view, as its deeplink shows it."""
+    """Fetch each language's average view, the Space's default breakdown."""
     client = client_factory(SPACE_APP_URL, verbose=False)
     leaderboards: dict[str, list[OpenAsrEntry]] = {}
     for label in LANGUAGE_BOARDS:
@@ -132,9 +132,8 @@ def fetch_open_asr_language_leaderboards(
         payload = client.predict(
             version_id="latest",
             search_query="",
-            show_proprietary=SHOWN_MODEL_GROUPS,
+            show_proprietary=LANGUAGE_MODEL_GROUPS,
             selected=[choice, RTFX_COLUMN],
-            zoom=AVERAGE_VIEW,
             api_name=MULTILINGUAL_TABLE_API,
         )
         leaderboards[language_dataset_slug(label)] = parse_language_table(

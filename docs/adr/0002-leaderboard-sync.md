@@ -448,6 +448,14 @@ The Open ASR Space renamed "Average WER" to "Average ER" on 2026-11-13 because a
 
 Code: `backend/services/leaderboard_sync/open_asr_language.py`
 
+## Open ASR language sync leaves the breakdown view to the Space's default
+
+The multilingual tab's breakdown dropdown opens on the per-language averages. The Space renamed that choice from "Language averages" to "All languages" around 2026-12-30, and sending the old name failed every language board. The sync no longer sends the choice: the default is the view it needs, and the parser still rejects a table without the selected language's column.
+
+The same redesign hides models that support only one language unless "Show single language models" is ticked. A language board needs them, for example the Hindi-only Shrutam-2, and leaving them out would delete their rows, so the sync requests that group.
+
+Code: `backend/services/leaderboard_sync/open_asr_language.py::fetch_open_asr_language_leaderboards`
+
 ## Open ASR legacy importer rows are replaced by live sync rows
 
 Rows created by the retired one-shot Open ASR importer are deleted once a valid live table has been processed, because the live rows that replace them are authoritative. Deletion happens only after validation so a bad fetch cannot wipe the board.

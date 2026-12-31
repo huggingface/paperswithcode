@@ -108,9 +108,9 @@ def test_fetch_requests_each_language_average_view():
         "show_proprietary": [
             "Show proprietary (API) models",
             "Show (known) ensemble models",
+            "Show single language models",
         ],
         "selected": ["🇩🇪 German", "RTFx ⬆️️"],
-        "zoom": "Language averages",
         "api_name": "/_render_multilingual_combined",
     }
 
