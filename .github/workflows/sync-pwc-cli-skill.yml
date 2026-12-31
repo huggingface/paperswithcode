@@ -15,15 +15,19 @@ permissions: {}
 jobs:
   sync:
     # The upstream skill becomes part of the chat system prompt, so a sync is
-    # proposed as a pull request for review instead of being pushed to main.
+    # proposed for review instead of being pushed to main. The organization does
+    # not allow GitHub Actions to create pull requests, so the job opens an issue
+    # that links to a prefilled pull request form.
     permissions:
       contents: write
-      pull-requests: write
+      issues: write
+      pull-requests: read
     runs-on: ubuntu-24.04
     env:
       UPSTREAM_REPOSITORY: huggingface/pwc-cli
       UPSTREAM_PATH: standalone_cli/SKILL.md
       DESTINATION: backend/chat_sandbox_worker/PWC_CLI_SKILL.md
+      ISSUE_TITLE_PREFIX: "Review chat CLI skill sync from"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,9 +89,7 @@ jobs:
             echo "A review pull request for ${UPSTREAM_COMMIT} already exists: ${pull_request}"
             exit 0
           fi
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            echo "::warning::Review branch ${branch} exists without a pull request; retrying gh pr create."
-          else
+          if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git switch --create "$branch"
@@ -97,10 +99,46 @@ jobs:
               -m "Upstream skill: ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT}"
             git push origin "$branch"
           fi
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "Sync chat CLI skill from ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT:0:12}" \
-            --body "Automated sync of \`${UPSTREAM_PATH}\` from ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT}.
+
+          issue_title="${ISSUE_TITLE_PREFIX} ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT:0:12}"
+          issue="$(
+            gh issue list --state all --limit 1000 --json url,title,author |
+              jq -r --arg title "$issue_title" \
+                'map(select(.author.is_bot and .title == $title))[0].url // ""'
+          )"
+          if [[ -n "$issue" ]]; then
+            echo "A review issue for ${UPSTREAM_COMMIT} already exists: ${issue}"
+            exit 0
+          fi
+
+          pull_request_title="Sync chat CLI skill from ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT:0:12}"
+          pull_request_body="Automated sync of \`${UPSTREAM_PATH}\` from ${UPSTREAM_REPOSITORY}@${UPSTREAM_COMMIT}.
 
           This text is appended verbatim to the chat system prompt (\`${DESTINATION}\`). Review the diff before merging; it reaches production with the next \`pwc-deploy\`."
+          query="$(
+            jq -rn --arg title "$pull_request_title" --arg body "$pull_request_body" \
+              '"expand=1&title=\($title | @uri)&body=\($body | @uri)"'
+          )"
+          compare_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?${query}"
+          gh issue create \
+            --title "$issue_title" \
+            --body "The chat CLI skill changed upstream. The update is on branch \`${branch}\`.
+
+          **[Create the pull request](${compare_url})**
+
+          This text is appended verbatim to the chat system prompt (\`${DESTINATION}\`), so review the diff before merging. This issue closes automatically once \`main\` matches upstream."
+
+      - name: Close completed review issues
+        if: steps.sync.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh issue list --state open --limit 1000 --json number,title,author |
+            jq -r --arg prefix "${ISSUE_TITLE_PREFIX} " \
+              '.[] | select(.author.is_bot and (.title | startswith($prefix))) | .number' |
+            while read -r number; do
+              gh issue close "$number" \
+                --comment "The chat CLI skill on \`main\` matches upstream."
+            done
