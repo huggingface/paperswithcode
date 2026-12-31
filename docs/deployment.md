@@ -355,7 +355,9 @@ Modal image is needed only for sandbox executor changes. The hourly
 `huggingface/pwc-cli:standalone_cli/SKILL.md`. Because that text is appended
 verbatim to the system prompt, a validated change is never pushed to `main`.
 The workflow pushes it to an `automation/sync-pwc-cli-skill-<upstream-sha>`
-branch and opens a pull request for review, one per upstream commit.
+branch and opens one issue per upstream commit with a link to a prefilled pull
+request form, because the organization does not allow GitHub Actions to create
+pull requests. The issue closes automatically once `main` matches upstream.
 
 `sync-chat-task-catalog.yml` refreshes the checked-in fallback
 `TASK_CATALOG.md` from the production taxonomy API every 15 minutes and on
