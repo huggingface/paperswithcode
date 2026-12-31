@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,16 +19,20 @@ from backend.utils.exceptions import DatabaseError
 
 RECENT_PAPER_DAYS = 365
 MIN_SHARED_AUTHORS = 0.5
+NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
 
-def _surnames(names: list[str]) -> set[str]:
-    surnames = set()
+def _surnames(names: list[str]) -> Counter[str]:
+    surnames: Counter[str] = Counter()
     for name in names:
         ascii_name = (
             unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
         )
-        if words := re.findall(r"[a-z]+", ascii_name.lower()):
-            surnames.add(words[-1])
+        words = re.findall(r"[a-z]+", ascii_name.lower())
+        while len(words) > 1 and words[-1] in NAME_SUFFIXES:
+            words.pop()
+        if words:
+            surnames[words[-1]] += 1
     return surnames
 
 
@@ -47,7 +52,8 @@ def is_retitled_paper(
     )
     if not ours or not theirs:
         return False
-    return len(ours & theirs) / min(len(ours), len(theirs)) >= MIN_SHARED_AUTHORS
+    shared = (ours & theirs).total()
+    return shared / min(ours.total(), theirs.total()) >= MIN_SHARED_AUTHORS
 
 
 class PaperCitationRefreshService:

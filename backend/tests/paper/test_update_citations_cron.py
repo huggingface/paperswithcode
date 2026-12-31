@@ -321,3 +321,17 @@ def test_mismatched_title_needs_both_the_arxiv_id_and_shared_authors():
     )
     assert _fetch_retitled(_retitled_record(authors=[{"name": "Someone Else"}])) is None
     assert _fetch_retitled(_retitled_record(authors=[])) is None
+
+
+def test_author_overlap_ignores_suffixes_and_counts_repeated_surnames():
+    def retitled(ours, theirs):
+        record = _retitled_record(authors=[{"name": name} for name in theirs])
+        return MODULE.is_retitled_paper("2601.00001", ours, record)
+
+    assert retitled(["Frank Harrell Jr."], ["F. Harrell"])
+    assert not retitled(["Frank Harrell Jr."], ["Martin King Jr."])
+    assert not retitled(
+        ["Wei Zhang", "Li Zhang", "Bo Zhang", "Ada Lovelace"],
+        ["Wei Zhang", "Alan Turing", "Grace Hopper", "Kurt Godel"],
+    )
+    assert retitled(["Wei Zhang", "Li Zhang"], ["W. Zhang", "L. Zhang", "A. Turing"])
