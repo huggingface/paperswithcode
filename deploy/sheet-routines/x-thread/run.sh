@@ -27,8 +27,9 @@ uv run --env-file backend/keys.env python handoffs/export_sheet.py \
     > "$RUN_DIR/claude.log" 2>&1
 
 # claude -p exits 0 even when a denied tool call left nothing applied; fail the unit instead.
+# Rows whose post could not be fetched are left out on purpose and retried by the next run.
 [ -f "$RUN_DIR/candidates.json" ] || { echo "not applied: no candidates.json" >&2; exit 1; }
-if [ "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$RUN_DIR/candidates.json")" != 0 ] &&
+if [ "$(python3 -I -c 'import json,sys; print(sum(not c["post"]["fetch_failed"] for c in json.load(open(sys.argv[1]))))' "$RUN_DIR/candidates.json")" != 0 ] &&
    [ ! "$HERE/ledger.json" -nt "$RUN_DIR/candidates.json" ]; then
   echo "not applied: ledger.json not updated" >&2; exit 1
 fi

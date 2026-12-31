@@ -175,7 +175,7 @@ def sheet_days(path):
                     "title": cell(row, "title") or None,
                     "post_url": cell(row, "top post url") or None,
                     "author_posts": re.findall(
-                        r"https?://\S+", cell(row, "author/lab post urls")
+                        r"https?://[^\s,;]+", cell(row, "author/lab post urls")
                     ),
                     "post_author": handle,
                     "like_count": number(cell(row, "likes")),
