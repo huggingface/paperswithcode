@@ -118,6 +118,15 @@ def _percentage(text: str, *, field_name: str, upstream_id: str) -> float:
     return value
 
 
+def _fraction_percentage(value: Any, *, field_name: str, upstream_id: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"ProgramBench {field_name} is invalid for {upstream_id}")
+    percentage = float(value) * 100
+    if not isfinite(percentage) or not 0 <= percentage <= 100:
+        raise ValueError(f"ProgramBench {field_name} is outside 0-1 for {upstream_id}")
+    return percentage
+
+
 def parse_programbench_leaderboard(html: str) -> list[ProgramBenchEntry]:
     """Validate the server-rendered leaderboard before it can affect rows."""
     if not isinstance(html, str) or not html.strip():
@@ -171,8 +180,7 @@ def parse_programbench_leaderboard(html: str) -> list[ProgramBenchEntry]:
         resolved_node = row.select_one(
             ".col-num.resolved-highlight, .col-num.resolved-zero"
         )
-        almost_node = row.select_one(".col-almost")
-        if None in (model_node, harness_node, resolved_node, almost_node):
+        if None in (model_node, harness_node, resolved_node):
             raise ValueError(f"ProgramBench table row is malformed for {upstream_id}")
         model = model_node.get_text(" ", strip=True)
         harness = harness_node.get_text(" ", strip=True)
@@ -187,16 +195,13 @@ def parse_programbench_leaderboard(html: str) -> list[ProgramBenchEntry]:
             raise ValueError(
                 f"ProgramBench harness changed for {upstream_id}: {harness!r}"
             )
-        score = raw.get("score")
+        average_test_pass_rate = _fraction_percentage(
+            raw.get("score"), field_name="score", upstream_id=upstream_id
+        )
+        almost_resolved = _fraction_percentage(
+            raw.get("near"), field_name="near", upstream_id=upstream_id
+        )
         timestamp = raw.get("date")
-        if isinstance(score, bool) or not isinstance(score, (int, float)):
-            raise TypeError(f"ProgramBench score is invalid for {upstream_id}")
-        average_test_pass_rate = float(score) * 100
-        if (
-            not isfinite(average_test_pass_rate)
-            or not 0 <= average_test_pass_rate <= 100
-        ):
-            raise ValueError(f"ProgramBench score is outside 0-1 for {upstream_id}")
         if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
             raise TypeError(f"ProgramBench date is invalid for {upstream_id}")
         evaluated_on = datetime.fromtimestamp(float(timestamp) / 1000, UTC).date()
@@ -213,11 +218,7 @@ def parse_programbench_leaderboard(html: str) -> list[ProgramBenchEntry]:
                     field_name="resolved rate",
                     upstream_id=upstream_id,
                 ),
-                almost_resolved=_percentage(
-                    almost_node.get_text(" ", strip=True),
-                    field_name="almost-resolved rate",
-                    upstream_id=upstream_id,
-                ),
+                almost_resolved=round(almost_resolved, 4),
                 evaluated_on=evaluated_on,
                 source_url=urljoin(PROGRAMBENCH_URL, href),
             )
