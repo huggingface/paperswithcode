@@ -88,7 +88,8 @@ export const ToolBlockView: React.FC<{
   block: ToolBlock;
   papers: Record<string, ChatPaperHit>;
   onToggle: () => void;
-}> = ({ block, papers, onToggle }) => {
+  nested?: boolean;
+}> = ({ block, papers, onToggle, nested = false }) => {
   const running = block.status === "running";
   const streamingArguments = running && block.argumentState === "streaming";
   const generic = block.schema_version === 2 || Boolean(block.content);
@@ -114,7 +115,7 @@ export const ToolBlockView: React.FC<{
       ? `${block.status} · ${block.took_ms ?? 0} ms`
       : `${block.hits} results · ${block.took_ms} ms`;
   return (
-    <div className={`chat-tool${running ? " chat-tool-running" : ""}${failed ? " chat-tool-failed" : ""}`}>
+    <div className={`chat-tool${nested ? " chat-tool-nested" : ""}${running ? " chat-tool-running" : ""}${failed ? " chat-tool-failed" : ""}`}>
       <button
         type="button"
         className="chat-tool-head"
@@ -189,6 +190,94 @@ export const ToolBlockView: React.FC<{
               </ol>
             </>
           ) : null}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export interface NestedToolBlock {
+  block: ToolBlock;
+  index: number;
+}
+
+function codemodeTitle(block: ToolBlock, calls: NestedToolBlock[]): string {
+  if (block.status === "running" && block.argumentState === "streaming") return "Writing a research script…";
+  if (block.status === "running" && calls.length === 0) return "Running a research script…";
+  const lookups = `${calls.length} catalog ${calls.length === 1 ? "lookup" : "lookups"}`;
+  return block.status === "running" ? `Running ${lookups}…` : `Ran ${lookups}`;
+}
+
+/** One codemode script: its catalog calls stay visible; the script and its output fold away. */
+export const CodemodeBlockView: React.FC<{
+  block: ToolBlock;
+  calls: NestedToolBlock[];
+  papers: Record<string, ChatPaperHit>;
+  onToggle: () => void;
+  onToggleCall: (index: number) => void;
+}> = ({ block, calls, papers, onToggle, onToggleCall }) => {
+  const running = block.status === "running";
+  const failedCalls = calls.filter(({ block: call }) => call.status === "error" || call.status === "denied").length;
+  const failed = block.status === "error" || block.status === "denied";
+  const code = typeof block.args.code === "string" ? block.args.code : block.argumentText ?? "";
+  const output = block.content?.map((item) => item.text).join("") ?? "";
+  const statusText = running
+    ? "running…"
+    : [
+      failedCalls ? `${failedCalls} failed` : "",
+      failed ? block.status : "",
+      `${block.took_ms ?? 0} ms`,
+    ].filter(Boolean).join(" · ");
+  return (
+    <div className={`chat-tool chat-codemode${running ? " chat-tool-running" : ""}${failed ? " chat-tool-failed" : ""}`}>
+      <button
+        type="button"
+        className="chat-tool-head"
+        onClick={onToggle}
+        aria-expanded={block.open}
+      >
+        <span className="chat-tool-head-left">
+          {running ? <Spinner /> : <SearchIcon />}
+          <span className="chat-codemode-title">{codemodeTitle(block, calls)}</span>
+        </span>
+        <span className="chat-tool-head-right">
+          <span className="chat-tool-status">{statusText}</span>
+          <Chevron open={block.open} />
+        </span>
+      </button>
+      {calls.length > 0 && (
+        <ol className="chat-codemode-calls" aria-label="Catalog lookups">
+          {calls.map(({ block: call, index }) => (
+            <li key={call.id}>
+              <ToolBlockView block={call} papers={papers} nested onToggle={() => onToggleCall(index)} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {block.open && (
+        <div className="chat-tool-body">
+          <div className="chat-tool-args">
+            <span className="chat-tool-label">script</span>
+            <pre><code>{code}</code></pre>
+          </div>
+          {!running && (
+            <>
+              <div className="chat-tool-output-head">
+                <span className="chat-tool-label">output</span>
+                <button
+                  type="button"
+                  className="chat-tool-copy"
+                  onClick={() => void navigator.clipboard.writeText(output)}
+                >
+                  Copy
+                </button>
+              </div>
+              <pre className="chat-tool-output"><code>{output}</code></pre>
+              {block.metadata?.output_truncated && (
+                <div className="chat-tool-truncated">Output was truncated.</div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>
