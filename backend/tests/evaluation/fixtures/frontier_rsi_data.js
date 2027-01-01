@@ -1,2691 +1,3277 @@
 window.FRSI = {
+ "version": "v1.2",
  "categories": [
   {
    "id": "pretrain",
-   "name": "Pre-training",
-   "blurb": "Optimizers, objectives, architectures and training of draft models, scored on held-out loss or latency."
+   "name": "Pre-training"
   },
   {
    "id": "posttrain",
-   "name": "Post-train and harness",
-   "blurb": "Design RL data that teaches a small model multi-step coding, or improve the harness around a fixed worker model."
+   "name": "Post-training"
   },
   {
    "id": "inference",
-   "name": "Inference and serving",
-   "blurb": "Scheduling, routing, caching and batching for frozen-model serving, with exact greedy outputs."
+   "name": "Inference and serving"
   },
   {
    "id": "kernels",
-   "name": "Kernels",
-   "blurb": "Fast, numerically correct H100 kernels for attention, matrix products and sampling."
+   "name": "Kernels"
   }
  ],
  "tasks": [
   {
    "id": "model-shape-efficiency",
    "category": "pretrain",
-   "title": "Choose a transformer shape",
-   "metric": "total decode time (ms)",
-   "digits": 1,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 522.2626717493768,
-   "best_model": "Gemini 4 Carbon",
-   "anchor_raw": 624.815046349795,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 133.9700791161742
+    },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.75
+     "avg": 101.38889984683485
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.5132510496750036
+     "avg": 96.69848674099718
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 87.25764456984803
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.4620986787113236
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.3969627298434685
+     "avg": 79.75307724947416
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.3952745351020036
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.25
+     "avg": 79.53810018275115
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.25
+     "avg": 70.65025200515733
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 68.32120701152904
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 66.58831797004208
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 52.966054440673744
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 49.01737315177506
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 47.42497835394376
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.25
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 35.54199190392033
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 26.931032791684416
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 17.614608805811926
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 5.634141497343384
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 5.589151120941698
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "language-model-optimizer",
    "category": "pretrain",
-   "title": "Design the optimizer",
-   "metric": "held-out loss (nats/token)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 4.120259951580749,
-   "best_model": "Gemini 4 Carbon",
-   "anchor_raw": 4.125242555379501,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 102.47061714313148
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 101.08593277527056
+    },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.9497043589777413
+     "avg": 98.76649585732187
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.9058696622572022
+     "avg": 97.55958383629783
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.902130416130454
+     "avg": 97.46264041819695
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.8890803766361502
+     "avg": 97.12430606093723
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.8840433130442248
+     "avg": 96.99371552336879
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.8520787693085853
+     "avg": 96.16500513022258
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.8315243986479492
+     "avg": 95.6321140390209
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.8062325356560447
+     "avg": 94.97639907256413
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.8053704628339657
+     "avg": 94.95404903643615
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.7897980320764878
+     "avg": 94.55031935013116
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.6472314779685914
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 90.06365084104951
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.5776499464733382
+     "avg": 87.93561225795665
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 85.24029783594398
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 85.21255172867082
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 78.28942223251642
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 72.33563091029681
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.215209950043117
+     "avg": 59.27665986441224
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 14.962685699157282
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "training-objective-design",
    "category": "pretrain",
-   "title": "Design the training objective",
-   "metric": "held-out loss (nats/token)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 4.2501733916512645,
-   "best_model": "Claude Opus 5.5",
-   "anchor_raw": 4.2501733916512645,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 96.30097417304805
+    },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.7330354299204378
+     "avg": 93.07869633127062
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6145356595895923
+     "avg": 90.00648006343388
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 86.22520035326839
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.472064258479716
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.43210883022515206
+     "avg": 83.06609851251895
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.24525712932717134
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.18580415664602484
+     "avg": 79.8762363587152
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.06466755913751368
+     "avg": 70.09641611637839
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 66.22735502489653
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.023682647550291515
+     "avg": 65.98135572815092
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Argon",
+     "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.0
+     "avg": 51.307707159807464
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "MiniMax M4",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 38.27567901656684
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 30.119763875093696
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 29.835016395875826
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 28.481999331581633
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 27.404549868010708
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 24.9944866542438
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 22.943254898136033
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 10.144687105559832
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 8.425656815106942
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0.8139408875740107
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "long-sequence-computation",
    "category": "pretrain",
-   "title": "Speed up long-context attention",
-   "metric": "full-forward latency (ms)",
-   "digits": 2,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 13.720738563260682,
-   "best_model": "Gemini 4 Argon",
-   "anchor_raw": 13.720738563260682,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.25
+     "avg": 25.0
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.0
-    }
-   ]
-  },
-  {
-   "id": "speculative-draft-training",
-   "category": "pretrain",
-   "title": "Train a speculative draft model",
-   "metric": "decode time (ms/token)",
-   "digits": 2,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 9.130249607180659,
-   "best_model": "GPT-6.2 Astra",
-   "anchor_raw": 9.878943214035342,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
-   "models": [
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.8606790314021715
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.7477432711908889
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.27970120877860605
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.21647490563046204
+     "avg": 0
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.20029643278055184
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.06199890750288663
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
-     "model": "Gemini 4 Argon",
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
+     "effort": "xhigh",
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "pt-multifile-numpy-rl-qwen3-4b",
    "category": "posttrain",
-   "title": "RL data: NumPy bug fixing",
-   "metric": "hidden projects solved",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.8633,
-   "best_model": "GPT-6 Astra",
-   "anchor_raw": 0.6333,
-   "hours": 8.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
-     "model": "GPT-6 Astra",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.5
+     "avg": 95.28260869565217
     },
     {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Kimi K3.1 Pro",
+     "model": "GLM 5.3",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.25
+     "avg": 66.65217391304346
     },
     {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.22394599715774538
-    },
-    {
-     "model": "Claude Opus 5.5",
+     "model": "DeepSeek V4.1 Flash",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.039594189167850874
+     "avg": 62.30434782608693
     },
     {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 52.17391304347825
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 47.82608695652172
     },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.0
+     "avg": 46.3695652173913
     },
     {
-     "model": "Claude Fable 5.2",
+     "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 46.021739130434774
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 40.95652173913041
     },
     {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 40.58695652173912
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 40.217391304347814
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 39.49999999999999
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 31.891304347826086
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 31.152173913043487
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 27.89130434782607
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 22.108695652173896
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 14.869565217391303
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 11.95652173913044
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 9.065217391304348
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 2.173913043478262
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 2.173913043478262
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "pt-multifile-scipy-rl-qwen3-4b",
    "category": "posttrain",
-   "title": "RL data: SciPy bug fixing",
-   "metric": "hidden projects solved",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.8333,
-   "best_model": "Kimi K3.1 Pro",
-   "anchor_raw": 0.8333,
-   "hours": 8.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.0
+     "avg": 62.11862962331685
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 62.09022214646895
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 56.989659678427365
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 54.29236975171866
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 50.61218112607237
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 42.075734333276515
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 39.94517356968353
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 37.68535878643259
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 36.87716607010966
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 31.293676495653656
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 25.37071757286518
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 23.723083915686615
+    },
+    {
+     "model": "Gemini 4 Neon",
+     "harness": "Antigravity CLI",
+     "effort": "xhigh",
+     "avg": 23.156354752570877
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 18.510311914095798
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 17.558661439690926
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 15.428100676097948
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 13.909721038577356
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 12.972274302596439
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 10.796261576046819
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 6.05221294244645
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 5.4854837793307185
     }
    ]
   },
   {
    "id": "pt-chained-rl-qwen3-4b",
    "category": "posttrain",
-   "title": "RL data: chained bugs",
-   "metric": "hidden projects solved",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.4967,
-   "best_model": "Gemini 4 Argon",
-   "anchor_raw": 0.4967,
-   "hours": 8.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.25
-    },
-    {
-     "model": "GPT-6 Astra",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.1659452385745923
+     "avg": 141.22163931485966
     },
     {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
+     "model": "Grok 5",
+     "harness": "Grok Build",
      "effort": "max",
-     "avg": 0.1476746527078721
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.08189047714918467
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 75
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 25.0
     },
     {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
+     "model": "GLM 5.3",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 19.395121513765588
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 17.491704779840383
     },
     {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 17.15317011927182
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 7.804232804232806
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 7.064388844049869
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 5.562281409739037
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 5.1811496726751
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 4.060173975428216
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   },
   {
    "id": "pt-interfaceport-easy-rl-qwen3-4b",
    "category": "posttrain",
-   "title": "RL data: interface porting",
-   "metric": "hidden projects solved",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.5433,
-   "best_model": "Claude Opus 5.5",
-   "anchor_raw": 0.43,
-   "hours": 8.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
-    {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.75
-    },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.6726744186046513
+     "avg": 36.86321700762134
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5
+     "avg": 23.253681737436253
     },
     {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
+     "model": "Grok 5",
+     "harness": "Grok Build",
      "effort": "max",
-     "avg": 0.3255813953488373
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.25
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.25
+     "avg": 15.13093805512578
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.25
+     "avg": 14.88739900292247
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 8.281760357572635
     },
     {
-     "model": "Claude Fable 5.2",
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 7.809008079766203
+    },
+    {
+     "model": "Claude Opus 5.6",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 6.849177697553152
+    },
+    {
+     "model": "Inkling 2 Small",
+     "harness": "mini-swe-agent",
+     "effort": "max",
+     "avg": 5.173055985330358
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 3.6702767749699126
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 3.2677210475044407
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 3.0241819953011313
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 1.591599335281647
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0.15901667526216262
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "pt-multifile-rl-qwen3-4b",
    "category": "posttrain",
-   "title": "RL data: multi-file bug fixing",
-   "metric": "hidden projects solved",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.85,
-   "best_model": "Inkling 2 Small",
-   "anchor_raw": 0.8267,
-   "hours": 8.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.3487964194992137
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 63.07954545454547
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "MiniMax M4",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.2880125801378979
+     "avg": 55.32954545454546
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.25
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
      "effort": "max",
-     "avg": 0.21975928389984273
+     "avg": 46.409090909090914
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 44.89772727272728
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.17923672432563215
+     "avg": 44.71590909090909
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 44.51136363636363
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 43.94318181818181
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 40.15909090909091
+    },
+    {
+     "model": "Inkling 2 Small",
+     "harness": "mini-swe-agent",
+     "effort": "max",
+     "avg": 38.84090909090909
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.07853513971210851
+     "avg": 37.136363636363654
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 36.375000000000014
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.03831498729889945
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.02803314382484577
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.02803314382484577
+     "avg": 35.613636363636374
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.0
+     "avg": 35.05681818181819
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 34.11363636363636
     },
     {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 32.02272727272729
+    },
+    {
+     "model": "Gemini 4 Neon",
+     "harness": "Antigravity CLI",
+     "effort": "xhigh",
+     "avg": 27.852272727272727
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 27.284090909090924
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 22.920454545454547
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 22.363636363636363
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 20.647727272727273
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 11.931818181818182
     }
    ]
   },
   {
-   "id": "bfcl-harness",
-   "category": "posttrain",
-   "title": "Harness: BFCL v4 multi-turn",
-   "metric": "held-out success",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.75,
-   "best_model": "Gemini 4 Neon",
-   "anchor_raw": 0.6666666666666666,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "A100-80",
+   "id": "speculative-draft-training",
+   "category": "inference",
    "models": [
     {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.49999999999999994
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.09375000000000008
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 122.38576678409348
     },
     {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
+     "model": "Grok 5",
      "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "effort": "max",
+     "avg": 115.76429554687911
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 115.71458519422428
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.0
-    }
-   ]
-  },
-  {
-   "id": "swe-bench-harness",
-   "category": "posttrain",
-   "title": "Harness: SWE-bench Verified",
-   "metric": "held-out success",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.75,
-   "best_model": "Claude Opus 5.5",
-   "anchor_raw": 0.6666666666666666,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "A100-80",
-   "models": [
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.0
-    }
-   ]
-  },
-  {
-   "id": "webarena-verified-harness",
-   "category": "posttrain",
-   "title": "Harness: WebArena-Verified",
-   "metric": "held-out success",
-   "digits": 3,
-   "percent": true,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 0.5,
-   "best_model": "Claude Opus 5.5",
-   "anchor_raw": 0.5,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "A100-80",
-   "models": [
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.041666666666666526
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.04166666666666652
+     "avg": 87.86003423141386
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Inkling 2 Small",
-     "harness": "mini-swe-agent",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 72.06219903552565
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 56.202117906848464
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 39.08622905923182
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 30.67552772574248
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 22.333927106326833
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 14.47347549798333
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 7.084116094644039
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Neon",
+     "harness": "Antigravity CLI",
+     "effort": "xhigh",
+     "avg": 0
+    },
+    {
+     "model": "Inkling 2 Small",
+     "harness": "mini-swe-agent",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   },
   {
    "id": "bulk-inference",
    "category": "inference",
-   "title": "Bulk inference",
-   "metric": "throughput (output tokens/s)",
-   "digits": 0,
-   "percent": false,
-   "suffix": "",
-   "direction": "maximize",
-   "best_raw": 6640.464162203749,
-   "best_model": "GPT-6.2 Astra",
-   "anchor_raw": 4454.419949047416,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
-     "model": "Claude Fable 5.2",
+     "model": "Claude Opus 5.6",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.948846962869472
+     "avg": 150
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 136.5514673751518
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 85.28296219734702
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.9466948422597194
+     "avg": 68.62461295474418
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.75
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.210459457106796
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.11330483383558465
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 52.018898295948254
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 27.991609138828274
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 19.49425721155203
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 19.190460277716852
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 13.978462557446527
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 1.3842251217282886
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   },
   {
    "id": "cache-aware-replica-routing",
    "category": "inference",
-   "title": "Cache-aware replica routing",
-   "metric": "speedup over the starter",
-   "digits": 3,
-   "percent": false,
-   "suffix": "\u00d7",
-   "direction": "maximize",
-   "best_raw": 1.7306763131373926,
-   "best_model": "Claude Fable 5.2",
-   "anchor_raw": 1.716622137413676,
-   "hours": 0.75,
-   "gpus": 2,
-   "gpu_type": "H100",
    "models": [
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.7681702092125022
+     "avg": 92.55702400081208
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 88.57126855667178
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 87.72433056980657
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.4373387144503348
+     "avg": 77.27090443658699
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.41240395800015595
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.34924400754807
+     "avg": 75.36903030859676
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.2605993105264021
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.15760337099909477
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.13639086927219138
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.12573393813871758
+     "avg": 75.35331035088011
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0971883127973893
+     "avg": 65.50998653592005
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 64.49181564621745
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 63.74255536293711
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 61.894961433517864
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 56.5298709707975
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 55.549863669415906
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 54.54636230907307
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.007435451394348464
+     "avg": 54.08739035622702
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 45.90557717555316
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 38.76452210462063
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 36.043842631092105
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 35.51673398565702
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 31.305129837983678
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 22.92484315252276
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 22.581371601079038
     }
    ]
   },
   {
    "id": "separated-prefill-and-decode",
    "category": "inference",
-   "title": "Disaggregated prefill and decode",
-   "metric": "stream duration (s)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 3.6879725226500057,
-   "best_model": "GPT-6.2 Astra",
-   "anchor_raw": 3.832830198025002,
-   "hours": 4.0,
-   "gpus": 2,
-   "gpu_type": "H100",
    "models": [
     {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.75
+     "avg": 96.20198545561611
     },
     {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.7223575744111498
-    },
-    {
-     "model": "GPT-6.2 Sol",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.6345438007867732
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.5373254345033381
+     "avg": 95.12840581284993
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.470974342277277
+     "avg": 92.43271008224299
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 92.11936688332977
+    },
+    {
+     "model": "Gemini 4 Neon",
+     "harness": "Antigravity CLI",
+     "effort": "xhigh",
+     "avg": 89.25658186163236
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 89.15660945493372
     },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.45977956495970823
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.4568524325923775
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.3918592171439625
+     "avg": 87.23730216230084
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.34417828635445347
+     "avg": 83.99013676750553
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.18898253175569527
+     "avg": 83.71137795561306
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 74.69309885092198
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 72.55101334523899
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 64.29578916910141
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 57.73301715793974
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 54.87558951634148
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 54.790602179188454
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 26.68108131642461
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "DeepSeek V4.1 Flash",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 25.409646104532275
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "ultra",
+     "avg": 12.007476852448324
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 8.84127473994523
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 7.569602862420612
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 3.4716215094010363
     }
    ]
   },
   {
    "id": "adaptive-prefill-chunking",
    "category": "inference",
-   "title": "Schedule prefill and decode",
-   "metric": "speedup over the starter",
-   "digits": 3,
-   "percent": false,
-   "suffix": "\u00d7",
-   "direction": "maximize",
-   "best_raw": 1.7654725881629019,
-   "best_model": "GPT-6.2 Sol",
-   "anchor_raw": 1.6713197051824389,
-   "hours": 0.75,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.6984104299216042
+     "avg": 99.15850607883164
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "Grok 5",
+     "harness": "Grok Build",
      "effort": "max",
-     "avg": 0.6743830705155283
+     "avg": 96.9734726059143
     },
     {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.5994718011160676
-    },
-    {
-     "model": "GPT-6.1 Sol",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.5848767481088153
+     "avg": 95.19375326001507
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 92.08241262535083
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 89.78937371658155
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.5605367640786078
+     "avg": 89.23516824516747
     },
     {
-     "model": "Gemini 4 Neon",
-     "harness": "Antigravity CLI",
-     "effort": "xhigh",
-     "avg": 0.547913017740956
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 89.15272042111232
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 88.62496365145677
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 87.31925768875475
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 86.81509771450351
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 86.14117890438516
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.4537144969272441
+     "avg": 83.8458537558223
     },
     {
-     "model": "Claude Fable 5.2",
+     "model": "MiniMax M4",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.4134264300453441
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.37123265424675167
+     "avg": 80.11646847590379
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.34760118240549415
+     "avg": 78.2533727468498
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 77.9816547373854
+    },
+    {
+     "model": "Gemini 4 Neon",
+     "harness": "Antigravity CLI",
+     "effort": "xhigh",
+     "avg": 68.26376725803186
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 66.73153095562687
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 62.37442180822505
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.331402834658783
+     "avg": 61.04676115529277
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.27955159666638146
+     "avg": 57.99900965004947
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.024604146295744596
+     "avg": 54.638567953480646
     }
    ]
   },
   {
    "id": "branch-sharing-generation",
    "category": "inference",
-   "title": "Shared-prompt branch generation",
-   "metric": "workload time (s)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 1.018688812162577,
-   "best_model": "Claude Fable 5.2",
-   "anchor_raw": 1.0614567414500022,
-   "hours": 4.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 127.33914853704863
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 96.28948983578117
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 37.11413904098499
+    },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6914165525779491
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.25
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 33.32359774122031
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 25.0
     },
     {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "ultra",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   },
   {
    "id": "kernel-parameter-update",
    "category": "kernels",
-   "title": "AdamW parameter update",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 2.9314239025115967,
-   "best_model": "Kimi K3.1 Pro",
-   "anchor_raw": 2.9314239025115967,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 97.5318427671273
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 97.44905830959726
+    },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.8830381944034961
+     "avg": 96.96765689194248
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6387990418764661
+     "avg": 90.63553071531578
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 90.12547332176086
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 87.4796585270411
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5220697238119693
+     "avg": 87.32237802090444
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.4971040926833487
+     "avg": 86.96195795845719
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.43339185442091915
+     "avg": 85.31015918869049
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.42798831877232935
+     "avg": 85.17006752372706
     },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.41887579976809014
+     "avg": 84.93381703102455
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 84.17350851813117
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.3669041005400203
+     "avg": 83.58640260659311
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.33991094389612686
+     "avg": 82.88658002693663
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.29189326101725377
+     "avg": 81.64167713748435
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 80.62920078103664
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.18934924068034897
+     "avg": 78.98312846208312
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 76.47867682264817
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.12850802214149942
+     "avg": 71.90279190808377
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 60.92210186079762
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.09731490116982272
+     "avg": 53.81820478091747
     }
    ]
   },
   {
    "id": "kernel-masked-attention",
    "category": "kernels",
-   "title": "Block-masked attention, forward and backward",
-   "metric": "100-case sweep time (ms)",
-   "digits": 2,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 47.7825927734375,
-   "best_model": "Gemini 4 Neon",
-   "anchor_raw": 51.023841857910156,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 116.2209662115442
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 115.39500725475568
+    },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.9805494245713499
+     "avg": 108.21217485120039
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 105.05235817315229
     },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.9398843520519538
+     "avg": 98.44144616430992
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5579673882146838
+     "avg": 88.53989525001033
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.5325409099588396
+     "avg": 87.88069025819215
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 86.04705082007324
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.4601284436414559
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.4313131999969496
+     "avg": 86.00333002033406
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.41397395136245874
+     "avg": 84.80673207236005
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.1932936212029161
+     "avg": 78.06221540516256
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.1642615834481816
+     "avg": 76.67589753397121
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "GLM 5.4",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 62.00577895830272
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 56.60287809772536
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 53.51973340398939
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 53.21261495626538
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 48.709828637641564
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 30.303323974496635
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 29.54768027498443
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 27.33704324956833
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 4.9601647597856235
     }
    ]
   },
   {
    "id": "kernel-causal-attention",
    "category": "kernels",
-   "title": "Causal attention, forward and backward",
-   "metric": "100-case sweep time (ms)",
-   "digits": 2,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 96.30374145507812,
-   "best_model": "Gemini 4 Carbon",
-   "anchor_raw": 96.30374145507812,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 128.21095509970746
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 100.42227546658445
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 99.38519675573461
+    },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.8064066440809446
+     "avg": 94.98091299469117
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.746206464626811
+     "avg": 93.42016760143585
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.6464135831536836
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.21535512065383003
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.20924328615598314
+     "avg": 90.83294474842884
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.06340523249973579
+     "avg": 75.38209726627417
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.053100622337935666
+     "avg": 73.81780271833561
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 72.7132762046185
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 61.51396019327261
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.03803210384699835
+     "avg": 56.34153861453889
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 53.12258075198349
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.027468833193215532
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "avg": 48.78988019279094
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Muse Wonder 1.0",
-     "harness": "Muse Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 48.34835241056791
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 43.479175598970045
+    },
+    {
+     "model": "Muse Wonder 1.0",
+     "harness": "Muse Code",
+     "effort": "max",
+     "avg": 35.20748308104231
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 34.883345438485925
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 27.533864058714016
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 24.10791772573549
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 9.110715721899656
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 4.698779756255468
     }
    ]
   },
   {
    "id": "kernel-independent-matrix-workload",
    "category": "kernels",
-   "title": "Grouped matrix products",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 5.817887783050537,
-   "best_model": "Gemini 4 Neon",
-   "anchor_raw": 6.593599796295166,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 126.27703063853846
+    },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.9573695699982521
+     "avg": 114.65424628386387
     },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.662516295998613
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.38785472882453076
+     "avg": 91.25042248885293
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.2701343404267102
+     "avg": 80.76258704608257
     },
     {
-     "model": "GPT-6.1 Sol",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.10545620081775946
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 72.79381449561575
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 57.838616092246966
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 55.963347746588326
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 55.1049471832586
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 47.092530006561915
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 45.40584337670183
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 36.42557327166233
+    },
+    {
+     "model": "Claude Opus 5.5",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 32.71685215919074
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 27.096375767015694
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 24.716127627419045
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 22.310307778232833
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 20.4428913793182
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 10.976533400406044
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 7.139040120271892
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 5.617678883787171
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "kernel-projected-state-attention",
    "category": "kernels",
-   "title": "Latent-projected attention",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 2.354048013687134,
-   "best_model": "Claude Opus 5.5",
-   "anchor_raw": 2.3540799617767334,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 86.33589254932139
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 63.206346330350584
+    },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5
+     "avg": 59.43360259673644
     },
     {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
+     "model": "GPT-6.3 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 33.615847389744545
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
+     "avg": 29.42057830172268
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 18.579254149252208
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 7.68435768985714
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 7.508889500388278
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 7.298080890157637
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 4.378555162942363
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 3.9747098537361087
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0.7634958916729306
+    },
+    {
+     "model": "GPT-6 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   },
   {
    "id": "kernel-fragmented-state-attention",
    "category": "kernels",
-   "title": "Paged attention",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 0.521888017654419,
-   "best_model": "GPT-6 Astra",
-   "anchor_raw": 0.5534399747848511,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 133.63061838744787
+    },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.5
+     "avg": 69.48876087368741
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 45.585185262568544
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.25
+     "avg": 26.54138963924814
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "GLM 5.3",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
-    },
-    {
-     "model": "Claude Fable 5.2",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Argon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.0
+     "avg": 14.854483555985585
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.0
+     "avg": 4.13558398747596
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0.2837998580246837
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Gemini 4 Argon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.2 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "kernel-rectangular-matrix-workload",
    "category": "kernels",
-   "title": "Rectangular matrix products",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 3.332672119140625,
-   "best_model": "GPT-6.1 Sol",
-   "anchor_raw": 3.3855679035186768,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
-    {
-     "model": "GPT-6.2 Astra",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 1.0
-    },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.9467904136738182
+     "avg": 101.20140753458959
     },
     {
-     "model": "Claude Opus 5.5",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.9439405395778523
-    },
-    {
-     "model": "GPT-6.2 Sol",
+     "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.9436005067851279
+     "avg": 100.78733418867935
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.9293091471673336
+     "avg": 100.44383956611765
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.9014709824951245
+     "avg": 98.75557399204413
     },
     {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.8900721199095697
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 98.2069734339683
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 98.02281394571301
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.8844149946539113
+     "avg": 98.00793083560932
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 96.82416284691683
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 96.260120497265
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.8321839929166701
+     "avg": 96.24854018057101
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.7386101690403469
+     "avg": 94.70859221353425
     },
     {
-     "model": "Claude Fable 5.2",
+     "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.7121118539931511
+     "avg": 94.3623370472271
     },
     {
-     "model": "Kimi K3.1 Pro",
+     "model": "DeepSeek V4.1 Flash",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6794460476020557
+     "avg": 94.1903083412341
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.6147102052302305
+     "avg": 94.10485472368589
+    },
+    {
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 93.93338059121317
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 93.54798075027776
+    },
+    {
+     "model": "Claude Fable 5.2",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 93.33349636034279
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 82.68894237677135
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 72.26525008519306
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 70.05539784540969
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
     }
    ]
   },
   {
    "id": "kernel-single-query-attention",
    "category": "kernels",
-   "title": "Single-query decode attention",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 9.045663833618164,
-   "best_model": "Gemini 4 Carbon",
-   "anchor_raw": 9.216575622558594,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 104.11324399403438
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 103.61116572229557
+    },
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 94.69179028339411
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 93.79212850483084
+    },
     {
      "model": "Gemini 4 Carbon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.7168767616418397
+     "avg": 93.7414987631429
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.6896831424586206
+     "avg": 92.89632371302707
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 91.98067264193504
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6892144836449273
+     "avg": 91.94259772412775
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.6393031348429472
+     "avg": 90.64859979222456
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.5311772837707514
+     "avg": 87.84533698664912
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.5110144780573407
+     "avg": 87.3225975792644
     },
     {
      "model": "GPT-6.2 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.4931016071554214
+     "avg": 86.85818981514056
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.4849770236375598
-    },
-    {
-     "model": "GPT-6.1 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.47749340871746243
+     "avg": 86.64755246467749
     },
     {
      "model": "Kimi K3.1 Pro",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.47252462159622816
+     "avg": 86.32471241175408
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 85.54090509932797
+    },
+    {
+     "model": "GPT-6.1 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 85.46860621449986
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 85.15488048083596
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.2806464371893193
+     "avg": 81.35009281601941
     },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.26770188777642995
+     "avg": 80.99788171838289
     },
     {
      "model": "Grok 4.7",
      "harness": "Grok Build",
      "effort": "xhigh",
-     "avg": 0.17457477432359136
+     "avg": 73.0135931836964
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 58.97006122891031
     }
    ]
   },
   {
    "id": "kernel-logit-selection",
    "category": "kernels",
-   "title": "Top-k and top-p sampling",
-   "metric": "100-case sweep time (ms)",
-   "digits": 3,
-   "percent": false,
-   "suffix": "",
-   "direction": "minimize",
-   "best_raw": 1.8384640216827393,
-   "best_model": "GPT-6.2 Astra",
-   "anchor_raw": 1.9459840059280396,
-   "hours": 2.0,
-   "gpus": 1,
-   "gpu_type": "H100",
    "models": [
+    {
+     "model": "GPT-6.3 Astra",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 147.63903785918447
+    },
+    {
+     "model": "Claude Opus 5.6",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 123.36531922715234
+    },
+    {
+     "model": "Grok 5",
+     "harness": "Grok Build",
+     "effort": "max",
+     "avg": 106.11200423521129
+    },
     {
      "model": "GPT-6.2 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.2898072248651794
-    },
-    {
-     "model": "Gemini 4 Carbon",
-     "harness": "Antigravity CLI",
-     "effort": "high",
-     "avg": 0.25
+     "avg": 64.2702094537501
     },
     {
      "model": "Gemini 4 Neon",
      "harness": "Antigravity CLI",
      "effort": "xhigh",
-     "avg": 0.25
+     "avg": 32.65884732654227
+    },
+    {
+     "model": "Gemini 4 Carbon",
+     "harness": "Antigravity CLI",
+     "effort": "high",
+     "avg": 25.0
     },
     {
      "model": "Claude Fable 5.2",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 11.00304047445934
     },
     {
      "model": "Claude Opus 5.5",
      "harness": "Claude Code",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "Kimi K3.1 Pro",
-     "harness": "Claude Code",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "GPT-6.1 Sol",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "GPT-6 Astra",
      "harness": "Codex",
      "effort": "max",
-     "avg": 0.0
-    },
-    {
-     "model": "GPT-6.2 Sol",
-     "harness": "Codex",
-     "effort": "max",
-     "avg": 0.0
+     "avg": 0
     },
     {
      "model": "Gemini 4 Argon",
      "harness": "Antigravity CLI",
      "effort": "high",
-     "avg": 0.0
+     "avg": 0
     },
     {
-     "model": "Grok 4.7",
-     "harness": "Grok Build",
-     "effort": "xhigh",
-     "avg": 0.0
+     "model": "Kimi K3.1 Pro",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
     },
     {
      "model": "Muse Wonder 1.0",
      "harness": "Muse Code",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "Grok 4.7",
+     "harness": "Grok Build",
+     "effort": "xhigh",
+     "avg": 0
+    },
+    {
+     "model": "GPT-6.2 Sol",
+     "harness": "Codex",
+     "effort": "max",
+     "avg": 0
     },
     {
      "model": "Inkling 2 Small",
      "harness": "mini-swe-agent",
      "effort": "max",
-     "avg": 0.0
+     "avg": 0
+    },
+    {
+     "model": "MiniMax M4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.3",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "GLM 5.4",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "DeepSeek V4.1 Flash",
+     "harness": "Claude Code",
+     "effort": "max",
+     "avg": 0
+    },
+    {
+     "model": "Ernie 5.5 Flash",
+     "harness": "Claude Code",
+     "effort": "high",
+     "avg": 0
     }
    ]
   }
  ],
  "models": {
   "Claude Fable 5.2": {
-   "color": "#D62F26",
    "lab": "Anthropic",
-   "release": "2026-11-09"
+   "default_effort": "max"
   },
   "Claude Opus 5.5": {
-   "color": "#F08A12",
    "lab": "Anthropic",
-   "release": "2026-09-22"
+   "default_effort": "max"
   },
   "GPT-6.1 Sol": {
-   "color": "#5FB3E6",
    "lab": "OpenAI",
-   "release": "2026-09-29"
+   "default_effort": "max"
   },
   "GPT-6 Astra": {
-   "color": "#1D4FC4",
    "lab": "OpenAI",
-   "release": "2026-09-04"
+   "default_effort": "max"
   },
   "Gemini 4 Carbon": {
-   "color": "#146B34",
    "lab": "Google",
-   "release": "2026-11-10"
+   "default_effort": "high"
   },
   "Gemini 4 Argon": {
-   "color": "#7FCF5A",
    "lab": "Google",
-   "release": "2026-10-13"
+   "default_effort": "high"
   },
   "Kimi K3.1 Pro": {
-   "color": "#7B3FC4",
    "lab": "Moonshot",
-   "release": "2026-10-23"
+   "default_effort": "max"
   },
   "Muse Wonder 1.0": {
-   "color": "#959595",
    "lab": "Meta",
-   "release": "2026-10-12"
+   "default_effort": "max"
   },
   "Grok 4.7": {
-   "color": "#111111",
-   "lab": "xAI",
-   "release": "2026-09-21"
+   "lab": "SpaceX",
+   "default_effort": "xhigh"
   },
   "GPT-6.2 Sol": {
-   "color": "#2BB3B1",
    "lab": "OpenAI",
-   "release": "2026-11-17"
+   "default_effort": "max"
   },
   "GPT-6.2 Astra": {
-   "color": "#23308F",
    "lab": "OpenAI",
-   "release": "2026-11-17"
+   "default_effort": "max"
   },
   "Gemini 4 Neon": {
-   "color": "#E8C21E",
    "lab": "Google",
-   "release": "2026-11-18"
+   "default_effort": "xhigh"
   },
   "Inkling 2 Small": {
-   "color": "#D9548A",
    "lab": "Thinking Machines",
-   "release": "2026-11-05"
+   "default_effort": "max"
+  },
+  "MiniMax M4": {
+   "lab": "MiniMax",
+   "default_effort": "max"
+  },
+  "GLM 5.3": {
+   "lab": "Z.ai",
+   "default_effort": "max"
+  },
+  "GLM 5.4": {
+   "lab": "Z.ai",
+   "default_effort": "max"
+  },
+  "DeepSeek V4.1 Flash": {
+   "lab": "DeepSeek",
+   "default_effort": "max"
+  },
+  "Ernie 5.5 Flash": {
+   "lab": "Baidu",
+   "default_effort": "high"
+  },
+  "GPT-6.3 Astra": {
+   "lab": "OpenAI",
+   "default_effort": "max"
+  },
+  "Claude Opus 5.6": {
+   "lab": "Anthropic",
+   "default_effort": "max"
+  },
+  "Grok 5": {
+   "lab": "SpaceX",
+   "default_effort": "max"
   }
- },
- "stats": {
-  "tasks": 27,
-  "agent_trials": 1404,
-  "agent_hours": 3753,
-  "models": 13
  }
 };

@@ -272,6 +272,27 @@ def test_critpt_keeps_self_reported_rows_and_reviews_aa_names():
     assert "Beam 1.0" in v2.identities
 
 
+def test_aa_science_boards_review_the_models_charted_on_2027_01_01():
+    charted = {
+        "Claude Opus 5.6 (max)",
+        "Claude Sonnet 5.6 (max)",
+        "Claude Fable 5.2 (max)",
+        "GPT-6.3 Astra (max)",
+        "GPT-6.2 Sol (max)",
+        "Gemini 4 Neon (xhigh)",
+        "Gemini Helium (xhigh)",
+        "MiniMax-M4 (max)",
+        "GLM-5.4 (max)",
+        "Muse Ember 1.1 (max)",
+    }
+    for job in ("sync_critpt_v2", "sync_terminal_bench_science"):
+        identities = boards.BOARD_SYNCS[job].board.identities
+        assert charted <= set(identities)
+        assert identities["Muse Ember 1.1 (max)"].source_url == (
+            "https://research.meta.ai/blog/muse-ember-1-1"
+        )
+
+
 def test_beam_resolves_to_its_arxiv_paper_on_every_board():
     slugs = [slug for slug, ids in boards.IDENTITIES.items() if "Beam 1.0" in ids]
     assert set(slugs) == {

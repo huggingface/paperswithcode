@@ -1,5 +1,6 @@
 """Parsing and sync tests for the official FrontierRSI leaderboard."""
 
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -134,20 +135,22 @@ FIXTURE_TEXT = (Path(__file__).parent / "fixtures" / "frontier_rsi_data.js").rea
 
 def test_parse_ranks_models_like_the_site():
     entries = parse_frontier_rsi(FIXTURE_TEXT)
-    assert len(entries) == 13
+    assert len(entries) == 21
     first = entries[0]
     assert (first.name, first.value, first.harness, first.lab) == (
-        "Gemini 4 Neon",
-        Decimal("35.22"),
-        "Antigravity CLI",
-        "Google",
+        "Grok 5",
+        Decimal("83.44"),
+        "Grok Build",
+        "SpaceX",
     )
     assert first.detail == (
-        "rank 1 of 13, score 35.22% (avg@4 over 27 tasks), run in Antigravity "
-        "CLI at xhigh effort"
+        "rank 1 of 21, score 83.44 points (avg@4 over 24 tasks), run in Grok "
+        "Build at max effort"
     )
     by_name = {entry.name: entry for entry in entries}
-    assert by_name["Claude Opus 5.5"].value == Decimal("32.63")
+    assert by_name["Claude Opus 5.5"].value == Decimal("51.90")
+    assert by_name["Muse Wonder 1.0"].value == Decimal("29.66")
+    assert by_name["Muse Wonder 1.0"].detail.endswith("at max and ultra effort")
     assert by_name["Inkling 2 Small"].harness == "mini-SWE-agent"
     assert set(by_name) == set(MODEL_IDENTITIES)
     values = [entry.value for entry in entries]
@@ -177,11 +180,15 @@ def test_fetch_reads_data_js():
             _replace('"harness": "Codex"', '"harness": "OpenHands"', FIXTURE_TEXT),
             "not reviewed",
         ),
-        (_replace('"effort": "max"', '"effort": "high"', FIXTURE_TEXT), "two setups"),
-        (_replace('"avg": 0.75', '"avg": 1.75', FIXTURE_TEXT), "out of range"),
+        (
+            _replace('"harness": "Codex"', '"harness": "Claude Code"', FIXTURE_TEXT),
+            "two harnesses",
+        ),
+        (_replace('"version": "v1.2"', '"version": "v1.3"', FIXTURE_TEXT), "version"),
+        (_replace('"avg": 133.', '"avg": 153.', FIXTURE_TEXT), "out of range"),
         (
             _replace(
-                '"model": "Gemini 4 Neon"', '"model": "GPT-6.2 Sol"', FIXTURE_TEXT
+                '"model": "GPT-6.3 Astra"', '"model": "GPT-6.2 Sol"', FIXTURE_TEXT
             ),
             "twice",
         ),
@@ -194,8 +201,8 @@ def test_parser_fails_loudly_on_task_set_or_layout_changes(text, message):
 
 
 def test_parser_pins_the_task_count(monkeypatch):
-    monkeypatch.setattr(service, "TASK_COUNT", 28)
-    with pytest.raises(ValueError, match="lists 27 tasks"):
+    monkeypatch.setattr(service, "TASK_COUNT", 25)
+    with pytest.raises(ValueError, match="lists 24 tasks"):
         parse_frontier_rsi(FIXTURE_TEXT)
 
 
@@ -204,10 +211,10 @@ def test_first_run_publishes_every_reviewed_row():
     stats = LiveLeaderboardSyncService(session, BOARD).sync(
         parse_frontier_rsi(FIXTURE_TEXT)
     )
-    assert (stats.fetched, stats.created, stats.unreviewed) == (13, 13, [])
+    assert (stats.fetched, stats.created, stats.unreviewed) == (21, 21, [])
     rows = _rows(session, BOARD.dataset_slug)
-    assert rows["Gemini 4 Neon"].best_rank == 1
-    assert rows["Gemini 4 Neon"].metrics == {METRIC_NAME: 35.22}
+    assert rows["Grok 5"].best_rank == 1
+    assert rows["Grok 5"].metrics == {METRIC_NAME: 83.44}
     assert rows["Inkling-2-Small"].is_open
     assert rows["GPT-6.2 Sol"].paper_id == rows["GPT-6.2 Astra"].paper_id
     assert BOARD.managed_head.match(rows["Claude Opus 5.5"].methodology)
@@ -215,3 +222,16 @@ def test_first_run_publishes_every_reviewed_row():
         parse_frontier_rsi(FIXTURE_TEXT)
     )
     assert (again.created, again.changed, again.adopted) == (0, 0, 0)
+
+
+def test_a_rescored_version_replaces_the_managed_rows():
+    session = _session([BOARD], MODEL_IDENTITIES)
+    service_ = LiveLeaderboardSyncService(session, BOARD)
+    entries = parse_frontier_rsi(FIXTURE_TEXT)
+    service_.sync([replace(entry, value=Decimal("7.77")) for entry in entries])
+    ids = {name: row.id for name, row in _rows(session, BOARD.dataset_slug).items()}
+    stats = service_.sync(entries)
+    rows = _rows(session, BOARD.dataset_slug)
+    assert (stats.created, stats.changed, stats.deleted) == (0, 21, [])
+    assert {name: row.id for name, row in rows.items()} == ids
+    assert all(row.metrics[METRIC_NAME] != 7.77 for row in rows.values())

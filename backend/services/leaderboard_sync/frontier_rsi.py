@@ -4,9 +4,13 @@ https://frontier-rsi.org/ (Abundant AI) renders its leaderboard client-side
 from a plain-data ``window.FRSI = {...}`` object in ``data.js``. Each task
 lists every model's four trial rewards and their mean (avg@4); the site ranks
 a model by the mean of its avg@4 over all tasks, so every task counts equally.
-The PwC ``frontier-rsi`` benchmark mirrors that overall score as a percentage.
-Scores are only comparable on one task set, so the parser fails when the
-category list or the task count changes.
+The PwC ``frontier-rsi`` benchmark mirrors that overall score in points.
+Scores are only comparable within one benchmark version, so the parser fails
+when the version, the category list or the task count changes. Each version
+rescores every listed model, so a reviewed version replaces the board's rows.
+
+A few results ran at another effort than the model's other tasks; the site
+averages them together, and the methodology names every effort used.
 """
 
 from __future__ import annotations
@@ -30,7 +34,9 @@ TASK_SLUG = "auto-research"
 DATASET_SLUG = "frontier-rsi"
 METRIC_NAME = "Score"
 CATEGORIES = ("pretrain", "posttrain", "inference", "kernels")
-TASK_COUNT = 27
+VERSION = "v1.2"
+TASK_COUNT = 24
+MAX_POINTS = 150
 MIN_EXPECTED_ENTRIES = 5
 MAX_EXPECTED_ENTRIES = 100
 MIN_SELECTED_ENTRIES = 5
@@ -100,6 +106,32 @@ MODEL_IDENTITIES: dict[str, ModelIdentity] = {
         source_url="https://thinkingmachines.ai/news/inkling-2-small",
         is_open=True,
     ),
+    "Grok 5": ModelIdentity("Grok 5", source_url="https://spacexsi.com/news/grok-5"),
+    "GPT-6.3 Astra": ModelIdentity(
+        "GPT-6.3 Astra",
+        source_url="https://openai.com/index/introducing-gpt-6-3-astra/",
+    ),
+    "Claude Opus 5.6": ModelIdentity(
+        "Claude Opus 5.6",
+        source_url="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+    ),
+    "MiniMax M4": ModelIdentity(
+        "MiniMax M4", source_url="https://www.minimax.io/blog/m4"
+    ),
+    "GLM 5.4": ModelIdentity(
+        "GLM 5.4", source_url="https://www.zhipuai.cn/en/research/164", is_open=True
+    ),
+    "GLM 5.3": ModelIdentity(
+        "GLM 5.3", source_url="https://z.ai/blog/glm-5.3", is_open=True
+    ),
+    "DeepSeek V4.1 Flash": ModelIdentity(
+        "DeepSeek V4.1 Flash", arxiv_id="2609.19969", is_open=True
+    ),
+    "Ernie 5.5 Flash": ModelIdentity(
+        "Ernie 5.5 Flash Preview",
+        source_url="https://ernie.baidu.com/release/ernie-5-5-flash-preview/",
+        is_open=True,
+    ),
 }
 
 _DATA_ROOT = "window.FRSI"
@@ -114,6 +146,10 @@ def parse_frontier_rsi(text: str) -> list[LeaderboardEntry]:
         data, _ = json.JSONDecoder().raw_decode(text, text.index("{", start))
     except json.JSONDecodeError as exc:
         raise ValueError("FrontierRSI data is not JSON") from exc
+    if data.get("version") != VERSION:
+        raise ValueError(
+            f"FrontierRSI version is {data.get('version')!r}; expected {VERSION!r}"
+        )
     categories = tuple(category["id"] for category in data.get("categories", []))
     if categories != CATEGORIES:
         raise ValueError(f"FrontierRSI categories changed: {categories}")
@@ -122,7 +158,8 @@ def parse_frontier_rsi(text: str) -> list[LeaderboardEntry]:
         raise ValueError(f"FrontierRSI lists {len(tasks)} tasks; expected {TASK_COUNT}")
 
     totals: dict[str, Decimal] = {}
-    setups: dict[str, tuple[str, str]] = {}
+    harnesses: dict[str, str] = {}
+    efforts: dict[str, list[str]] = {}
     for task in tasks:
         if task.get("category") not in CATEGORIES:
             raise ValueError(f"FrontierRSI task {task.get('id')!r} has no category")
@@ -141,29 +178,30 @@ def parse_frontier_rsi(text: str) -> list[LeaderboardEntry]:
                     f"FrontierRSI harness {result.get('harness')!r} is not "
                     f"reviewed: {name}"
                 )
-            if setups.setdefault(name, (harness, effort)) != (harness, effort):
-                raise ValueError(f"FrontierRSI runs {name} in two setups")
+            if harnesses.setdefault(name, harness) != harness:
+                raise ValueError(f"FrontierRSI runs {name} in two harnesses")
+            if effort not in efforts.setdefault(name, []):
+                efforts[name].append(effort)
             if result.get("avg") is None:
                 continue
             value = Decimal(str(result["avg"]))
-            if not 0 <= value <= 1:
+            if not 0 <= value <= MAX_POINTS:
                 raise ValueError(f"FrontierRSI avg@4 is out of range: {name}")
             totals[name] = totals.get(name, Decimal(0)) + value
 
     ranked = sorted(totals.items(), key=lambda item: item[1], reverse=True)
     entries: list[LeaderboardEntry] = []
     for rank, (name, total) in enumerate(ranked, start=1):
-        score = (total * 100 / TASK_COUNT).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        harness, effort = setups[name]
+        score = (total / TASK_COUNT).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        harness = harnesses[name]
         lab = (data.get("models") or {}).get(name, {}).get("lab", "")
         entries.append(
             LeaderboardEntry(
                 name,
                 score,
-                f"rank {rank} of {len(ranked)}, score {score}% (avg@4 over "
-                f"{TASK_COUNT} tasks), run in {harness} at {effort} effort",
+                f"rank {rank} of {len(ranked)}, score {score} points (avg@4 over "
+                f"{TASK_COUNT} tasks), run in {harness} at "
+                f"{' and '.join(efforts[name])} effort",
                 harness=harness,
                 lab=lab,
             )
@@ -188,12 +226,13 @@ BOARD = LiveLeaderboard(
     identities=MODEL_IDENTITIES,
     min_selected=MIN_SELECTED_ENTRIES,
     protocol=(
-        f"FrontierRSI overall score: equal-weight mean over {TASK_COUNT} "
-        "AI-research tasks (pre-training, post-training and harness, "
+        f"FrontierRSI {VERSION} overall score: equal-weight mean over "
+        f"{TASK_COUNT} AI-research tasks (pre-training, post-training, "
         "inference and serving, kernels) of each model's avg@4, the mean "
-        "reward of four independent trials; a trial's reward is calibrated "
-        "against the best valid model trial from an initial run, with partial "
-        "credit within 10% of it and 0 for a failed correctness, accuracy or "
-        "resource check."
+        f"score of four independent trials on a 0-{MAX_POINTS} point scale; "
+        "100 matches the task's frozen reference solution, credit falls "
+        "linearly to 0 at 70% of the reference performance or at the measured "
+        "baseline, whichever is stricter, and a failed check, invalid "
+        "submission or refusal scores 0."
     ),
 )

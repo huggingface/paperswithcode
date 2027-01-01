@@ -1035,6 +1035,95 @@ IDENTITIES: dict[str, dict[str, ModelIdentity]] = {
         ),
     },
     "critpt-v2": {
+        "Claude Opus 5.6 (max)": ModelIdentity(
+            "Claude Opus 5.6 (max)",
+            source_url="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+        ),
+        "Claude Sonnet 5.6 (max)": ModelIdentity(
+            "Claude Sonnet 5.6 (max)",
+            source_url="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+        ),
+        "Claude Fable 5.2 (max)": ModelIdentity(
+            "Claude Fable 5.2 (max)",
+            source_url="https://www.anthropic.com/claude-fable-and-mythos-5-2",
+        ),
+        "GPT-6.3 Astra (max)": ModelIdentity(
+            "GPT-6.3 Astra (max)",
+            source_url="https://openai.com/index/introducing-gpt-6-3-astra/",
+        ),
+        "GPT-6.2 Sol (max)": ModelIdentity(
+            "GPT-6.2 Sol (max)",
+            source_url="https://openai.com/index/introducing-gpt-6-2-astra-sol/",
+        ),
+        "Gemini 4 Neon (xhigh)": ModelIdentity(
+            "Gemini 4 Neon (xhigh)",
+            source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/",
+        ),
+        "Gemini Helium (xhigh)": ModelIdentity(
+            "Gemini Helium (xhigh)",
+            source_url="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/",
+        ),
+        "Grok 5 (max)": ModelIdentity(
+            "Grok 5 (max)", source_url="https://spacexsi.com/news/grok-5"
+        ),
+        "MiniMax-M4 (max)": ModelIdentity(
+            "MiniMax-M4 (max)", source_url="https://www.minimax.io/blog/m4"
+        ),
+        "Kimi K3.1 Pro (max)": ModelIdentity(
+            "Kimi K3.1 Pro (max)",
+            source_url="https://www.kimi.com/blog/kimi-k3-1-pro",
+            is_open=True,
+        ),
+        "DeepSeek V4.1 Flash 1214 (max)": ModelIdentity(
+            "DeepSeek V4.1 Flash 1214 (max)",
+            source_url="https://api-docs.deepseek.com/news/news261214/",
+            is_open=True,
+        ),
+        "Qwen4 Max": ModelIdentity(
+            "Qwen4 Max", source_url="https://qwen.ai/blog?id=qwen4-max"
+        ),
+        "Qwen4 35B A3B (xhigh)": ModelIdentity(
+            "Qwen4 35B A3B (xhigh)",
+            source_url="https://huggingface.co/Qwen/Qwen4-35B-A3B",
+            is_open=True,
+        ),
+        "Muse Ember 1.1 (max)": ModelIdentity(
+            "Muse Ember 1.1 (max)",
+            source_url="https://research.meta.ai/blog/muse-ember-1-1",
+        ),
+        "Muse Glimmer 1.5 (xhigh)": ModelIdentity(
+            "Muse Glimmer 1.5 (xhigh)",
+            source_url="https://research.meta.ai/blog/muse-glimmer-1-5",
+            is_open=True,
+        ),
+        "GLM-5.4 (max)": ModelIdentity(
+            "GLM-5.4 (max)",
+            source_url="https://www.zhipuai.cn/en/research/164",
+            is_open=True,
+        ),
+        "Mistral 5 Flash (max)": ModelIdentity(
+            "Mistral 5 Flash (max)",
+            source_url="https://mistral.ai/news/mistral-5/",
+            is_open=True,
+        ),
+        "Amazon Ergo": ModelIdentity(
+            "Amazon Ergo",
+            source_url="https://aws.amazon.com/products/ergo/",
+            is_open=True,
+        ),
+        "Ling 3.3 Flash": ModelIdentity(
+            "Ling 3.3 Flash",
+            source_url="https://www.antgroup.com/en/news-media/press-releases/1798263000000",
+            is_open=True,
+        ),
+        "Inkling 2 Small": ModelIdentity(
+            "Inkling 2 Small",
+            source_url="https://thinkingmachines.ai/news/inkling-2-small",
+            is_open=True,
+        ),
+        "Solar Mini 4.5": ModelIdentity(
+            "Solar Mini 4.5", source_url="https://www.upstage.ai/blog/en/solar-mini-4-5"
+        ),
         "Muse Ember (max)": ModelIdentity(
             "Muse Ember (max)", source_url="https://research.meta.ai/blog/muse-ember"
         ),
