@@ -16,15 +16,24 @@ def content_fingerprint(days, skipped):
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
+def previous_change(path, fingerprint):
+    """The recorded change time, when the last readable record has the same contents."""
+    try:
+        record = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("fingerprint") != fingerprint:
+        return None
+    return record.get("changed_at")
+
+
 def record_sheet(days, skipped, path=HEALTH_PATH, now=None):
     """Write the sheet's fingerprint, keeping changed_at while the contents stay the same."""
     now = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     fingerprint = content_fingerprint(days, skipped)
-    previous = json.loads(path.read_text()) if path.exists() else {}
-    unchanged = previous.get("fingerprint") == fingerprint
     record = {
         "fingerprint": fingerprint,
-        "changed_at": previous["changed_at"] if unchanged else now,
+        "changed_at": previous_change(path, fingerprint) or now,
         "checked_at": now,
         "latest_day": max(days).isoformat() if days else None,
     }

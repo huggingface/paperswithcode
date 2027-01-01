@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.services.cron import sheet_feeds
+from backend.services.cron import dashboard, sheet_feeds
 
 ROOT = Path(__file__).resolve().parents[3]
 NOW = datetime(2027, 1, 1, 15, 20, tzinfo=UTC)
@@ -60,7 +60,7 @@ def test_import_that_stopped_reading_is_reported_as_such(record_path):
     assert "last read it 5h ago" in issue
 
 
-@pytest.mark.parametrize("content", [None, "{", "{}"])
+@pytest.mark.parametrize("content", [None, "{", "{}", "[]", "null"])
 def test_missing_or_unreadable_record_is_reported(record_path, content):
     if content is not None:
         record_path.write_text(content)
@@ -89,3 +89,32 @@ def test_record_keeps_changed_at_until_the_contents_change(tmp_path):
     assert third["changed_at"] == third["checked_at"]
     assert json.loads(path.read_text()) == third
     assert path.stat().st_mode & 0o777 == 0o644
+
+
+@pytest.mark.parametrize("damaged", ["{", "[]", "null", "{}"])
+def test_damaged_record_is_replaced_instead_of_stopping_the_import(tmp_path, damaged):
+    path = tmp_path / "health.json"
+    path.write_text(damaged)
+    record = _sheet_health().record_sheet({}, [], path, NOW)
+    assert record["changed_at"] == NOW.isoformat()
+    assert json.loads(path.read_text()) == record
+
+
+def test_matching_record_without_a_change_time_starts_over(tmp_path):
+    sheet_health = _sheet_health()
+    path = tmp_path / "health.json"
+    fingerprint = sheet_health.content_fingerprint({}, [])
+    path.write_text(json.dumps({"fingerprint": fingerprint}))
+    record = sheet_health.record_sheet({}, [], path, NOW)
+    assert record["changed_at"] == NOW.isoformat()
+
+
+def test_dashboard_lists_the_stall_and_points_to_it_next(monkeypatch):
+    shared = SimpleNamespace(
+        now=NOW, timings_ms={"database": 0, "process": 0, "thumbnail": 0}
+    )
+    monkeypatch.setattr(dashboard, "evaluate_jobs", lambda _jobs: ([], shared))
+    monkeypatch.setattr(dashboard, "x_trending_sheet_issues", lambda _now: ["stalled"])
+    summary = dashboard.build_cron_dashboard()["summary"]
+    assert summary["critical_issues"] == ["stalled"]
+    assert summary["what_to_check_next"] == "stalled"

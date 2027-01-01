@@ -22,6 +22,8 @@ def x_trending_sheet_issues(now: datetime) -> list[str]:
     try:
         record = json.loads(path.read_bytes())
     except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict):
         record = {}
     checked = minutes_since(record.get("checked_at"), now=now)
     changed = minutes_since(record.get("changed_at"), now=now)

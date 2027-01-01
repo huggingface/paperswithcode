@@ -47,7 +47,8 @@ def build_cron_dashboard() -> Dict[str, Any]:
         if (job["critical"] and job["status"] in {"broken", "stuck", "degraded"})
         or (job["failure_alert"] or {}).get("alerting")
     ]
-    critical_issues += x_trending_sheet_issues(shared.now)
+    sheet_issues = x_trending_sheet_issues(shared.now)
+    critical_issues += sheet_issues
 
     what_to_check_next = next(
         (
@@ -55,7 +56,7 @@ def build_cron_dashboard() -> Dict[str, Any]:
             for job in sorted(jobs, key=lambda job: -_OUTPUT_RANK.get(job["status"], 0))
             if job["diagnostics"]
         ),
-        "All monitored jobs look healthy",
+        sheet_issues[0] if sheet_issues else "All monitored jobs look healthy",
     )
 
     registered_ids = {job.id for job in list_cron_jobs() if job.scheduler == "systemd"}
