@@ -11,7 +11,8 @@ days and aliases.json match the last clean run of the same UTC day
 (last-applied.sha256), it writes {"unchanged": true} and sends nothing. A run
 with an unresolved arXiv row or a failed thread link is not recorded, so the
 next hour retries it; other unresolved rows are retried once a day.
---check only does the unchanged test: it records an unchanged sheet like a
+--check also records when the sheet's contents last changed (sheet_health.py), which
+the admin CRON dashboard reads. Otherwise it only does the unchanged test: it records an unchanged sheet like a
 normal run and exits 0, or exits 3 without sending anything when it changed.
 
 Each row's top post is then appended to the paper's X threads (PUT
@@ -34,6 +35,8 @@ import zipfile
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
+
+from sheet_health import record_sheet
 
 BASE = "https://paperswithcode.co/api/v1"
 NS = {
@@ -288,6 +291,8 @@ mode.add_argument("--check", action="store_true")
 args = parser.parse_args()
 
 days, skipped = sheet_days(args.workbook)
+if args.check:
+    record_sheet(days, skipped)
 since = date.today() - timedelta(days=args.days)
 window = {day.isoformat(): days[day] for day in sorted(days) if day >= since}
 fingerprint = hashlib.sha256(

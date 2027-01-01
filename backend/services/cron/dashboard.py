@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 from backend.services.cron.evaluation import evaluate_jobs
 from backend.services.cron.output_policies import _OUTPUT_RANK
 from backend.services.cron.scheduler_evidence import discover_scheduled_duties
+from backend.services.cron.sheet_feeds import x_trending_sheet_issues
 from backend.services.cron.timestamps import to_iso8601, utcnow
 from backend.services.cron.registry import list_cron_jobs
 
@@ -46,6 +47,7 @@ def build_cron_dashboard() -> Dict[str, Any]:
         if (job["critical"] and job["status"] in {"broken", "stuck", "degraded"})
         or (job["failure_alert"] or {}).get("alerting")
     ]
+    critical_issues += x_trending_sheet_issues(shared.now)
 
     what_to_check_next = next(
         (
