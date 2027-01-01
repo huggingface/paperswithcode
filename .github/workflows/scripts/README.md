@@ -618,11 +618,13 @@ without a catalog paper become release-radar signals.
 `sync_frontier_rsi.py` keeps the `frontier-rsi` benchmark on task
 `auto-research` equal to the leaderboard on https://frontier-rsi.org/
 (Abundant AI). It reads the `window.FRSI` JSON in `data.js` and ranks models as
-the site does: the mean over all 27 tasks of each model's avg@4 (mean reward
-of four trials), published as Score in percent with the harness (Claude Code,
-Codex, Antigravity CLI, ...) and reasoning effort. The job fails when the four
-categories or the 27-task count change, on an unreviewed harness label, a model
-run in two setups, or a board outside 5–100 rows.
+the site does: the mean over all 24 tasks of each model's avg@4 (mean score of
+four trials, 0–150 points, 100 = the reference solution), published as Score
+with the harness (Claude Code, Codex, Antigravity CLI, ...) and reasoning
+effort. The job fails when the version (`v1.2`), the four categories or the
+24-task count change, on an unreviewed harness label, a model run in two
+harnesses, or a board outside 5–100 rows. A new version needs a review: v1.2
+replaced the 27-task scores in place because it rescored every listed model.
 
 `sync_rsi_inference.py` keeps three benchmarks on task `auto-research` equal to
 Apple's RSI-Inference Bench leaderboard (`docs/index.html` in

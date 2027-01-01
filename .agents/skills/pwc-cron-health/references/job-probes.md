@@ -151,8 +151,8 @@ For every managed leaderboard sync, fetch the current upstream source read-only 
 
 ## `sync_frontier_rsi`
 
-- **Contract:** `frontier-rsi` on task `auto-research`; Score (%) 0–100 to two decimals: the mean over 27 tasks of each model's avg@4, recomputed from the `window.FRSI` JSON in https://frontier-rsi.org/data.js exactly as the site's leaderboard does; harness per row (Claude Code, Codex, Antigravity CLI, Grok Build, Muse Code, mini-SWE-agent); typically 5–100 rows (13 on 2026-11-23, all reviewed).
-- **Proof:** Compare managed rows' order and values with the site's Leaderboard section; confirm `sync_frontier_rsi_unreviewed` names become radar signals or get an identity in `backend/services/leaderboard_sync/frontier_rsi.py`, `missing_papers` is empty, and `missing_upstream` rows were investigated; a failure naming the categories or task count means FrontierRSI changed its task set, which needs a reviewer decision before bumping `CATEGORIES`/`TASK_COUNT`, not a parser patch.
+- **Contract:** `frontier-rsi` on task `auto-research`; Score in points (0–150, 100 = reference solution) to two decimals: the mean over the 24 tasks of FrontierRSI v1.2 of each model's avg@4, recomputed from the `window.FRSI` JSON in https://frontier-rsi.org/data.js exactly as the site's leaderboard does; harness per row (Claude Code, Codex, Antigravity CLI, Grok Build, Muse Code, mini-SWE-agent); typically 5–100 rows (21 on 2027-01-01, all reviewed).
+- **Proof:** Compare managed rows' order and values with the site's Leaderboard section; confirm `sync_frontier_rsi_unreviewed` names become radar signals or get an identity in `backend/services/leaderboard_sync/frontier_rsi.py`, `missing_papers` is empty, and `missing_upstream` rows were investigated; a failure naming the version, categories or task count means FrontierRSI changed its task set or scoring, which needs a reviewer decision before bumping `VERSION`/`CATEGORIES`/`TASK_COUNT`, not a parser patch (v1.2 replaced the 27-task scores in place because it rescored every listed model).
 
 ## `sync_rsi_inference`
 
