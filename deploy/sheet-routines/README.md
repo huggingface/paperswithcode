@@ -63,7 +63,8 @@ sudo install -m 0644 -t /etc/systemd/system deploy/sheet-routines/systemd/x-thre
 sudo systemctl daemon-reload && sudo systemctl enable --now x-thread-sheet-import.timer
 ```
 
-Do the same for `x-trending` with `prompt.md`, `apply.py` and `aliases.json`.
+Do the same for `x-trending` with `prompt.md`, `apply.py`, `sheet_health.py` and
+`aliases.json`.
 Changing `grok-routine-prompt.md` has no effect until its text is pasted into
 the Grok Bot routine.
 
@@ -103,3 +104,12 @@ Each `run.sh` exits non-zero when nothing was applied, because `claude -p`
 in `dontAsk` mode exits 0 even after a denied tool call. The
 `pwc-cron-health` skill checks both routines; each run's summary is in
 `reports/`.
+
+An unchanged sheet is a successful run, so a stopped Grok Bot does not fail
+`x-trending-sheet-import`. Each run therefore records when the sheet's contents
+last changed in
+`/var/lib/paperswithcode/production/cron-logs/x-trending-sheet-health.json`,
+and the admin CRON dashboard lists a critical issue after 12 hours without a
+change, or when the import has not read the sheet for 3 hours. To resolve it,
+open the sheet and the Grok Bot's schedule; the issue clears on the first
+import after the sheet changes.
