@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   countFittingMetricColumns,
+  metricColumnCharacters,
   type LeaderboardPresentation,
 } from "@/lib/leaderboardPresentation";
 import { formatMetricValue } from "@/lib/utils";
@@ -16,18 +17,22 @@ function cssPixels(style: CSSStyleDeclaration, name: string): number {
 
 // Reads the column widths from the table's CSS variables, which the
 // responsive breakpoints in benchmark-detail.css override.
-function columnWidths(table: Element) {
+function columnWidths(table: Element, metricCharacters: number[]) {
   const style = getComputedStyle(table);
+  const characterWidth = cssPixels(style, "--bm-character-width");
+  const cellPadding = cssPixels(style, "--bm-cell-padding");
   return {
     fixed: [
       "--bm-rank-width",
-      "--bm-model-width",
+      "--bm-model-base-width",
       "--bm-parameters-width",
       "--bm-paper-width",
       "--bm-year-width",
     ].reduce((total, name) => total + cssPixels(style, name), 0),
     harness: cssPixels(style, "--bm-harness-width"),
-    metric: cssPixels(style, "--bm-metric-width"),
+    metrics: metricCharacters.map(
+      (characters) => characters * characterWidth + 2 * cellPadding,
+    ),
   };
 }
 
@@ -60,7 +65,15 @@ export default function BenchmarkTable({
   highlightRowRef: React.RefObject<HTMLTableRowElement>;
   onFittingMetricCountChange: React.Dispatch<React.SetStateAction<number>>;
 }) {
-  const { rows, visibleMetrics, activeMetric, arrow } = model;
+  const { rows, orderedMetrics, visibleMetrics, activeMetric, arrow } = model;
+  const evaluations = rows.map((row) => row.evaluation);
+  const visibleCharacters = visibleMetrics.map((m) =>
+    metricColumnCharacters(m, evaluations),
+  );
+  // Joined so the layout effect reruns only when a width changes.
+  const orderedCharacters = orderedMetrics
+    .map((m) => metricColumnCharacters(m, evaluations))
+    .join();
   const [tableScrollElement, setTableScrollElement] =
     useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -73,13 +86,18 @@ export default function BenchmarkTable({
       const table = tableScrollElement.firstElementChild;
       if (!table) return;
       const availableWidth = tableScrollElement.clientWidth;
-      const widths = columnWidths(table);
+      const widths = columnWidths(
+        table,
+        orderedCharacters ? orderedCharacters.split(",").map(Number) : [],
+      );
       // Pinned columns on both sides would cover the harness and metric
       // columns between them, so let the trailing paper and year columns scroll instead.
       tableScrollElement.classList.toggle(
         "unpins-trailing-columns",
         availableWidth <
-          widths.fixed + (showHarness ? widths.harness : 0) + widths.metric,
+          widths.fixed +
+            (showHarness ? widths.harness : 0) +
+            (widths.metrics[0] ?? 0),
       );
       const page = document.documentElement;
       const growSlack =
@@ -101,7 +119,7 @@ export default function BenchmarkTable({
       observer.observe(tableScrollElement.firstElementChild);
     updateOverflow();
     return () => observer.disconnect();
-  }, [tableScrollElement, showHarness, onFittingMetricCountChange]);
+  }, [tableScrollElement, showHarness, orderedCharacters, onFittingMetricCountChange]);
   return (
     <div
       ref={setTableScrollElement}
@@ -116,6 +134,10 @@ export default function BenchmarkTable({
         style={
           {
             "--bm-metric-count": visibleMetrics.length,
+            "--bm-metric-characters": visibleCharacters.reduce(
+              (total, characters) => total + characters,
+              0,
+            ),
             "--bm-harness-count": showHarness ? 1 : 0,
           } as React.CSSProperties
         }
@@ -126,8 +148,16 @@ export default function BenchmarkTable({
           <col className="bm-width-model" />
           <col className="bm-width-parameters" />
           {showHarness && <col className="bm-width-harness" />}
-          {visibleMetrics.map((m) => (
-            <col key={m} className="bm-width-metric" />
+          {visibleMetrics.map((m, index) => (
+            <col
+              key={m}
+              className="bm-width-metric"
+              style={
+                {
+                  "--bm-column-characters": visibleCharacters[index],
+                } as React.CSSProperties
+              }
+            />
           ))}
           <col />
           <col className="bm-width-year" />
