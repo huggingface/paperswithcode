@@ -296,14 +296,16 @@
   font-family: var(--sans);
   font-size: 14px;
 }
-.bm-table thead th {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+/* `th[class]` outranks the per-column body styles below, so every header
+ * shares one typeface, size and color. */
+.bm-table thead th[class] {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-soft);
   font-weight: 500;
   text-align: left;
+  vertical-align: bottom;
   padding: 10px 14px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--hairline);
@@ -340,7 +342,7 @@
   text-align: right;
   white-space: nowrap;
 }
-.bm-table thead th.col-parameters { text-align: right; }
+.bm-table thead th:is(.col-parameters, .col-value, .col-year) { text-align: right; }
 .bm-parameter-coverage,
 .bm-parameter-unavailable {
   font-family: var(--sans);
@@ -422,13 +424,10 @@
   text-align: right;
   white-space: nowrap;
 }
-.bm-table thead th.col-value {
-  text-align: right;
-}
 /* Metric column headers double as a sort/view toggle: clicking promotes that
  * metric to `activeMetric`, which drives the leaderboard sort, SOTA banner,
  * and chart. Styled as a bare button so it visually matches the surrounding
- * uppercase mono header text. */
+ * header text. */
 .bm-table thead th.col-value .bm-metric-header {
   appearance: none;
   background: transparent;
@@ -437,8 +436,6 @@
   margin: 0;
   font: inherit;
   color: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
   text-align: right;
   cursor: pointer;
   width: 100%;
@@ -455,6 +452,7 @@
 }
 .bm-table thead th.col-value.is-active .bm-metric-header {
   color: var(--ink);
+  font-weight: 600;
 }
 /* The active sort column gets a small visual lift (arrow already drawn in the
  * header text). Non-active metric columns stay quiet so the chosen metric
@@ -616,6 +614,8 @@
     --bm-year-width: 50px;
     --bm-metric-width: 130px;
   }
+  .bm-table .bm-label-full { display: none; }
+  .bm-table .bm-label-short { display: inline; }
 }
 
 /* Highlighted leaderboard row */
@@ -720,12 +720,11 @@
     font-size: 11px;
   }
   .bm-table-scroll { width: calc(100% + 28px); margin: 0 -14px; }
-  .bm-table thead th { padding: 8px 3px; font-size: 8px; letter-spacing: 0; }
+  .bm-table thead th[class] { padding: 8px 3px; font-size: 11px; }
   .bm-table tbody td { padding: 10px 3px; }
-  .bm-table .col-parameters, .bm-table .col-year { font-size: 10px; }
+  .bm-table :is(.col-parameters, .col-harness, .col-year) { font-size: 10px; }
+  .bm-table :is(thead th, tbody td).col-harness { padding-left: 10px; }
   .bm-table .col-value { font-size: 11px; }
-  .bm-table .bm-label-full { display: none; }
-  .bm-table .bm-label-short { display: inline; }
   .bm-table :is(.bm-closed-source-tag, .bm-external-source-tag) {
     margin-left: 0;
     padding: 0 4px;

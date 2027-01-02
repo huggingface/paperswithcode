@@ -74,11 +74,12 @@ export default function BenchmarkTable({
       if (!table) return;
       const availableWidth = tableScrollElement.clientWidth;
       const widths = columnWidths(table);
-      // Pinned columns on both sides would cover the metric column between
-      // them, so let the trailing paper and year columns scroll instead.
+      // Pinned columns on both sides would cover the harness and metric
+      // columns between them, so let the trailing paper and year columns scroll instead.
       tableScrollElement.classList.toggle(
         "unpins-trailing-columns",
-        availableWidth < widths.fixed + widths.metric,
+        availableWidth <
+          widths.fixed + (showHarness ? widths.harness : 0) + widths.metric,
       );
       const page = document.documentElement;
       const growSlack =
@@ -133,7 +134,10 @@ export default function BenchmarkTable({
         </colgroup>
         <thead>
           <tr>
-            <th className="col-rank">Rank</th>
+            <th className="col-rank" aria-label="Rank">
+              <span className="bm-label-full">Rank</span>
+              <span className="bm-label-short">#</span>
+            </th>
             <th className="col-model">Model</th>
             <th className="col-parameters" aria-label="Parameters">
               <span className="bm-label-full">Parameters</span>
@@ -162,7 +166,7 @@ export default function BenchmarkTable({
                     title={`Sort by ${m}`}
                   >
                     {m}
-                    {isActive ? ` ${arrow}` : ""}
+                    {isActive ? `\u00a0${arrow}` : ""}
                   </button>
                 </th>
               );
