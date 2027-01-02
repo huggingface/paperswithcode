@@ -13,6 +13,7 @@ import {
   storedRankForMetric,
   PARAMETER_FILTERS,
 } from "@/lib/benchmarkLeaderboard";
+import { formatMetricValue } from "@/lib/utils";
 
 interface LeaderboardEvaluationVisibility {
   visible: Evaluation[];
@@ -278,7 +279,39 @@ export type LeaderboardPresentation = ReturnType<
 export interface LeaderboardColumnWidths {
   fixed: number;
   harness: number;
-  metric: number;
+  /** One width per metric, in display order. */
+  metrics: number[];
+}
+
+const MAX_METRIC_CHARACTERS = 24;
+
+// Capitals are wider than the lowercase characters a column is measured in.
+function headerCharacters(text: string): number {
+  return text.length + 0.25 * (text.match(/[A-Z]/g)?.length ?? 0);
+}
+
+/**
+ * Width of a metric column in header characters: enough for its longest value
+ * and for its name on about two lines, without breaking a word. The sort arrow
+ * is always counted, so sorting by another metric does not resize columns.
+ */
+export function metricColumnCharacters(
+  metric: string,
+  evaluations: Pick<Evaluation, "metrics">[],
+): number {
+  const words = metric.split(/\s+/);
+  words[words.length - 1] += " ↑";
+  const header = Math.max(
+    headerCharacters(words.join(" ")) / 2,
+    ...words.map(headerCharacters),
+  );
+  const value = evaluations.reduce(
+    (longest, { metrics }) =>
+      Math.max(longest, formatMetricValue(metrics?.[metric]).length),
+    0,
+  );
+  // Values are set in a wider monospace face than the header.
+  return Math.min(MAX_METRIC_CHARACTERS, Math.ceil(Math.max(header, value * 1.25)));
 }
 
 /**
@@ -297,11 +330,14 @@ export function countFittingMetricColumns(
 ): number {
   const remaining =
     availableWidth - widths.fixed - (showHarness ? widths.harness : 0);
-  if (widths.metric <= 0) return 1;
-  const fitting = Math.floor(remaining / widths.metric);
+  const countWithin = (space: number) => {
+    let used = 0;
+    const overflowing = widths.metrics.findIndex(
+      (width) => (used += width) > space,
+    );
+    return overflowing === -1 ? widths.metrics.length : overflowing;
+  };
+  const fitting = countWithin(remaining);
   if (fitting < current) return Math.max(1, fitting);
-  const grown = Math.floor(
-    (remaining - growSlack) / widths.metric,
-  );
-  return Math.max(1, current, grown);
+  return Math.max(1, current, countWithin(remaining - growSlack));
 }
