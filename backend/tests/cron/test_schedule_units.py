@@ -211,6 +211,17 @@ def test_throttle_bounds_concurrency_and_propagates_exit_code(tmp_path, monkeypa
     )
 
 
+def test_short_refreshes_get_one_slot_more_than_bulk_jobs(monkeypatch):
+    monkeypatch.delenv("PWC_CRON_THROTTLE_SLOTS", raising=False)
+    monkeypatch.setattr(sys, "argv", ["pwc-cron-throttled", "update_citations"])
+    with patch.object(cron_throttle, "acquire_slot", return_value=None) as acquire:
+        assert cron_throttle.main() == 75
+    bulk_slots = acquire.call_args.args[1]
+    for unit in ("update-hot-github-trending", "paper-markdown-fresh"):
+        service = (UNIT_DIR / f"pwc-cron-{unit}.service").read_text()
+        assert f"PWC_CRON_THROTTLE_SLOTS={bulk_slots + 1}\n" in service
+
+
 def test_throttle_requires_a_job_argument(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["pwc-cron-throttled"])
     assert cron_throttle.main() == 2

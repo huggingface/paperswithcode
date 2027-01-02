@@ -5,7 +5,7 @@ Timer-driven jobs stagger their minute offsets during normal operation, but a
 persistent catch-up storm (host downtime, first enablement) can make every
 timer fire at once.  This wrapper admits at most PWC_CRON_THROTTLE_SLOTS jobs
 at a time by holding one slot flock for the duration of the launch, so the
-8 GB host is never asked to run dozens of jobs concurrently.  Per-job
+16 GB host is never asked to run dozens of jobs concurrently.  Per-job
 exclusivity stays with the launcher's own job lock.
 """
 
@@ -46,7 +46,7 @@ def main() -> int:
     slot_dir = Path(
         os.environ.get("PWC_CRON_SLOT_DIR", "/run/paperswithcode/cron-slots")
     )
-    slots = int(os.environ.get("PWC_CRON_THROTTLE_SLOTS", "3"))
+    slots = int(os.environ.get("PWC_CRON_THROTTLE_SLOTS", "4"))
     max_wait = int(os.environ.get("PWC_CRON_THROTTLE_MAX_WAIT_SECONDS", "10800"))
     slot = acquire_slot(slot_dir, slots, max_wait)
     if slot is None:

@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# Slot 3 is reserved for short refreshes; bulk jobs use slots 0-2.
-Environment=PWC_CRON_THROTTLE_SLOTS=4
+# Slot 4 is reserved for short refreshes; bulk jobs use slots 0-3.
+Environment=PWC_CRON_THROTTLE_SLOTS=5
 ExecStart=/usr/local/sbin/pwc-cron-throttled paper_markdown_backfill --lane fresh --execute --confirm
 NoNewPrivileges=true
 PrivateTmp=true
