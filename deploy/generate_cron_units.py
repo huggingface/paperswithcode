@@ -46,8 +46,8 @@ def render_service(spec: TimerSpec) -> str:
     ]
     if spec.unit in SHORT_REFRESH_UNITS:
         lines += [
-            "# Slot 3 is reserved for short refreshes; bulk jobs use slots 0-2.",
-            "Environment=PWC_CRON_THROTTLE_SLOTS=4",
+            "# Slot 4 is reserved for short refreshes; bulk jobs use slots 0-3.",
+            "Environment=PWC_CRON_THROTTLE_SLOTS=5",
         ]
     launcher = DIRECT if spec.unit in UNTHROTTLED_UNITS else THROTTLED
     for argv in spec.invocations:
