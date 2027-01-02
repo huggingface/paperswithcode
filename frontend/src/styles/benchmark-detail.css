@@ -276,6 +276,7 @@
  * metric columns) overflow narrow viewports. Contain the horizontal scroll to
  * this wrapper so the table can be swiped instead of breaking the card/page. */
 .bm-table-scroll {
+  container-type: inline-size;
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -283,27 +284,36 @@
 .bm-table {
   width: 100%;
   --bm-rank-width: 48px;
-  --bm-model-width: 160px;
+  --bm-model-base-width: 160px;
   --bm-parameters-width: 100px;
   --bm-paper-width: 220px;
   --bm-year-width: 60px;
-  --bm-metric-width: 220px;
   --bm-harness-width: 140px;
-  min-width: calc(var(--bm-rank-width) + var(--bm-model-width) + var(--bm-parameters-width) + var(--bm-paper-width) + var(--bm-year-width) + var(--bm-metric-count) * var(--bm-metric-width) + var(--bm-harness-count) * var(--bm-harness-width));
+  /* Metric columns are sized by their contents: BenchmarkTable sets the number
+   * of characters each one needs. */
+  --bm-character-width: 7px;
+  --bm-cell-padding: 14px;
+  --bm-min-width: calc(var(--bm-rank-width) + var(--bm-model-base-width) + var(--bm-parameters-width) + var(--bm-paper-width) + var(--bm-year-width) + var(--bm-metric-characters) * var(--bm-character-width) + var(--bm-metric-count) * 2 * var(--bm-cell-padding) + var(--bm-harness-count) * var(--bm-harness-width));
+  /* The model column takes half of the spare width; the paper column, which
+   * has no width of its own, takes the rest. */
+  --bm-model-width: calc(var(--bm-model-base-width) + min(160px, max(0px, 100cqw - var(--bm-min-width)) / 2));
+  min-width: var(--bm-min-width);
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   font-family: var(--sans);
   font-size: 14px;
 }
-.bm-table thead th {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+/* `th[class]` outranks the per-column body styles below, so every header
+ * shares one typeface, size and color. */
+.bm-table thead th[class] {
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-soft);
   font-weight: 500;
   text-align: left;
+  vertical-align: bottom;
   padding: 10px 14px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--hairline);
@@ -340,7 +350,7 @@
   text-align: right;
   white-space: nowrap;
 }
-.bm-table thead th.col-parameters { text-align: right; }
+.bm-table thead th:is(.col-parameters, .col-value, .col-year) { text-align: right; }
 .bm-parameter-coverage,
 .bm-parameter-unavailable {
   font-family: var(--sans);
@@ -422,13 +432,10 @@
   text-align: right;
   white-space: nowrap;
 }
-.bm-table thead th.col-value {
-  text-align: right;
-}
 /* Metric column headers double as a sort/view toggle: clicking promotes that
  * metric to `activeMetric`, which drives the leaderboard sort, SOTA banner,
  * and chart. Styled as a bare button so it visually matches the surrounding
- * uppercase mono header text. */
+ * header text. */
 .bm-table thead th.col-value .bm-metric-header {
   appearance: none;
   background: transparent;
@@ -437,8 +444,6 @@
   margin: 0;
   font: inherit;
   color: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
   text-align: right;
   cursor: pointer;
   width: 100%;
@@ -455,6 +460,7 @@
 }
 .bm-table thead th.col-value.is-active .bm-metric-header {
   color: var(--ink);
+  font-weight: 600;
 }
 /* The active sort column gets a small visual lift (arrow already drawn in the
  * header text). Non-active metric columns stay quiet so the chosen metric
@@ -556,7 +562,7 @@
 .bm-table .bm-width-model { width: var(--bm-model-width); }
 .bm-table .bm-width-parameters { width: var(--bm-parameters-width); }
 .bm-table .bm-width-year { width: var(--bm-year-width); }
-.bm-table .bm-width-metric { width: var(--bm-metric-width); }
+.bm-table .bm-width-metric { width: calc(var(--bm-column-characters) * var(--bm-character-width) + 2 * var(--bm-cell-padding)); }
 .bm-table .bm-width-harness { width: var(--bm-harness-width); }
 .bm-table :is(th, td):is(.col-rank, .col-model, .col-parameters, .col-paper, .col-year) {
   position: sticky;
@@ -610,12 +616,13 @@
 @media (max-width: 1000px) {
   .bm-table {
     --bm-rank-width: 36px;
-    --bm-model-width: 100px;
-    --bm-parameters-width: 80px;
+    --bm-model-base-width: 100px;
+    --bm-parameters-width: 76px;
     --bm-paper-width: 140px;
-    --bm-year-width: 50px;
-    --bm-metric-width: 130px;
+    --bm-year-width: 56px;
   }
+  .bm-table .bm-label-full { display: none; }
+  .bm-table .bm-label-short { display: inline; }
 }
 
 /* Highlighted leaderboard row */
@@ -711,21 +718,21 @@
   }
   .bm-table {
     --bm-rank-width: 24px;
-    --bm-model-width: 64px;
-    --bm-parameters-width: 48px;
+    --bm-model-base-width: 64px;
+    --bm-parameters-width: 46px;
     --bm-paper-width: 76px;
-    --bm-year-width: 36px;
-    --bm-metric-width: 100px;
+    --bm-year-width: 32px;
+    --bm-character-width: 6.5px;
+    --bm-cell-padding: 3px;
     --bm-harness-width: 90px;
     font-size: 11px;
   }
   .bm-table-scroll { width: calc(100% + 28px); margin: 0 -14px; }
-  .bm-table thead th { padding: 8px 3px; font-size: 8px; letter-spacing: 0; }
+  .bm-table thead th[class] { padding: 8px 3px; font-size: 11px; }
   .bm-table tbody td { padding: 10px 3px; }
-  .bm-table .col-parameters, .bm-table .col-year { font-size: 10px; }
+  .bm-table :is(.col-parameters, .col-harness, .col-year) { font-size: 10px; }
+  .bm-table :is(thead th, tbody td).col-harness { padding-left: 10px; }
   .bm-table .col-value { font-size: 11px; }
-  .bm-table .bm-label-full { display: none; }
-  .bm-table .bm-label-short { display: inline; }
   .bm-table :is(.bm-closed-source-tag, .bm-external-source-tag) {
     margin-left: 0;
     padding: 0 4px;

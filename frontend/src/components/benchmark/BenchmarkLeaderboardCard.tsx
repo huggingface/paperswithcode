@@ -140,7 +140,7 @@ export function BenchmarkLeaderboardCard({
             >
               {showMoreMetrics ? "Show fewer metrics" : `Show more metrics (${orderedMetrics.length - fittingMetricCount})`}
             </button>
-            {showMoreMetrics && <span>Scroll metrics horizontally; model and paper details stay visible.</span>}
+            {showMoreMetrics && <span>Scroll sideways for more metrics; model details stay visible.</span>}
           </div>
         )}
         <BenchmarkTable datasetName={datasetName} model={model} showHarness={showHarness} setMetric={setMetric} highlightRowRef={highlightRowRef} onFittingMetricCountChange={onFittingMetricCountChange} />

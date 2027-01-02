@@ -3,6 +3,7 @@ import type { Evaluation } from "@/lib/api/evaluations.types";
 import {
   countFittingMetricColumns,
   deriveLeaderboardPresentation,
+  metricColumnCharacters,
   type LeaderboardPresentationInput,
 } from "./leaderboardPresentation";
 
@@ -51,7 +52,7 @@ describe("leaderboard presentation", () => {
     expect(
       derive({ evaluations, fittingMetricCount: 1, showMoreMetrics: true }).visibleMetrics,
     ).toEqual(["I2V", "V2V", "MSE"]);
-    const widths = { fixed: 608, harness: 140, metric: 220 };
+    const widths = { fixed: 608, harness: 140, metrics: [220, 220, 220] };
     expect(countFittingMetricColumns(1100, widths, false)).toBe(2);
     expect(countFittingMetricColumns(1100, widths, true)).toBe(1);
     expect(countFittingMetricColumns(300, widths, false)).toBe(1);
@@ -63,6 +64,18 @@ describe("leaderboard presentation", () => {
     expect(countFittingMetricColumns(1070, widths, false, 1, 20)).toBe(2);
     expect(countFittingMetricColumns(1052, widths, false, 2, 20)).toBe(2);
     expect(countFittingMetricColumns(1040, widths, false, 2, 20)).toBe(1);
+    const mixed = { fixed: 240, harness: 90, metrics: [70, 50, 160] };
+    expect(countFittingMetricColumns(360, mixed, false)).toBe(2);
+    expect(countFittingMetricColumns(2000, mixed, false)).toBe(3);
+  });
+
+  it("sizes metric columns by their values and wrapped names", () => {
+    const rows = [{ metrics: { AP: 51.2, Accuracy: 97.7, Tokens: 1234567890 } }];
+    expect(metricColumnCharacters("AP", rows)).toBe(5);
+    expect(metricColumnCharacters("Accuracy", rows)).toBe(11);
+    expect(metricColumnCharacters("Success Rate", rows)).toBe(8);
+    expect(metricColumnCharacters("Tokens", rows)).toBe(13);
+    expect(metricColumnCharacters("x".repeat(80), rows)).toBe(24);
   });
 
   it("resolves highlight before task URL before majority and shares case-insensitive metric selection", () => {
