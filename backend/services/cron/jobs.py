@@ -295,6 +295,7 @@ DECLARED_JOBS: tuple[CronJobDefinition, ...] = (
         output_evaluator="generic",
         log_directory="/var/lib/paperswithcode/production/repair-cron-logs",
         lock_file="/var/lib/paperswithcode/production/repair-cron-locks/{id}.lock",
+        failure_alert_after=3,
     ),
     CronJobDefinition(
         id="link_abstract_mentions",

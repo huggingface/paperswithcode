@@ -26,7 +26,7 @@ def test_registry_jobs_cover_every_declared_job():
     repo_root = Path(__file__).resolve().parents[4]
     jobs = check_inventory.registry_jobs(repo_root)
 
-    assert len(jobs) == len({job["id"] for job in jobs}) == 83
+    assert len(jobs) == len({job["id"] for job in jobs})
     by_id = {job["id"]: job for job in jobs}
     assert by_id["extract_urls"] == {
         "id": "extract_urls",

@@ -176,8 +176,9 @@ The timer/service pairs are generated from `deploy/cron_schedules.py` into
 and installed by `install_deploy_tools.py`/`install_host_layout.py`. Every
 timer sets `Persistent=true`, so missed slots (downtime, reboots) are caught up
 on the next activation. Services invoke `pwc-cron-throttled`, which admits at
-most `PWC_CRON_THROTTLE_SLOTS` (default 3) concurrent launches through slot
-locks in `/run/paperswithcode/cron-slots` before delegating to the immutable
+most `PWC_CRON_THROTTLE_SLOTS` (default 4) concurrent launches through slot
+locks (a fifth slot is reserved for the two short refreshes, hot GitHub stars
+and fresh paper Markdown) in `/run/paperswithcode/cron-slots` before delegating to the immutable
 `pwc-cron` launcher; producer chains additionally declare `After=` orderings
 for catch-up storms. The former GitHub `schedule:` triggers were removed; the
 workflows stay `workflow_dispatch`-only for manual recovery. Installing units

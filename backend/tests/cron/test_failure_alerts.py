@@ -19,6 +19,13 @@ def test_embedding_refresh_opts_in_after_three_failures():
     assert JOB.failure_alert_after == 3
 
 
+def test_x_post_like_refresh_alerts_after_three_failures():
+    job = get_cron_job("refresh_x_post_likes")
+    assert job.failure_alert_after == 3
+    assert failure_alert_status(job, _runs(18))["alerting"] is True
+    assert failure_alert_status(job, _runs(2))["alerting"] is False
+
+
 def test_every_leaderboard_sync_alerts_after_three_failures():
     assert {job.failure_alert_after for job in LEADERBOARD_SYNC_JOBS} == {3}
     sync = get_cron_job("sync_open_asr")
